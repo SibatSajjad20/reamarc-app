@@ -199,6 +199,10 @@ def _seed_sample_db():
         {"company_id": "comp_a", "user_id": "u_carol", "date": "2026-11-23", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
         {"company_id": "comp_a", "user_id": "u_carol", "date": "2026-11-24", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
         {"company_id": "comp_a", "user_id": "u_carol", "date": "2026-11-25", "check_in": "09:30", "check_out": None, "work_hours": 9.5},
+        # Previous period attendance (2026-11-20) so previous-period logs are compare_ready
+        {"company_id": "comp_a", "user_id": "u_bob", "date": "2026-11-20", "check_in": "09:00", "check_out": "20:00", "work_hours": 10.0},
+        {"company_id": "comp_a", "user_id": "u_alice", "date": "2026-11-20", "check_in": "09:00", "check_out": "20:00", "work_hours": 10.0},
+        {"company_id": "comp_a", "user_id": "u_carol", "date": "2026-11-20", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
         # Company B attendance
         {"company_id": "comp_b", "user_id": "u_other_co", "date": "2026-11-23", "check_in": "09:00", "check_out": "21:00", "work_hours": 12.0},
     ])
@@ -242,7 +246,7 @@ def test_period_boundaries_in_karachi():
 async def test_ranking_metrics_ties_no_checkout_and_department_filter():
     raw_db = _seed_sample_db()
     tdb = TenantDB(raw_db)
-    caller = {"id": "u_bob", "company_id": "comp_a", "role": "team_lead", "company_modules": ["leaderboard"]}
+    caller = {"id": "u_bob", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
 
     with patch("app.services.workdays.get_database", return_value=tdb):
         # 1. Logged hours: Alice (24h, #1), Bob (18h, #2), Carol (18h, #2 — tied, alphabetical)
@@ -586,6 +590,10 @@ async def test_admins_never_included_and_access_leaderboard_switch_controls_memb
         {"company_id": "comp_a", "user_id": "u_admin_boss", "date": "2026-11-23", "hours_utilized": 40.0},
         {"company_id": "comp_a", "user_id": "u_ops_user", "date": "2026-11-23", "hours_utilized": 35.0},
     ])
+    raw_db._db.attendance_records.insert_many([
+        {"company_id": "comp_a", "user_id": "u_admin_boss", "date": "2026-11-23", "check_in": "09:00", "check_out": "18:00", "work_hours": 8.0},
+        {"company_id": "comp_a", "user_id": "u_ops_user", "date": "2026-11-23", "check_in": "09:00", "check_out": "18:00", "work_hours": 8.0},
+    ])
     tdb = TenantDB(raw_db)
     caller = {"id": "u_admin_boss", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
 
@@ -655,7 +663,7 @@ async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
         {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-24", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
     ])
 
-    caller = {"id": "u_sibat", "company_id": "comp_a", "role": "team_lead", "company_modules": ["leaderboard"]}
+    caller = {"id": "u_sibat", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
     with patch("app.services.workdays.get_database", return_value=tdb), patch(
         "app.services.log_compliance.get_database", return_value=tdb
     ):
@@ -734,8 +742,33 @@ async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
 
 
 @pytest.mark.anyio
-async def test_team_member_cannot_see_colleagues_raw_hours_and_overlog_breaks_streak():
+async def test_department_aware_raw_hours_privacy_and_overlog_breaks_streak():
     raw_db = _seed_sample_db()
+    # Add a same-department Engineering colleague (u_eng2) so we can verify:
+    # Bob (Engineering) sees his own + u_eng2's raw hours, while Creative (Alice) is redacted.
+    raw_db._db.users.insert_one({
+        "id": "u_eng2",
+        "company_id": "comp_a",
+        "full_name": "Danish Eng",
+        "role": "team_member",
+        "department": "Engineering",
+        "primary_department": "Engineering",
+        "is_active": True,
+    })
+    raw_db._db.attendance_records.insert_one({
+        "company_id": "comp_a",
+        "user_id": "u_eng2",
+        "date": "2026-11-23",
+        "check_in": "09:30",
+        "check_out": "18:30",
+        "work_hours": 8.0,
+    })
+    raw_db._db.daily_log_entries.insert_one({
+        "company_id": "comp_a",
+        "user_id": "u_eng2",
+        "date": "2026-11-23",
+        "hours_utilized": 8.0,
+    })
     # Add an extreme over-log (+3h on 8h day) for Alice on Nov 25 -> breaks her streak
     raw_db._db.daily_log_entries.update_one(
         {"user_id": "u_alice", "date": "2026-11-25"},
@@ -746,6 +779,8 @@ async def test_team_member_cannot_see_colleagues_raw_hours_and_overlog_breaks_st
         "id": "u_bob",
         "company_id": "comp_a",
         "role": "team_member",
+        "department": "Engineering",
+        "primary_department": "Engineering",
         "company_modules": ["leaderboard"],
     }
     with patch("app.services.workdays.get_database", return_value=tdb), patch(
@@ -763,12 +798,69 @@ async def test_team_member_cannot_see_colleagues_raw_hours_and_overlog_breaks_st
     assert res.metric == "shift_completion"
     alice = next(r for r in res.rows if r.user_id == "u_alice")
     bob = next(r for r in res.rows if r.user_id == "u_bob")
-    # Colleague Alice's raw hours are redacted, and her +3h over-log broke her streak
+    eng2 = next(r for r in res.rows if r.user_id == "u_eng2")
+    # Other-department colleague Alice's raw hours are redacted, and her +3h over-log broke her streak
     assert alice.logged_hours is None
     assert alice.time_at_work is None
     assert alice.streak == 0
     assert alice.over_logged_hours == 3.0
-    # Caller Bob still sees his own hours
+    # Same-department colleague Danish Eng's raw hours ARE visible
+    assert eng2.logged_hours == 8.0
+    assert eng2.time_at_work == 8.0
+    # Caller Bob sees his own hours
     assert bob.logged_hours == 18.0
     assert res.me is not None
     assert res.me.row.logged_hours == 18.0
+
+
+@pytest.mark.anyio
+async def test_leaderboard_matches_log_variance_compare_ready_days():
+    """Logs on missing-checkout, unpunched, or off days are excluded just like Log Variance."""
+    raw_db = _AsyncMockDB()
+    tdb = TenantDB(raw_db)
+    raw_db._db.users.insert_one({
+        "id": "u_jazib",
+        "company_id": "comp_a",
+        "full_name": "Jazib Shiekh",
+        "role": "team_lead",
+        "department": "Content",
+        "is_active": True,
+    })
+    # Mon Nov 23: clean checked-out day (8h work, 8h logged) -> COUNTS
+    # Tue Nov 24: missing checkout (no check_out, 8h logged) -> EXCLUDED (matches Log Variance)
+    # Wed Nov 25: no attendance record at all (8h logged) -> EXCLUDED (matches Log Variance)
+    # Thu Nov 26: approved WFH without punch (8h expected, 7h logged) -> COUNTS (past workday WFH)
+    raw_db._db.attendance_records.insert_many([
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-23", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-24", "check_in": "09:30", "check_out": None, "work_hours": 0.0},
+    ])
+    raw_db._db.leave_requests.insert_one({
+        "company_id": "comp_a",
+        "user_id": "u_jazib",
+        "status": "approved",
+        "leave_type": "wfh",
+        "start_date": "2026-11-26",
+        "end_date": "2026-11-26",
+    })
+    raw_db._db.daily_log_entries.insert_many([
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-23", "hours_utilized": 8.0},
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-24", "hours_utilized": 8.0},
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-25", "hours_utilized": 8.0},
+        {"company_id": "comp_a", "user_id": "u_jazib", "date": "2026-11-26", "hours_utilized": 7.0},
+    ])
+    caller = {"id": "u_admin", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
+    with patch("app.services.workdays.get_database", return_value=tdb), patch(
+        "app.services.log_compliance.get_database", return_value=tdb
+    ):
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="logged_hours",
+            db=tdb,
+            today_override=date(2026, 11, 27),
+        )
+    row = res.rows[0]
+    # Only Nov 23 (8h) + Nov 26 WFH (7h) = 15h logged (NOT 31h!) and 16h worked
+    assert row.logged_hours == 15.0
+    assert row.time_at_work == 16.0
+    assert row.missing_checkout_days == 1

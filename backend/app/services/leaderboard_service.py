@@ -45,7 +45,9 @@ OVER_LOG_TOLERANCE_HOURS = 0.50
 MAX_RANGE_DAYS = 93
 CACHE_TTL_SECONDS = 300.0
 CACHE_MAX_ENTRIES = 256
-RAW_HOURS_VISIBLE_ROLES = frozenset({"admin", "hr", "operations", "team_lead"})
+# Roles that see raw hours across ALL departments and can use the raw "Logged hours" ranking tab.
+# team_lead and team_member see raw hours for themselves + their own department(s), and "—" for other departments.
+FULL_RAW_HOURS_ROLES = frozenset({"admin", "hr", "operations"})
 
 # Cache stores (monotonic_ts, shared_payload_dict) keyed by (company_id, period, from, to, dept_norm, metric).
 _CACHE: "OrderedDict[Tuple[str, str, str, str, str, str], Tuple[float, Dict[str, Any]]]" = OrderedDict()
@@ -336,11 +338,52 @@ def _expected_hours_for_period(
     return round(total_mins / 60.0, 2)
 
 
-def _expand_full_leave_dates(leave_docs: List[Dict[str, Any]], start_iso: str, end_iso: str) -> Dict[str, Set[str]]:
-    by_user: Dict[str, Set[str]] = {}
+def _caller_department_norms(user: Dict[str, Any]) -> Set[str]:
+    """Return normalized department keys belonging to the caller."""
+    norms: Set[str] = set()
+    primary = _user_department(user)
+    if primary and primary != "—":
+        norms.add(normalize_dept(primary))
+    for cand in (user.get("primary_department"), user.get("department")):
+        cleaned = _clean_dept_label(cand)
+        if cleaned:
+            norms.add(normalize_dept(cleaned))
+    for d in (user.get("departments") or []):
+        cleaned = _clean_dept_label(d)
+        if cleaned:
+            norms.add(normalize_dept(cleaned))
+    norms.discard("")
+    return norms
+
+
+def _has_personal_working_override(
+    assignment: Optional[Dict[str, Any]], date_str: str
+) -> bool:
+    """Match log_variance._has_personal_working_override for compare_ready parity."""
+    if not assignment:
+        return False
+    for ov in assignment.get("date_overrides") or []:
+        if isinstance(ov, dict) and str(ov.get("date") or "") == date_str:
+            if (
+                ov.get("working_day") is True
+                or ov.get("source") == "shift_change"
+                or ov.get("shift_id")
+                or ov.get("is_working")
+            ):
+                return True
+    return False
+
+
+def _expand_leave_and_wfh_dates(
+    leave_docs: List[Dict[str, Any]], start_iso: str, end_iso: str
+) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+    full_leave_by_user: Dict[str, Set[str]] = {}
+    wfh_by_user: Dict[str, Set[str]] = {}
     for doc in leave_docs:
         ltype = str(doc.get("leave_type") or "").strip().lower()
-        if ltype not in FULL_DAY_LEAVE_TYPES:
+        is_full_leave = ltype in FULL_DAY_LEAVE_TYPES
+        is_wfh = ltype == "wfh"
+        if not is_full_leave and not is_wfh:
             continue
         uid = str(doc.get("user_id") or "")
         if not uid:
@@ -354,12 +397,13 @@ def _expand_full_leave_dates(leave_docs: List[Dict[str, Any]], start_iso: str, e
             e_d = datetime.strptime(min(e_raw, end_iso), "%Y-%m-%d").date()
         except ValueError:
             continue
-        bucket = by_user.setdefault(uid, set())
+        target_map = full_leave_by_user if is_full_leave else wfh_by_user
+        bucket = target_map.setdefault(uid, set())
         cur = s_d
         while cur <= e_d:
             bucket.add(cur.isoformat())
             cur += timedelta(days=1)
-    return by_user
+    return full_leave_by_user, wfh_by_user
 
 
 def _compute_streak(
@@ -482,7 +526,8 @@ async def get_leaderboard(
     company_id = _resolve_company_id(current_user)
     caller_id = str(current_user.get("id") or current_user.get("_id") or "")
     caller_role = normalize_role(current_user.get("role"))
-    show_raw_hours = caller_role in RAW_HOURS_VISIBLE_ROLES
+    show_raw_hours = caller_role in FULL_RAW_HOURS_ROLES
+    caller_dept_norms = set() if show_raw_hours else _caller_department_norms(current_user)
     if not show_raw_hours and metric in ("logged_hours", "time_at_work"):
         metric = "shift_completion"
     start_d, end_d, prev_start_d, prev_end_d = resolve_period_bounds(
@@ -507,7 +552,13 @@ async def get_leaderboard(
     if cached and (now_mono - cached[0] < CACHE_TTL_SECONDS) and today_override is None:
         _CACHE.move_to_end(cache_key)
         shared = cached[1]
-        return _materialize_response(shared, caller_id, metric, show_raw_hours=show_raw_hours)
+        return _materialize_response(
+            shared,
+            caller_id,
+            metric,
+            show_raw_hours=show_raw_hours,
+            caller_dept_norms=caller_dept_norms,
+        )
 
     if db is None:
         empty_summary = LeaderboardSummary()
@@ -564,7 +615,13 @@ async def get_leaderboard(
         while len(_CACHE) > CACHE_MAX_ENTRIES:
             _CACHE.popitem(last=False)
 
-    return _materialize_response(shared, caller_id, metric, show_raw_hours=show_raw_hours)
+    return _materialize_response(
+        shared,
+        caller_id,
+        metric,
+        show_raw_hours=show_raw_hours,
+        caller_dept_norms=caller_dept_norms,
+    )
 
 
 def _materialize_response(
@@ -573,6 +630,7 @@ def _materialize_response(
     metric: LeaderboardMetric,
     *,
     show_raw_hours: bool = True,
+    caller_dept_norms: Optional[Set[str]] = None,
 ) -> LeaderboardResponse:
     full_rows = [
         LeaderboardRow(
@@ -581,10 +639,11 @@ def _materialize_response(
         for r in shared["rows"]
     ]
     me = _build_my_rank(full_rows, caller_id, metric)
+    dept_norms = caller_dept_norms or set()
     if not show_raw_hours:
         rows = [
             row
-            if row.is_current_user
+            if (row.is_current_user or (dept_norms and normalize_dept(row.department) in dept_norms))
             else row.model_copy(
                 update={
                     "logged_hours": None,
@@ -772,9 +831,12 @@ async def _compute_leaderboard_data(
         {
             "$match": {
                 "company_id": company_clause,
-                "status": "approved",
+                "status": {"$in": ["approved", "Approved"]},
                 "start_date": {"$lte": end_iso},
-                "end_date": {"$gte": prev_start_iso},
+                "$or": [
+                    {"end_date": {"$gte": prev_start_iso}},
+                    {"end_date": {"$in": [None, ""]}},
+                ],
             }
         },
         {
@@ -788,11 +850,13 @@ async def _compute_leaderboard_data(
         },
     ]
     leave_docs = await db.leave_requests.aggregate(leave_pipeline).to_list(length=None)
-    leave_dates_by_user = _expand_full_leave_dates(leave_docs, prev_start_iso, end_iso)
+    leave_dates_by_user, wfh_dates_by_user = _expand_leave_and_wfh_dates(
+        leave_docs, prev_start_iso, end_iso
+    )
 
     off_idx = await load_off_day_index(prev_start_d, end_d)
 
-    # Load per-user shift assignments & shifts once (for fair 6h vs 8h shift_completion %).
+    # Load per-user shift assignments & shifts once (for fair 6h vs 8h shift_completion % & WFH parity).
     try:
         assign_map, shift_map, std_shift, hr_shift = await load_shift_lookup()
     except Exception:
@@ -800,24 +864,74 @@ async def _compute_leaderboard_data(
         std_shift = {"start_time": "09:30", "end_time": "18:30", "break_duration_minutes": 60}
         hr_shift = std_shift
 
-    # 5. Aggregate per-user totals for current and previous periods.
+    # 5. Aggregate per-user totals using Log Variance's exact compare_ready rule:
+    # Only complete present days (checked-out punch, or scheduled WFH on a past day) count toward
+    # logged_hours and time_at_work; logs on missing-checkout, live, leave/off, or unpunched days
+    # are excluded so Leaderboard matches Admin -> Log Variance 1-to-1.
+    today_iso = today_d.isoformat()
     cur_logged: Dict[str, float] = {}
     prev_logged: Dict[str, float] = {}
-    for (uid, d_str), hrs in logged_by_day.items():
-        if start_iso <= d_str <= end_iso:
-            cur_logged[uid] = cur_logged.get(uid, 0.0) + hrs
-        elif prev_start_iso <= d_str <= prev_end_iso:
-            prev_logged[uid] = prev_logged.get(uid, 0.0) + hrs
-
     cur_at_work: Dict[str, float] = {}
     prev_at_work: Dict[str, float] = {}
-    cur_missing_co: Dict[str, int] = {}
-    for (uid, d_str), hrs in att_hours_by_day.items():
-        if start_iso <= d_str <= end_iso:
-            cur_at_work[uid] = cur_at_work.get(uid, 0.0) + hrs
-        elif prev_start_iso <= d_str <= prev_end_iso:
-            prev_at_work[uid] = prev_at_work.get(uid, 0.0) + hrs
+    settled_logged_by_day: Dict[Tuple[str, str], float] = {}
+    settled_work_by_day: Dict[Tuple[str, str], float] = {}
 
+    all_dates: List[date] = []
+    d_cursor = prev_start_d
+    while d_cursor <= end_d:
+        all_dates.append(d_cursor)
+        d_cursor += timedelta(days=1)
+
+    for u in filtered_members:
+        uid = str(u.get("id") or u.get("_id"))
+        dept = _user_department(u)
+        u_wfh_dates = wfh_dates_by_user.get(uid, set())
+        u_assignment = assign_map.get(uid)
+        for d_date in all_dates:
+            d_str = d_date.isoformat()
+            rec = att_rec_by_day.get((uid, d_str))
+            has_checkin = bool(rec and (rec.get("check_in") or rec.get("punch_in")))
+            has_checkout = bool(rec and (rec.get("check_out") or rec.get("punch_out")))
+            is_wfh = bool(rec and rec.get("is_wfh")) or (d_str in u_wfh_dates)
+            scheduled = off_idx.is_workday(d_date) or _has_personal_working_override(
+                u_assignment, d_str
+            )
+            present = has_checkin or (is_wfh and scheduled)
+            complete = (d_str < today_iso) or (d_str == today_iso and has_checkout)
+            is_missing_co = (d_str < today_iso) and has_checkin and (not has_checkout)
+            compare_ready = bool(complete and present and (not is_missing_co))
+            if not compare_ready:
+                continue
+
+            if has_checkout:
+                day_work = att_hours_by_day.get((uid, d_str), 0.0)
+            else:
+                # Approved WFH on a past scheduled workday without punch: assumed expected shift hours (matches log_variance).
+                shift = shift_doc_for_user(
+                    uid, dept, assign_map, shift_map, std_shift, hr_shift, date_str=d_str
+                )
+                exp_mins = derive_expected_work_minutes(
+                    shift_start=shift.get("start_time") or "09:30",
+                    shift_end=shift.get("end_time") or "18:30",
+                    break_duration_minutes=shift.get("break_duration_minutes", 60),
+                    is_night_shift=bool(
+                        shift.get("is_night_shift") or shift.get("is_cross_midnight")
+                    ),
+                )
+                day_work = round(max(0, int(exp_mins or 0)) / 60.0, 2)
+
+            day_log = logged_by_day.get((uid, d_str), 0.0)
+            settled_work_by_day[(uid, d_str)] = day_work
+            settled_logged_by_day[(uid, d_str)] = day_log
+
+            if start_iso <= d_str <= end_iso:
+                cur_at_work[uid] = cur_at_work.get(uid, 0.0) + day_work
+                cur_logged[uid] = cur_logged.get(uid, 0.0) + day_log
+            elif prev_start_iso <= d_str <= prev_end_iso:
+                prev_at_work[uid] = prev_at_work.get(uid, 0.0) + day_work
+                prev_logged[uid] = prev_logged.get(uid, 0.0) + day_log
+
+    cur_missing_co: Dict[str, int] = {}
     for (uid, d_str), is_missing in att_missing_checkout_by_day.items():
         if is_missing and start_iso <= d_str <= end_iso:
             cur_missing_co[uid] = cur_missing_co.get(uid, 0) + 1
@@ -880,8 +994,8 @@ async def _compute_leaderboard_data(
                 end_d=prev_end_d,
                 today_d=today_d,
                 off_idx=off_idx,
-                logged_by_day=logged_by_day,
-                att_hours_by_day=att_hours_by_day,
+                logged_by_day=settled_logged_by_day,
+                att_hours_by_day=settled_work_by_day,
                 att_rec_by_day=att_rec_by_day,
                 leave_dates=u_leaves,
             )
@@ -912,8 +1026,8 @@ async def _compute_leaderboard_data(
             end_d=end_d,
             today_d=today_d,
             off_idx=off_idx,
-            logged_by_day=logged_by_day,
-            att_hours_by_day=att_hours_by_day,
+            logged_by_day=settled_logged_by_day,
+            att_hours_by_day=settled_work_by_day,
             att_rec_by_day=att_rec_by_day,
             leave_dates=u_leaves,
         )

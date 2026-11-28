@@ -307,7 +307,7 @@ describe('LeaderboardView', () => {
     });
   });
 
-  it('hides colleagues raw hours columns and Logged hours tab when show_raw_hours is false', async () => {
+  it('hides Logged hours tab and redacts other-department hours to "—" when show_raw_hours is false', async () => {
     getLeaderboardMock.mockResolvedValue({
       ...sampleResponse,
       show_raw_hours: false,
@@ -322,7 +322,9 @@ describe('LeaderboardView', () => {
     await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
 
     expect(screen.queryByRole('radio', { name: 'Logged hours' })).toBeNull();
-    expect(screen.queryByText('Time at work')).toBeNull();
+    // Own row (u4) still shows raw hours in table; other-department row (u5) shows "—"
+    expect(screen.getByTestId('leaderboard-row-u4').textContent).toContain('26.0h');
+    expect(screen.getByTestId('leaderboard-row-u5').textContent).toContain('—');
     expect(screen.getByTestId('your-rank-bar').textContent).toContain('26.0h');
   });
 });

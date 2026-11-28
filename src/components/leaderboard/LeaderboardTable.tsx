@@ -17,6 +17,8 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({
   showRawHours = true,
 }) => {
   if (rows.length === 0) return null;
+  const showHoursColumns =
+    showRawHours || rows.some((r) => r.logged_hours != null || r.time_at_work != null);
 
   return (
     <div className="bg-surface border border-border rounded-lg overflow-hidden shadow-xs">
@@ -28,8 +30,8 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({
               <th className="py-3 px-3">Name</th>
               <th className="py-3 px-3">Department</th>
               <th className="py-3 px-3 text-right">Shift %</th>
-              {showRawHours && <th className="py-3 px-3 text-right">Logged hours</th>}
-              {showRawHours && <th className="py-3 px-3 text-right">Time at work</th>}
+              {showHoursColumns && <th className="py-3 px-3 text-right">Logged hours</th>}
+              {showHoursColumns && <th className="py-3 px-3 text-right">Time at work</th>}
               <th className="py-3 px-3 w-48">Accuracy</th>
               <th className="py-3 px-3 text-right w-24">Trend</th>
               <th className="py-3 pl-3 pr-4 text-right w-24">Streak</th>
@@ -89,16 +91,36 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({
                   <td className="py-3 px-3 text-right font-semibold font-numeric tabular-nums text-fg">
                     {Math.round(row.shift_completion_pct ?? 0)}%
                   </td>
-                  {showRawHours && (
-                    <td className="py-3 px-3 text-right font-medium font-numeric tabular-nums text-fg">
+                  {showHoursColumns && (
+                    <td
+                      className={cn(
+                        'py-3 px-3 text-right font-medium font-numeric tabular-nums',
+                        row.logged_hours != null ? 'text-fg' : 'text-fg-muted',
+                      )}
+                      title={
+                        row.logged_hours == null
+                          ? 'Raw hours are hidden for other departments'
+                          : undefined
+                      }
+                    >
                       {row.logged_hours != null ? `${row.logged_hours.toFixed(1)}h` : '—'}
                     </td>
                   )}
-                  {showRawHours && (
-                    <td className="py-3 px-3 text-right font-numeric tabular-nums text-fg-2">
+                  {showHoursColumns && (
+                    <td
+                      className={cn(
+                        'py-3 px-3 text-right font-numeric tabular-nums',
+                        row.time_at_work != null ? 'text-fg-2' : 'text-fg-muted',
+                      )}
+                      title={
+                        row.time_at_work == null
+                          ? 'Raw hours are hidden for other departments'
+                          : undefined
+                      }
+                    >
                       <span className="inline-flex items-center justify-end gap-1">
                         <span>{row.time_at_work != null ? `${row.time_at_work.toFixed(1)}h` : '—'}</span>
-                        {row.missing_checkout_days > 0 && (
+                        {row.time_at_work != null && row.missing_checkout_days > 0 && (
                           <span
                             data-testid={`missing-checkout-${row.user_id}`}
                             title={`Includes ${row.missing_checkout_days} day(s) without checkout`}

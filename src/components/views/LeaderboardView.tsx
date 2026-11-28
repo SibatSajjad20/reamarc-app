@@ -62,7 +62,9 @@ function escapeCsvCell(val: string | number): string {
 }
 
 export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true): string {
-  const header = showRawHours
+  const includeHours =
+    showRawHours || rows.some((r) => r.logged_hours != null || r.time_at_work != null);
+  const header = includeHours
     ? [
         'Rank',
         'Name',
@@ -87,7 +89,7 @@ export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true)
       ];
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const r of rows) {
-    const cells = showRawHours
+    const cells = includeHours
       ? [
           r.rank,
           r.name,
