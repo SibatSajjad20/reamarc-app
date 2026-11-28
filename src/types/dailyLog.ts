@@ -160,6 +160,7 @@ export interface DayTarget {
   status: 'green' | 'amber' | 'red' | string;
   pending_action?: string | null;
   pending_message?: string | null;
+  has_pending_correction?: boolean;
   follow_ups?: DayTargetFollowUp[];
 }
 

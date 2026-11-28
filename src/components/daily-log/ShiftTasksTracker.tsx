@@ -26,6 +26,10 @@ export interface ShiftTasksTrackerProps {
   className?: string;
   variant?: 'strip' | 'pill';
   offDay?: OffDayInfo;
+  /** Opens the attendance correction request flow for the given ISO date. */
+  onRequestCorrection?: (date: string) => void;
+  /** Optional override indicating an open correction request exists for this date. */
+  hasPendingCorrection?: boolean;
 }
 
 const NIGHT_SHIFT_CHECKOUT_GRACE_MINS = 240;
@@ -95,6 +99,18 @@ function formatShiftWindow(target?: DayTarget | null): string {
   return `${name} · 9:30 AM – 6:30 PM`;
 }
 
+function formatMissingCheckoutDate(isoDate?: string): string {
+  if (!isoDate) return 'this date';
+  const parts = isoDate.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
+  const [y, m, d] = parts;
+  const dt = new Date(y, m - 1, d);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  if (!months[m - 1]) return isoDate;
+  return `${days[dt.getDay()]} ${d} ${months[m - 1]}`;
+}
+
 /**
  * Restyled ShiftTasksTracker:
  * - 'strip': Full shift status strip matching mock 06 (for DailyLogView)
@@ -107,6 +123,8 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
   className = '',
   variant = 'strip',
   offDay,
+  onRequestCorrection,
+  hasPendingCorrection: hasPendingCorrectionProp,
 }) => {
   const hasCheckin = Boolean(dayTarget?.has_checkin);
   const hasCheckout = Boolean(dayTarget?.has_checkout);
@@ -117,6 +135,7 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const isLive = isDayTargetLive(dayTarget, new Date(nowTick));
   const isPastNoCheckout = stillIn && !isLive;
+  const hasPendingCorrection = Boolean(hasPendingCorrectionProp ?? dayTarget?.has_pending_correction);
 
   useEffect(() => {
     if (!isLive) return;
@@ -132,39 +151,32 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
     return Math.max(0, Number(dayTarget?.logged_hours) || 0);
   }, [loggedHoursProp, dayTarget?.logged_hours]);
 
-  const timeAtWorkHours = useMemo(() => {
+  const timeAtWorkHours = useMemo<number | null>(() => {
     if (!dayTarget) return 0;
     if (isLive && dayTarget.check_in) {
       return computeProvisionalHours(dayTarget, formatNowHhMm(new Date(nowTick)));
     }
+    // Past day with check-in and no checkout: at-work hours are unknown until checkout is regularized.
+    if (isPastNoCheckout) return null;
     const fromApi = Number(dayTarget.time_at_work_hours);
     if (Number.isFinite(fromApi) && fromApi > 0) return fromApi;
     const worked = Number(dayTarget.worked_hours);
     if (Number.isFinite(worked) && worked > 0) return worked;
-    if (isPastNoCheckout && dayTarget.check_in && dayTarget.shift_end) {
-      const isNight = Boolean(dayTarget.is_night_shift);
-      const shiftStartMins = parseHhMmToMinutes(dayTarget.shift_start || '09:30') ?? 570;
-      const shiftEndMins = parseHhMmToMinutes(dayTarget.shift_end);
-      const checkInMins = parseHhMmToMinutes(dayTarget.check_in);
-      const crosses = isNight || (shiftEndMins !== null && shiftEndMins <= shiftStartMins);
-      if (!crosses && checkInMins !== null && shiftEndMins !== null && checkInMins >= shiftEndMins) {
-        return 0;
-      }
-      return computeProvisionalHours(dayTarget, dayTarget.shift_end);
-    }
     if (isWfh && !hasCheckin) return Math.max(0, Number(dayTarget.expected_hours) || 0);
     return 0;
   }, [dayTarget, isLive, isPastNoCheckout, nowTick, isWfh, hasCheckin]);
 
   const expectedHours = Math.max(0, Number(dayTarget?.expected_hours) || 8);
-  const remainingHours = remainingLogHours(timeAtWorkHours, loggedHours);
-  const progressTarget = Math.max(timeAtWorkHours, expectedHours, 0.1);
+  const remainingHours =
+    timeAtWorkHours === null ? null : remainingLogHours(timeAtWorkHours, loggedHours);
+  const progressTarget = Math.max(timeAtWorkHours ?? 0, expectedHours, 0.1);
   const progressPercent = Math.min(100, Math.max(0, (loggedHours / progressTarget) * 100));
 
-  const signedGap = signedLogGapHours(loggedHours, timeAtWorkHours);
-  const absGap = Math.abs(signedGap);
-  const isOver = signedGap > LOG_GAP_MATCH_HOURS;
-  const isUnder = signedGap < -LOG_GAP_MATCH_HOURS;
+  const signedGap =
+    timeAtWorkHours === null ? null : signedLogGapHours(loggedHours, timeAtWorkHours);
+  const absGap = signedGap === null ? 0 : Math.abs(signedGap);
+  const isOver = signedGap !== null && signedGap > LOG_GAP_MATCH_HOURS;
+  const isUnder = signedGap !== null && signedGap < -LOG_GAP_MATCH_HOURS;
 
   // --- Skeleton Loading States ---
   if (loading) {
@@ -227,6 +239,29 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
     const visible = Boolean(dayTarget) && !isFullLeave && (hasCheckin || isWfh);
     if (!visible || !dayTarget) return null;
 
+    if (isPastNoCheckout) {
+      const loggedDisplayPill = loggedHours > 0 ? formatTrackerHours(loggedHours) : '0m';
+      return (
+        <div
+          title={`No checkout · Logged ${loggedDisplayPill}`}
+          className={cn(
+            'inline-flex items-center gap-1.5 shrink-0 h-7 max-w-full px-2.5 rounded-full border border-border bg-surface text-micro font-medium tabular-nums shadow-xs select-none',
+            className
+          )}
+        >
+          <Timer className="w-3 h-3 text-accent shrink-0 opacity-90" />
+          <span className="text-warning-fg whitespace-nowrap">No checkout</span>
+          <span className="text-fg-muted select-none" aria-hidden>
+            ·
+          </span>
+          <span className="text-success-fg whitespace-nowrap font-semibold">
+            {loggedDisplayPill}
+          </span>
+        </div>
+      );
+    }
+
+    const knownAtWork = timeAtWorkHours ?? 0;
     const gapTone = isOver
       ? absGap >= 0.5
         ? 'text-danger-fg'
@@ -243,7 +278,7 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
         ? `${formatTrackerHours(absGap)} gap`
         : 'caught up';
 
-    const title = `Time at work ${formatTrackerHours(timeAtWorkHours)} · Logged ${
+    const title = `Time at work ${formatTrackerHours(knownAtWork)} · Logged ${
       loggedHours > 0 ? formatTrackerHours(loggedHours) : '0m'
     } · ${gapLabel}`;
 
@@ -257,7 +292,7 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
       >
         <Timer className="w-3 h-3 text-accent shrink-0 opacity-90" />
         <span className="text-fg whitespace-nowrap">
-          {formatTrackerHours(timeAtWorkHours)}
+          {formatTrackerHours(knownAtWork)}
         </span>
         <span className="text-fg-muted select-none" aria-hidden>
           ·
@@ -281,9 +316,9 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
   const shiftLabel = isOff
     ? `${offText}${loggedHours > 0 ? ` · Logged ${formatTrackerHours(loggedHours)}` : ''}`
     : formatShiftWindow(dayTarget);
-  const atWorkDisplay = formatTrackerHours(timeAtWorkHours);
+  const atWorkDisplay = timeAtWorkHours === null ? '—' : formatTrackerHours(timeAtWorkHours);
   const loggedDisplay = formatTrackerHours(loggedHours);
-  const remainingDisplay = formatTrackerHours(remainingHours);
+  const remainingDisplay = remainingHours === null ? '—' : formatTrackerHours(remainingHours);
   const expectedDisplay = `${expectedHours}h`;
 
   if (isOff) {
@@ -334,7 +369,7 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
         {isPastNoCheckout ? (
           <div className="text-small text-fg-muted">No checkout</div>
         ) : null}
-        {Number(dayTarget?.pending_overtime_minutes) > 0 ? (
+        {!isPastNoCheckout && Number(dayTarget?.pending_overtime_minutes) > 0 ? (
           <div className="text-small text-fg-muted">
             includes {formatTrackerHours(Number(dayTarget?.pending_overtime_minutes) / 60)} OT pending
           </div>
@@ -353,20 +388,40 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
         <div className="text-h2 font-semibold font-numeric tabular-nums text-fg leading-tight">
           {remainingDisplay}
         </div>
+        {isPastNoCheckout ? (
+          <div className="text-small text-fg-muted">
+            {hasPendingCorrection ? 'Correction pending' : 'Awaiting checkout correction'}
+          </div>
+        ) : null}
       </div>
 
-      {/* Progress Bar & Caption */}
-      <div className="flex-1 min-w-[180px]">
-        <div className="h-2 rounded-full bg-subtle overflow-hidden relative">
-          <div
-            className="h-full bg-accent rounded-full transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+      {/* Progress Bar & Caption (or Missing Checkout prompt) */}
+      {isPastNoCheckout ? (
+        <div className="flex-1 min-w-[220px] flex flex-wrap items-center justify-between gap-2">
+          <span className="text-small text-fg-muted">
+            Checkout missing for {formatMissingCheckoutDate(dayTarget?.date)}. Request a checkout correction to calculate remaining hours.
+          </span>
+          <button
+            type="button"
+            onClick={() => dayTarget?.date && onRequestCorrection?.(dayTarget.date)}
+            className="inline-flex items-center px-2.5 py-1 rounded-md text-small font-medium border border-border bg-subtle hover:bg-hover text-fg transition-colors cursor-pointer shrink-0"
+          >
+            Request checkout correction
+          </button>
         </div>
-        <div className="text-small text-fg-muted mt-1.5 font-numeric">
-          Logged {loggedDisplay} of {formatTrackerHours(timeAtWorkHours || expectedHours)} at work so far
+      ) : (
+        <div className="flex-1 min-w-[180px]">
+          <div className="h-2 rounded-full bg-subtle overflow-hidden relative">
+            <div
+              className="h-full bg-accent rounded-full transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          <div className="text-small text-fg-muted mt-1.5 font-numeric">
+            Logged {loggedDisplay} of {formatTrackerHours((timeAtWorkHours ?? 0) || expectedHours)} at work so far
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

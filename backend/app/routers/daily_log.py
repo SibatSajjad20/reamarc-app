@@ -571,8 +571,32 @@ async def get_day_target(
     pending_action = None
     pending_message = None
     follow_ups = []
+    has_pending_correction = False
     db = get_database()
     if db is not None:
+        pending_corr = await db.leave_requests.find_one(
+            {
+                "user_id": uid,
+                "status": {"$in": ["pending", "appealed", "needs_info"]},
+                "$and": [
+                    {
+                        "$or": [
+                            {"leave_type": {"$in": ["missed_punch_regularization", "regularization"]}},
+                            {"request_type": {"$in": ["missed_punch_regularization", "regularization"]}},
+                        ]
+                    },
+                    {
+                        "$or": [
+                            {"regularization_date": date_str},
+                            {"start_date": date_str},
+                        ]
+                    },
+                ],
+            },
+            {"_id": 0, "id": 1},
+        )
+        has_pending_correction = bool(pending_corr)
+
         score = await db.daily_log_day_scores.find_one({"user_id": uid, "date": date_str}, {"_id": 0})
         if (not on_leave) and score and score.get("action_status") == "waiting_on_employee":
             pending_action = score.get("action_type") or "explain"
@@ -660,6 +684,7 @@ async def get_day_target(
         "status": status,
         "pending_action": pending_action,
         "pending_message": pending_message,
+        "has_pending_correction": has_pending_correction,
         "follow_ups": follow_ups,
     }
 

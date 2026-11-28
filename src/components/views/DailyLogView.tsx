@@ -23,6 +23,7 @@ import {
   User,
 } from 'lucide-react';
 import type { Task } from '../../types/task';
+import type { AttendanceRecord } from '../../types/attendance';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -50,6 +51,7 @@ import { DailyLogModal } from '../daily-log/DailyLogModal';
 import { Modal } from '../ui/Modal';
 import { DailyLogForm } from '../daily-log/DailyLogForm';
 import { ShiftTasksTracker } from '../daily-log/ShiftTasksTracker';
+import { RequestManagementModal } from '../attendance/RequestManagementModal';
 import { TaskDescriptionHtml } from '../daily-log/TaskDescriptionHtml';
 import { htmlToPlainText } from '../../utils/taskDescriptionHtml';
 import { DateRangeCalendarPicker } from '../daily-log/DateRangeCalendarPicker';
@@ -271,6 +273,7 @@ export const DailyLogView: React.FC = () => {
   const [openFollowUpDate, setOpenFollowUpDate] = useState<string | null>(null);
   const [showReasonInput, setShowReasonInput] = useState(false);
   const [pendingFollowUpDate, setPendingFollowUpDate] = useState<string | null>(null);
+  const [correctionTargetRecord, setCorrectionTargetRecord] = useState<AttendanceRecord | null>(null);
 
   useEffect(() => {
     try {
@@ -1193,6 +1196,32 @@ export const DailyLogView: React.FC = () => {
           offDay={getOffDay(dayTarget?.date === bannerDate ? (dayTarget?.date ?? bannerDate) : bannerDate)}
           loading={isDayTargetLoading || (dayTarget !== null && dayTarget?.date !== bannerDate) || (isLoading && !dayTarget)}
           variant="strip"
+          onRequestCorrection={(date) => {
+            setCorrectionTargetRecord({
+              id: '',
+              user_id: user?.id || '',
+              employee_name: user?.full_name || '',
+              department: user?.department || '',
+              date,
+              shift_id: '',
+              shift_name: dayTarget?.shift_name || '',
+              punch_in: dayTarget?.check_in || null,
+              punch_out: dayTarget?.check_out || null,
+              check_in: dayTarget?.check_in || null,
+              check_out: dayTarget?.check_out || null,
+              break_minutes: dayTarget?.break_duration_minutes || 0,
+              working_hours_minutes: 0,
+              overtime_minutes: 0,
+              undertime_minutes: 0,
+              status: 'missed_punch',
+              is_late: false,
+              late_minutes: 0,
+              ip_verified: false,
+              gps_verified: false,
+              is_wfh_approved: Boolean(dayTarget?.is_wfh),
+              is_missed_punch: true,
+            });
+          }}
         />
       )}
 
@@ -2346,6 +2375,19 @@ export const DailyLogView: React.FC = () => {
         onRefreshRequired={fetchEntries}
         onDateChange={setFormDate}
       />
+
+      {correctionTargetRecord && (
+        <RequestManagementModal
+          isOpen={Boolean(correctionTargetRecord)}
+          onClose={() => setCorrectionTargetRecord(null)}
+          onSuccess={() => {
+            setCorrectionTargetRecord(null);
+            void refreshDayTarget();
+          }}
+          defaultTab="regularization"
+          initialRecord={correctionTargetRecord}
+        />
+      )}
 
     </div>
   );

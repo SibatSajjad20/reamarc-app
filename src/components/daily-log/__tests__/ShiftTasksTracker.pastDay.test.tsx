@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ShiftTasksTracker } from '../ShiftTasksTracker';
 import type { DayTarget } from '../../../types/dailyLog';
 
@@ -38,40 +38,91 @@ describe('ShiftTasksTracker live clock vs past-day guard', () => {
     vi.useRealTimers();
   });
 
-  it('caps a past day without checkout at shift_end, shows No checkout, and does not tick', () => {
+  it('shows — (not guessed 2h 3m), missing-checkout labels, and correction button on past day without checkout', () => {
     vi.setSystemTime(new Date('2026-11-28T15:20:00'));
+    const onRequestCorrection = vi.fn();
 
-    render(<ShiftTasksTracker dayTarget={afternoonTarget} />);
+    render(
+      <ShiftTasksTracker
+        dayTarget={{
+          ...afternoonTarget,
+          check_in: '14:09',
+          time_at_work_hours: 2.05,
+          worked_hours: 2.05,
+          logged_hours: 1.5,
+          pending_overtime_minutes: 45,
+        }}
+        onRequestCorrection={onRequestCorrection}
+      />
+    );
 
-    expect(getMetricValue('At work')).toBe('6h');
-    expect(getMetricValue('Remaining')).toBe('6h');
-    expect(screen.getByText(/no checkout/i)).toBeTruthy();
+    expect(getMetricValue('At work')).toBe('—');
+    expect(getMetricValue('Remaining')).toBe('—');
+    expect(getMetricValue('Logged')).toBe('1h 30m');
+    expect(screen.queryByText(/2h 3m/i)).toBeNull();
+    expect(screen.queryByText(/OT pending/i)).toBeNull();
+    expect(screen.queryByText(/at work so far/i)).toBeNull();
+
+    expect(screen.getByText('No checkout')).toBeTruthy();
+    expect(screen.getByText('Awaiting checkout correction')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Checkout missing for Fri 27 Nov. Request a checkout correction to calculate remaining hours.'
+      )
+    ).toBeTruthy();
+
+    const correctionBtn = screen.getByRole('button', { name: /request checkout correction/i });
+    fireEvent.click(correctionBtn);
+    expect(onRequestCorrection).toHaveBeenCalledWith('2026-11-27');
+
     expect(vi.getTimerCount()).toBe(0);
-
     act(() => {
       vi.advanceTimersByTime(60 * 60 * 1000);
     });
-
-    expect(getMetricValue('At work')).toBe('6h');
-    expect(getMetricValue('Remaining')).toBe('6h');
+    expect(getMetricValue('At work')).toBe('—');
+    expect(getMetricValue('Remaining')).toBe('—');
   });
 
-  it('uses backend time_at_work_hours when > 0 on a past day without checkout', () => {
+  it('shows Correction pending when a correction request is already pending for that date', () => {
     vi.setSystemTime(new Date('2026-11-28T15:20:00'));
 
     render(
       <ShiftTasksTracker
         dayTarget={{
           ...afternoonTarget,
-          time_at_work_hours: 5,
-          logged_hours: 2,
+          check_in: '14:09',
+          time_at_work_hours: 2.05,
+          has_pending_correction: true,
         }}
       />
     );
 
-    expect(getMetricValue('At work')).toBe('5h');
-    expect(getMetricValue('Remaining')).toBe('3h');
-    expect(screen.getByText(/no checkout/i)).toBeTruthy();
+    expect(getMetricValue('At work')).toBe('—');
+    expect(getMetricValue('Remaining')).toBe('—');
+    expect(screen.getByText('No checkout')).toBeTruthy();
+    expect(screen.getByText('Correction pending')).toBeTruthy();
+    expect(screen.queryByText('Awaiting checkout correction')).toBeNull();
+  });
+
+  it('shows No checkout instead of guessed hours or gap warning in pill variant for past day without checkout', () => {
+    vi.setSystemTime(new Date('2026-11-28T15:20:00'));
+
+    render(
+      <ShiftTasksTracker
+        variant="pill"
+        dayTarget={{
+          ...afternoonTarget,
+          check_in: '14:09',
+          time_at_work_hours: 2.05,
+          logged_hours: 1,
+        }}
+      />
+    );
+
+    expect(screen.getByText('No checkout')).toBeTruthy();
+    expect(screen.getByText('1h')).toBeTruthy();
+    expect(screen.queryByText(/2h 3m/i)).toBeNull();
+    expect(screen.queryByText(/gap|over|caught up/i)).toBeNull();
   });
 
   it('uses live clock and ticks for today when checked in without checkout', () => {
@@ -129,7 +180,7 @@ describe('ShiftTasksTracker live clock vs past-day guard', () => {
     expect(getMetricValue('At work')).toBe('4h 15m');
   });
 
-  it('treats yesterday night shift as past once the next afternoon arrives', () => {
+  it('treats yesterday night shift as past without checkout once the next afternoon arrives', () => {
     vi.setSystemTime(new Date('2026-11-28T15:20:00'));
 
     render(
@@ -148,8 +199,10 @@ describe('ShiftTasksTracker live clock vs past-day guard', () => {
       />
     );
 
-    expect(getMetricValue('At work')).toBe('8h');
-    expect(screen.getByText(/no checkout/i)).toBeTruthy();
+    expect(getMetricValue('At work')).toBe('—');
+    expect(getMetricValue('Remaining')).toBe('—');
+    expect(screen.getByText('No checkout')).toBeTruthy();
+    expect(screen.getByText('Awaiting checkout correction')).toBeTruthy();
     expect(vi.getTimerCount()).toBe(0);
   });
 
