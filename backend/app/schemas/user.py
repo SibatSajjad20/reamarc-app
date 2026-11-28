@@ -154,6 +154,7 @@ class MemberUpdate(BaseModel):
     deactivation_date: Optional[str] = None
     crm_enabled: Optional[bool] = None
     crm_paused: Optional[bool] = None
+    exclude_from_leaderboard: Optional[bool] = None
     workspace_ids: Optional[List[str]] = None
 
     @field_validator("phone")
@@ -234,6 +235,7 @@ class MemberResponse(BaseModel):
     can_edit_identity: Optional[bool] = True
     can_edit_role: Optional[bool] = True
     password_updated: Optional[bool] = None
+    exclude_from_leaderboard: bool = False
 
     @field_validator("created_at", mode="before")
     @classmethod

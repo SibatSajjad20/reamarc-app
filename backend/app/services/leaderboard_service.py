@@ -18,6 +18,7 @@ from app.database import get_database
 from app.schemas.leaderboard import (
     LeaderboardMetric,
     LeaderboardMyRank,
+    LeaderboardNoActivityMember,
     LeaderboardPeriod,
     LeaderboardResponse,
     LeaderboardRow,
@@ -133,13 +134,36 @@ def _company_matches_user(user: Dict[str, Any], company_id: str) -> bool:
     return str(u_cid) == company_id
 
 
+_IGNORED_DEPT_VALUES = frozenset({"all", "unassigned", "general", "none", ""})
+
+
+def _clean_dept_label(raw: Any) -> Optional[str]:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if s.lower() in _IGNORED_DEPT_VALUES:
+        return None
+    return s
+
+
 def _user_department(user: Dict[str, Any]) -> str:
     packed = canonicalize_departments(
         departments=user.get("departments") if isinstance(user.get("departments"), list) else None,
         primary=user.get("primary_department"),
         department=user.get("department"),
     )
-    return packed.get("primary_department") or (str(user.get("department") or "").strip() or "General")
+    primary = _clean_dept_label(packed.get("primary_department"))
+    if primary:
+        return primary
+    for cand in (user.get("primary_department"), user.get("department")):
+        cleaned = _clean_dept_label(cand)
+        if cleaned:
+            return cleaned
+    for d in (user.get("departments") or []):
+        cleaned = _clean_dept_label(d)
+        if cleaned:
+            return cleaned
+    return "—"
 
 
 def _user_matches_department(user: Dict[str, Any], dept_norm: str) -> bool:
@@ -286,6 +310,11 @@ def _compute_streak(
         if (day_at_work > 0 or day_logged > 0) and (day_logged >= day_at_work - LOG_GAP_MATCH_HOURS):
             streak += 1
             cur -= timedelta(days=1)
+        elif cur == today_d and day_logged == 0.0 and day_at_work == 0.0:
+            # Today is still in progress and the employee hasn't logged/checked out yet:
+            # do not break an active streak ending on the previous working day.
+            cur -= timedelta(days=1)
+            continue
         else:
             break
     return streak
@@ -395,6 +424,7 @@ async def get_leaderboard(
             department=dept_clean or None,
             departments=[],
             rows=[],
+            no_activity=[],
             summary=empty_summary,
             me=None,
         )
@@ -450,6 +480,10 @@ def _materialize_response(
         )
         for r in shared["rows"]
     ]
+    no_activity = [
+        LeaderboardNoActivityMember(**m)
+        for m in shared.get("no_activity", [])
+    ]
     me = _build_my_rank(rows, caller_id, metric)
     return LeaderboardResponse(
         period=shared["period"],
@@ -461,6 +495,7 @@ def _materialize_response(
         department=shared["department"],
         departments=list(shared["departments"]),
         rows=rows,
+        no_activity=no_activity,
         summary=LeaderboardSummary(**shared["summary"]),
         me=me,
     )
@@ -497,6 +532,8 @@ async def _compute_leaderboard_data(
     for u in raw_members:
         if u.get("is_active") is False:
             continue
+        if bool(u.get("exclude_from_leaderboard", False)):
+            continue
         if str(u.get("role") or "").strip().lower() == "client":
             continue
         if not _company_matches_user(u, company_id):
@@ -505,7 +542,7 @@ async def _compute_leaderboard_data(
         if not uid:
             continue
         dept = _user_department(u)
-        if dept:
+        if dept and dept != "—":
             dept_set.add(dept)
         active_members.append(u)
 
@@ -527,6 +564,7 @@ async def _compute_leaderboard_data(
             "department": dept_clean or None,
             "departments": departments,
             "rows": [],
+            "no_activity": [],
             "summary": {
                 "team_total_hours": 0.0,
                 "team_total_hours_delta": 0.0,
@@ -660,6 +698,7 @@ async def _compute_leaderboard_data(
     # Build previous-period ranking for trend calculation.
     prev_rows_raw: List[Dict[str, Any]] = []
     cur_rows_raw: List[Dict[str, Any]] = []
+    no_activity_list: List[Dict[str, Any]] = []
 
     for u in filtered_members:
         uid = str(u.get("id") or u.get("_id"))
@@ -676,6 +715,25 @@ async def _compute_leaderboard_data(
         p_work = round(prev_at_work.get(uid, 0.0), 2)
         p_acc = _compute_accuracy(p_log, p_work)
 
+        if p_log > 0 or p_work > 0:
+            prev_rows_raw.append({
+                "user_id": uid,
+                "name": name,
+                "logged_hours": p_log,
+                "time_at_work": p_work,
+                "accuracy_pct": p_acc,
+            })
+
+        if c_log <= 0 and c_work <= 0:
+            no_activity_list.append({
+                "user_id": uid,
+                "name": name,
+                "avatar_url": avatar,
+                "role": role,
+                "department": dept,
+            })
+            continue
+
         streak = _compute_streak(
             uid=uid,
             start_d=start_d,
@@ -688,13 +746,6 @@ async def _compute_leaderboard_data(
             leave_dates=leave_dates_by_user.get(uid, set()),
         )
 
-        prev_rows_raw.append({
-            "user_id": uid,
-            "name": name,
-            "logged_hours": p_log,
-            "time_at_work": p_work,
-            "accuracy_pct": p_acc,
-        })
         cur_rows_raw.append({
             "user_id": uid,
             "name": name,
@@ -708,6 +759,8 @@ async def _compute_leaderboard_data(
             "missing_checkout_days": cur_missing_co.get(uid, 0),
         })
 
+    no_activity_list.sort(key=lambda r: (r["name"].lower(), r["user_id"]))
+
     prev_ranked = _assign_ranks(prev_rows_raw, metric)
     prev_rank_map = {r["user_id"]: r["rank"] for r in prev_ranked}
 
@@ -716,19 +769,22 @@ async def _compute_leaderboard_data(
         prev_r = prev_rank_map.get(row["user_id"], row["rank"])
         row["trend"] = prev_r - row["rank"]
 
-    # Summary stats
+    # Summary stats (computed over ranked active members only; excluded & no-activity excluded)
     total_people = len(cur_ranked)
     team_total_hours = round(sum(r["logged_hours"] for r in cur_ranked), 2)
     prev_team_total_hours = round(sum(r["logged_hours"] for r in prev_ranked), 2)
     team_total_delta = round(team_total_hours - prev_team_total_hours, 2)
 
     avg_per_person = round(team_total_hours / total_people, 2) if total_people else 0.0
-    prev_avg_per_person = round(prev_team_total_hours / total_people, 2) if total_people else 0.0
+    prev_people = len(prev_ranked)
+    prev_avg_per_person = round(prev_team_total_hours / prev_people, 2) if prev_people else 0.0
     avg_delta = round(avg_per_person - prev_avg_per_person, 2)
 
     dept_totals: Dict[str, float] = {}
     for r in cur_ranked:
-        d_name = r["department"] or "General"
+        d_name = r["department"]
+        if not d_name or d_name == "—":
+            continue
         dept_totals[d_name] = round(dept_totals.get(d_name, 0.0) + r["logged_hours"], 2)
 
     top_department = None
@@ -749,6 +805,7 @@ async def _compute_leaderboard_data(
         "department": dept_clean or None,
         "departments": departments,
         "rows": cur_ranked,
+        "no_activity": no_activity_list,
         "summary": {
             "team_total_hours": team_total_hours,
             "team_total_hours_delta": team_total_delta,

@@ -17,6 +17,14 @@ export interface LeaderboardRow {
   is_current_user: boolean;
 }
 
+export interface LeaderboardNoActivityMember {
+  user_id: string;
+  name: string;
+  avatar_url?: string | null;
+  role: string;
+  department: string;
+}
+
 export interface LeaderboardTopDepartment {
   name: string;
   hours: number;
@@ -51,6 +59,7 @@ export interface LeaderboardResponse {
   department: string | null;
   departments: string[];
   rows: LeaderboardRow[];
+  no_activity?: LeaderboardNoActivityMember[];
   summary: LeaderboardSummary;
   me: LeaderboardMyRank | null;
 }

@@ -73,6 +73,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [deactivationDate, setDeactivationDate] = useState('');
+  const [excludeFromLeaderboard, setExcludeFromLeaderboard] = useState(false);
   const [copied, setCopied] = useState(false);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
   const [activeClients, setActiveClients] = useState<Workspace[]>([]);
@@ -111,6 +112,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
       setShowPassword(false);
       setIsActive(member.is_active !== undefined ? member.is_active : true);
       setDeactivationDate(member.deactivation_date || '');
+      setExcludeFromLeaderboard(Boolean(member.exclude_from_leaderboard));
       setSelectedWorkspaceId(member.workspace_ids?.[0] || '');
       setCopied(false);
       setFieldErrors({});
@@ -238,6 +240,9 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
           payload.workspace_ids = newWorkspaces;
         }
         // Never send is_active for login_managed_elsewhere
+        if (user?.role === 'admin' && excludeFromLeaderboard !== Boolean(member.exclude_from_leaderboard)) {
+          payload.exclude_from_leaderboard = excludeFromLeaderboard;
+        }
         if (canEditIdentity && password.trim()) {
           payload.password = password.trim();
         }
@@ -257,6 +262,9 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
           is_active: isActive,
           ...(!isActive && deactivationDate && deactivationDate !== (member.deactivation_date || '')
             ? { deactivation_date: deactivationDate }
+            : {}),
+          ...(user?.role === 'admin' && excludeFromLeaderboard !== Boolean(member.exclude_from_leaderboard)
+            ? { exclude_from_leaderboard: excludeFromLeaderboard }
             : {}),
           workspace_ids: role === 'client' ? (selectedWorkspaceId ? [selectedWorkspaceId] : []) : [],
           full_name: fullName.trim(),
@@ -696,6 +704,24 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
                 <CustomDatePicker value={deactivationDate} onChange={setDeactivationDate} />
                 <p className="text-caption text-fg-muted mt-1">
                   Their last working day is the day before. Days from this date show as Inactive and are not counted.
+                </p>
+              </div>
+            )}
+
+            {user?.role === 'admin' && role !== 'client' && (
+              <div className="flex flex-col justify-end">
+                <label className="block text-ui font-medium text-fg mb-1.5">
+                  Leaderboard
+                </label>
+                <div className="flex items-center gap-2.5 h-8">
+                  <ToggleSwitch
+                    checked={excludeFromLeaderboard}
+                    onChange={setExcludeFromLeaderboard}
+                    label="Exclude from leaderboard"
+                  />
+                </div>
+                <p className="text-caption text-fg-muted mt-1">
+                  Hides this member from rankings, team totals, averages, and top department.
                 </p>
               </div>
             )}

@@ -29,6 +29,7 @@ export interface AdminMember {
   can_edit_identity?: boolean;
   can_edit_role?: boolean;
   password_updated?: boolean;
+  exclude_from_leaderboard?: boolean;
 }
 
 export type AdminUser = AdminMember;
@@ -70,6 +71,7 @@ export interface UpdateMemberPayload {
   is_active?: boolean;
   deactivation_date?: string | null;
   workspace_ids?: string[];
+  exclude_from_leaderboard?: boolean;
 }
 
 export type AdminUpdateUserPayload = UpdateMemberPayload;

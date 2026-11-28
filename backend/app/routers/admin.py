@@ -148,6 +148,7 @@ def _format_member_resp(doc: dict) -> dict:
         "can_edit": bool(doc.get("can_edit", True)),
         "can_edit_identity": bool(doc.get("can_edit_identity", True)),
         "can_edit_role": bool(doc.get("can_edit_role", True)),
+        "exclude_from_leaderboard": bool(doc.get("exclude_from_leaderboard", False)),
     }
 
 
@@ -161,6 +162,7 @@ MEMBERSHIP_ONLY_USER_KEYS = {
     "content_stages",
     "crm_enabled",
     "crm_paused",
+    "exclude_from_leaderboard",
 }
 
 
@@ -1195,6 +1197,13 @@ async def update_member(
         update_fields["crm_enabled"] = bool(member_in.crm_enabled)
     if member_in.crm_paused is not None:
         update_fields["crm_paused"] = bool(member_in.crm_paused)
+    if member_in.exclude_from_leaderboard is not None:
+        if not is_caller_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can change leaderboard exclusion.",
+            )
+        update_fields["exclude_from_leaderboard"] = bool(member_in.exclude_from_leaderboard)
     target_role = member_in.role.value if member_in.role else role_source.get("role")
     if target_role in (UserRole.CLIENT.value, "client"):
         if member_in.workspace_ids is not None:
@@ -1316,6 +1325,8 @@ async def update_member(
             mem_set["crm_enabled"] = update_fields["crm_enabled"]
         if "crm_paused" in update_fields:
             mem_set["crm_paused"] = update_fields["crm_paused"]
+        if "exclude_from_leaderboard" in update_fields:
+            mem_set["exclude_from_leaderboard"] = update_fields["exclude_from_leaderboard"]
         if "is_active" in update_fields and may_edit_identity:
             if update_fields["is_active"] is False:
                 mem_set["status"] = "inactive"
@@ -1350,6 +1361,9 @@ async def update_member(
             mem_update["$inc"] = {"token_version": 1}
         await gdb.company_memberships.update_one({"id": target_mem["id"]}, mem_update)
         invalidate_auth_cache(user_id=user_id, membership_id=target_mem["id"])
+        if "exclude_from_leaderboard" in update_fields:
+            from app.services.leaderboard_service import invalidate_leaderboard_cache
+            invalidate_leaderboard_cache(current_user.get("company_id"))
         if setup_flipped:
             await db.permission_audit.insert_one({
                 "id": str(uuid.uuid4()),
@@ -1386,6 +1400,9 @@ async def update_member(
         updated_user["departments"] = mem_set.get("departments", target_mem.get("departments") or [])
         updated_user["primary_department"] = mem_set.get("primary_department", target_mem.get("primary_department"))
         updated_user["needs_setup"] = bool(mem_set.get("needs_setup", target_mem.get("needs_setup", False)))
+        updated_user["exclude_from_leaderboard"] = bool(
+            mem_set.get("exclude_from_leaderboard", target_mem.get("exclude_from_leaderboard", False))
+        )
         updated_user["company_id"] = current_user.get("company_id")
         if not may_edit_identity:
             updated_user["login_managed_elsewhere"] = True
@@ -1396,6 +1413,9 @@ async def update_member(
             {"$set": update_fields},
             return_document=True,
         )
+        if "exclude_from_leaderboard" in update_fields:
+            from app.services.leaderboard_service import invalidate_leaderboard_cache
+            invalidate_leaderboard_cache(current_user.get("company_id"))
         if not updated_user:
             raise HTTPException(status_code=404, detail="Member not found.")
         password_written = "hashed_password" in update_fields and may_edit_identity

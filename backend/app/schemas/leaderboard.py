@@ -23,6 +23,14 @@ class LeaderboardRow(BaseModel):
     is_current_user: bool = False
 
 
+class LeaderboardNoActivityMember(BaseModel):
+    user_id: str
+    name: str
+    avatar_url: Optional[str] = None
+    role: str
+    department: str
+
+
 class LeaderboardTopDepartment(BaseModel):
     name: str
     hours: float
@@ -57,5 +65,6 @@ class LeaderboardResponse(BaseModel):
     department: Optional[str] = None
     departments: List[str] = Field(default_factory=list)
     rows: List[LeaderboardRow] = Field(default_factory=list)
+    no_activity: List[LeaderboardNoActivityMember] = Field(default_factory=list)
     summary: LeaderboardSummary
     me: Optional[LeaderboardMyRank] = None

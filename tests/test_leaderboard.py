@@ -72,6 +72,11 @@ class _AsyncCollection:
     async def insert_many(self, docs, *args, **kwargs):
         return self._coll.insert_many(docs)
 
+    async def find_one_and_update(self, filt, update, return_document=False, *args, **kwargs):
+        from pymongo import ReturnDocument
+        rd = ReturnDocument.AFTER if return_document else ReturnDocument.BEFORE
+        return self._coll.find_one_and_update(filt, update, return_document=rd)
+
 
 class _AsyncMockDB:
     def __init__(self):
@@ -412,5 +417,138 @@ def test_http_flag_off_and_range_cap():
 
             too_long = client.get("/api/v1/leaderboard?period=custom&from=2026-08-01&to=2026-11-05")
             assert too_long.status_code == 400
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.anyio
+async def test_excluded_members_and_no_activity_and_department_all():
+    raw_db = _seed_sample_db()
+    # Mark Alice as excluded from leaderboard, add an inactive-this-period user, and set Bob's dept to "All"
+    raw_db._db.users.update_one({"id": "u_alice"}, {"$set": {"exclude_from_leaderboard": True}})
+    raw_db._db.users.update_one(
+        {"id": "u_bob"},
+        {"$set": {"department": "All", "primary_department": "All", "departments": ["All"]}},
+    )
+    raw_db._db.users.insert_one({
+        "id": "u_idle",
+        "company_id": "comp_a",
+        "full_name": "Idle Member",
+        "role": "team_member",
+        "department": "Engineering",
+        "primary_department": "Engineering",
+        "is_active": True,
+    })
+
+    tdb = TenantDB(raw_db)
+    # Caller is excluded Alice -> must get me=None and not appear in rows/totals/top_department
+    caller_excluded = {
+        "id": "u_alice",
+        "company_id": "comp_a",
+        "role": "admin",
+        "company_modules": ["leaderboard"],
+    }
+    with patch("app.services.workdays.get_database", return_value=tdb):
+        res = await get_leaderboard(
+            current_user=caller_excluded,
+            period="week",
+            metric="logged_hours",
+            db=tdb,
+            today_override=date(2026, 11, 25),
+        )
+
+    ranked_ids = [r.user_id for r in res.rows]
+    assert "u_alice" not in ranked_ids
+    assert "u_idle" not in ranked_ids
+    assert ranked_ids == ["u_bob", "u_carol"]
+    assert res.me is None
+
+    # Excluded Alice's 24h must NOT be in team_total_hours (Bob 18h + Carol 18h = 36h)
+    assert res.summary.team_total_hours == 36.0
+    assert res.summary.total_people == 2
+    assert res.summary.avg_hours_per_person == 18.0
+    # Top department should be Creative (Carol 18h), NOT Alice's 42h and NOT "All"
+    assert res.summary.top_department is not None
+    assert res.summary.top_department.name == "Creative"
+    assert res.summary.top_department.hours == 18.0
+
+    # Bob's "All" department must render as "—" and never appear in departments dropdown
+    bob = next(r for r in res.rows if r.user_id == "u_bob")
+    assert bob.department == "—"
+    assert "All" not in res.departments
+    assert "—" not in res.departments
+
+    # Idle member (0 logged, 0 at_work) goes into no_activity, not ranked
+    assert [m.user_id for m in res.no_activity] == ["u_idle"]
+
+
+@pytest.mark.anyio
+async def test_streak_survives_unfinished_today():
+    raw_db = _AsyncMockDB()
+    tdb = TenantDB(raw_db)
+    raw_db._db.users.insert_one({
+        "id": "u_midday",
+        "company_id": "comp_a",
+        "full_name": "Midday Worker",
+        "role": "team_member",
+        "department": "Engineering",
+        "is_active": True,
+    })
+    # Thu Nov 26 & Fri Nov 27 matched; Today Sat Nov 28 has no log/checkout yet -> streak must be 2, not 0!
+    raw_db._db.attendance_records.insert_many([
+        {"company_id": "comp_a", "user_id": "u_midday", "date": "2026-11-26", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
+        {"company_id": "comp_a", "user_id": "u_midday", "date": "2026-11-27", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
+    ])
+    raw_db._db.daily_log_entries.insert_many([
+        {"company_id": "comp_a", "user_id": "u_midday", "date": "2026-11-26", "hours_utilized": 8.0},
+        {"company_id": "comp_a", "user_id": "u_midday", "date": "2026-11-27", "hours_utilized": 8.0},
+    ])
+    caller = {"id": "u_midday", "company_id": "comp_a", "role": "team_member", "company_modules": ["leaderboard"]}
+    with patch("app.services.workdays.get_database", return_value=tdb):
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            db=tdb,
+            today_override=date(2026, 11, 28),
+        )
+    assert res.rows[0].streak == 2
+
+
+def test_non_admin_cannot_set_exclude_from_leaderboard():
+    raw_db = _seed_sample_db()
+    tdb = TenantDB(raw_db)
+    client = TestClient(app)
+
+    # HR user (non-admin) attempting to toggle exclude_from_leaderboard -> 403
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "u_hr",
+        "company_id": "comp_a",
+        "role": "hr",
+        "company_modules": ["daily_log", "leaderboard"],
+    }
+    try:
+        with patch("app.routers.admin.get_database", return_value=tdb):
+            res_hr = client.patch(
+                "/api/v1/admin/members/u_bob",
+                json={"exclude_from_leaderboard": True},
+            )
+        assert res_hr.status_code == 403
+
+        # Admin user -> 200 and persisted
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "u_admin",
+            "company_id": "comp_a",
+            "role": "admin",
+            "company_modules": ["daily_log", "leaderboard"],
+        }
+        with patch("app.routers.admin.get_database", return_value=tdb):
+            res_admin = client.patch(
+                "/api/v1/admin/members/u_bob",
+                json={"exclude_from_leaderboard": True},
+            )
+        assert res_admin.status_code == 200
+        assert res_admin.json()["exclude_from_leaderboard"] is True
+        saved = raw_db._db.users.find_one({"id": "u_bob"})
+        assert saved["exclude_from_leaderboard"] is True
     finally:
         app.dependency_overrides.pop(get_current_user, None)

@@ -4,6 +4,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/badge';
 import { getRoleDisplayName } from '@/lib/roleLabel';
 import { cn } from '@/lib/utils';
+import { formatDepartmentLabel, isOverLogged } from './LeaderboardPodium';
 import type { LeaderboardRow } from '@/types/leaderboard';
 
 interface LeaderboardTableProps {
@@ -14,23 +15,25 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
   if (rows.length === 0) return null;
 
   return (
-    <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
+    <div className="bg-surface border border-border rounded-lg overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-border bg-subtle/60 text-caption font-medium text-fg-muted">
-              <th className="py-2.5 pl-4 pr-3 w-16">Rank</th>
-              <th className="py-2.5 px-3">Name</th>
-              <th className="py-2.5 px-3">Department</th>
-              <th className="py-2.5 px-3 text-right">Logged hours</th>
-              <th className="py-2.5 px-3 text-right">Time at work</th>
-              <th className="py-2.5 px-3 w-44">Accuracy</th>
-              <th className="py-2.5 px-3 text-center w-24">Trend</th>
-              <th className="py-2.5 pl-3 pr-4 text-right w-28">Streak</th>
+              <th className="py-3 pl-4 pr-3 w-16">Rank</th>
+              <th className="py-3 px-3">Name</th>
+              <th className="py-3 px-3">Department</th>
+              <th className="py-3 px-3 text-right">Logged hours</th>
+              <th className="py-3 px-3 text-right">Time at work</th>
+              <th className="py-3 px-3 w-48">Accuracy</th>
+              <th className="py-3 px-3 text-right w-24">Trend</th>
+              <th className="py-3 pl-3 pr-4 text-right w-24">Streak</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border text-ui">
             {rows.map((row) => {
+              const overLogged = isOverLogged(row);
+              const overHours = overLogged ? row.logged_hours - row.time_at_work : 0;
               const accClamped = Math.max(0, Math.min(100, row.accuracy_pct));
               const accBarColor =
                 accClamped >= 90
@@ -61,21 +64,23 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar name={row.name} src={row.avatar_url} size={32} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-fg truncate">{row.name}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-medium text-fg">{row.name}</span>
                           {row.is_current_user && (
                             <Badge variant="default" className="text-[10px] px-1.5 py-0">
                               You
                             </Badge>
                           )}
                         </div>
-                        <div className="text-caption text-fg-muted truncate">
+                        <div className="text-caption text-fg-muted leading-snug line-clamp-2">
                           {getRoleDisplayName(row.role)}
                         </div>
                       </div>
                     </div>
                   </td>
-                  <td className="py-3 px-3 text-fg-2">{row.department}</td>
+                  <td className="py-3 px-3 text-fg-2">
+                    {formatDepartmentLabel(row.department)}
+                  </td>
                   <td className="py-3 px-3 text-right font-medium font-numeric tabular-nums text-fg">
                     {row.logged_hours.toFixed(1)}h
                   </td>
@@ -84,50 +89,65 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
                       <span>{row.time_at_work.toFixed(1)}h</span>
                       {row.missing_checkout_days > 0 && (
                         <span
-                          title={`${row.missing_checkout_days} day(s) missing checkout counted as 0h`}
-                          className="text-warning-fg"
+                          data-testid={`missing-checkout-${row.user_id}`}
+                          title={`Includes ${row.missing_checkout_days} day(s) without checkout`}
+                          className="text-warning-fg shrink-0"
                         >
-                          <AlertTriangle size={13} />
+                          <AlertTriangle size={13} aria-label="Missing checkout warning" />
                         </span>
                       )}
                     </span>
                   </td>
                   <td className="py-3 px-3">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 rounded-full bg-subtle overflow-hidden min-w-[64px]">
-                        <div
-                          className={cn('h-full rounded-full transition-all', accBarColor)}
-                          style={{ width: `${accClamped}%` }}
-                        />
-                      </div>
-                      <span className="text-small font-medium font-numeric tabular-nums text-fg-2 w-12 text-right">
-                        {row.accuracy_pct.toFixed(1)}%
+                    {overLogged ? (
+                      <span
+                        data-testid={`over-logged-${row.user_id}`}
+                        className="inline-flex items-center text-small font-medium font-numeric tabular-nums text-warning-fg"
+                      >
+                        Over-logged +{overHours.toFixed(1)}h
                       </span>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 shrink-0 h-1.5 rounded-full bg-subtle overflow-hidden">
+                          <div
+                            className={cn('h-full rounded-full transition-all', accBarColor)}
+                            style={{ width: `${accClamped}%` }}
+                          />
+                        </div>
+                        <span className="text-small font-medium font-numeric tabular-nums text-fg-2 w-12 text-right">
+                          {row.accuracy_pct.toFixed(1)}%
+                        </span>
+                      </div>
+                    )}
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-3 px-3 text-right">
                     {row.trend > 0 ? (
-                      <span className="inline-flex items-center gap-0.5 text-small font-medium font-numeric tabular-nums text-success-fg">
+                      <span className="inline-flex items-center justify-end gap-0.5 text-small font-medium font-numeric tabular-nums text-success-fg">
                         <ArrowUp size={13} aria-hidden="true" />
                         +{row.trend}
                       </span>
                     ) : row.trend < 0 ? (
-                      <span className="inline-flex items-center gap-0.5 text-small font-medium font-numeric tabular-nums text-danger-fg">
+                      <span className="inline-flex items-center justify-end gap-0.5 text-small font-medium font-numeric tabular-nums text-danger-fg">
                         <ArrowDown size={13} aria-hidden="true" />
                         {row.trend}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-0.5 text-small font-numeric tabular-nums text-fg-muted">
+                      <span className="inline-flex items-center justify-end gap-0.5 text-small font-numeric tabular-nums text-fg-muted">
                         <Minus size={13} aria-hidden="true" />
                         0
                       </span>
                     )}
                   </td>
                   <td className="py-3 pl-3 pr-4 text-right">
-                    <span className="inline-flex items-center justify-end gap-1 text-small font-medium font-numeric tabular-nums text-fg-2">
-                      <Flame size={13} className="text-amber-500" aria-hidden="true" />
-                      {row.streak}d
-                    </span>
+                    {row.streak >= 1 ? (
+                      <span
+                        data-testid={`streak-${row.user_id}`}
+                        className="inline-flex items-center justify-end gap-1 text-small font-medium font-numeric tabular-nums text-fg-2"
+                      >
+                        <Flame size={13} className="text-amber-500" aria-hidden="true" />
+                        {row.streak}d
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               );
