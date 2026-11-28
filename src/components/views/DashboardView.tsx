@@ -71,6 +71,10 @@ import {
 import { useOffDays } from '../../hooks/useOffDays';
 import { getDashboardCache, setDashboardCache } from '../../utils/dashboardCache';
 import { crmApprovalsService } from '../../services/crmApprovalsService';
+import { isCompanyModuleEnabled } from '../../utils/companyModules';
+import { leaderboardService } from '../../services/leaderboardService';
+import { LeaderboardRankBadge } from '../leaderboard/LeaderboardRankBadge';
+import type { LeaderboardMyRank } from '../../types/leaderboard';
 
 export type DepartmentCategory = 'sales' | 'website' | 'content' | 'marketing' | 'hr' | 'ai' | 'general';
 
@@ -238,6 +242,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
   // Request Management Modal
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [requestModalTab, setRequestModalTab] = useState<'leave' | 'short_leave' | 'wfh' | 'regularization'>('leave');
+
+  // Weekly Leaderboard position badge (non-admin members when Leaderboard module is enabled)
+  const leaderboardEnabled = isCompanyModuleEnabled(user, 'leaderboard') && !isAdmin;
+  const [myLeaderboardRank, setMyLeaderboardRank] = useState<LeaderboardMyRank | null>(null);
+
+  useEffect(() => {
+    if (!leaderboardEnabled || !user?.id || user.needs_setup) {
+      setMyLeaderboardRank(null);
+      return;
+    }
+    const controller = new AbortController();
+    leaderboardService
+      .getLeaderboard(
+        { period: 'week', metric: 'shift_completion' },
+        { signal: controller.signal },
+      )
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setMyLeaderboardRank(res.me ?? null);
+        }
+      })
+      .catch(() => {
+        // Non-blocking decorative badge; ignore errors silently
+      });
+    return () => controller.abort();
+  }, [leaderboardEnabled, user?.id, user?.company_id, user?.needs_setup]);
 
   // Off days hook
   const { isOffDay } = useOffDays(undefined, user?.company_id);
@@ -1271,7 +1301,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
       <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Page Header */}
       <PageHeader
-        title={`${greeting}, ${firstName}`}
+        title={
+          <span className="inline-flex items-center gap-2.5 flex-wrap">
+            <span>{`${greeting}, ${firstName}`}</span>
+            {myLeaderboardRank && (
+              <LeaderboardRankBadge
+                rank={myLeaderboardRank.row.rank}
+                totalPeople={myLeaderboardRank.total_people}
+                shiftLoggedPct={myLeaderboardRank.row.shift_completion_pct}
+                onClick={() => onNavigateView('leaderboard')}
+              />
+            )}
+          </span>
+        }
         description={`${formattedHeaderDate} · ${roleSubtitle} · ${workingDaysLeft} of ${totalWorkingDaysInWeek} working days left this week`}
         actions={
           <div className="flex items-center gap-2">
