@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   FilePlus,
   Clock,
@@ -14,6 +14,7 @@ import type {
   LeaveCategory,
   CreateLeavePayload,
   AttendanceRecord,
+  AttendanceRequest,
   ShiftTemplate,
   LeaveBalance,
   ShiftChangePreviewResponse,
@@ -41,6 +42,8 @@ interface RequestManagementModalProps {
   onSuccess: () => void;
   defaultTab?: RequestType;
   initialRecord?: AttendanceRecord | null;
+  existingRequests?: AttendanceRequest[];
+  editingRequest?: AttendanceRequest | null;
 }
 
 export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
@@ -49,6 +52,8 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
   onSuccess,
   defaultTab = 'leave',
   initialRecord,
+  existingRequests = [],
+  editingRequest = null,
 }) => {
   const { addToast } = useToast();
   const { isOffDay, getOffDay, lastWorkday } = useOffDays();
@@ -151,38 +156,116 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
   const formRef = useRef<HTMLFormElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  const [activeEditingRequest, setActiveEditingRequest] = useState<AttendanceRequest | null>(null);
+  const hasExplicitInRef = useRef(false);
+  const hasExplicitOutRef = useRef(false);
+  const regularizeInTouchedRef = useRef(false);
+  const regularizeOutTouchedRef = useRef(false);
+
+  const resolveExpectedShiftTimes = useCallback(
+    (record?: AttendanceRecord | null, shifts: ShiftTemplate[] = availableShifts, fallbackShift: ShiftTemplate | null = userShift) => {
+      const reqShift = (record as any)?.shift_change?.requested_shift;
+      if (reqShift?.start && reqShift?.end) {
+        return {
+          start: String(reqShift.start).substring(0, 5),
+          end: String(reqShift.end).substring(0, 5),
+        };
+      }
+      const matched =
+        (record?.shift_id && shifts.find((s) => s.id === record.shift_id)) ||
+        (record?.shift_name && shifts.find((s) => s.name === record.shift_name)) ||
+        fallbackShift;
+      return {
+        start: matched?.start_time ? matched.start_time.substring(0, 5) : '09:30',
+        end: matched?.end_time ? matched.end_time.substring(0, 5) : '18:30',
+      };
+    },
+    [availableShifts, userShift]
+  );
+
+  const populateFromRegularizationRequest = useCallback(
+    (req: AttendanceRequest) => {
+      const cachedShift = attendanceService.getCachedTodayStatus()?.data?.shift || userShift;
+      const expected = resolveExpectedShiftTimes(initialRecord, availableShifts, cachedShift);
+      setActiveEditingRequest(req);
+      setActiveTab('regularization');
+      setRegularizeDate(req.regularization_date || req.start_date);
+      setCorrectionTarget(req.correction_target || 'time_in');
+      const initIn =
+        req.regularization_punch_in ||
+        req.regularization_check_in ||
+        req.original_punch_in ||
+        req.original_check_in;
+      const initOut =
+        req.regularization_punch_out ||
+        req.regularization_check_out ||
+        req.original_punch_out ||
+        req.original_check_out;
+      hasExplicitInRef.current = Boolean(initIn);
+      hasExplicitOutRef.current = Boolean(initOut);
+      regularizeInTouchedRef.current = false;
+      regularizeOutTouchedRef.current = false;
+      setRegularizeIn(initIn ? initIn.substring(0, 5) : expected.start);
+      setRegularizeOut(initOut ? initOut.substring(0, 5) : expected.end);
+      setRegularizeReason(req.reason || '');
+      setFieldErrors({});
+      setServerError(null);
+    },
+    [availableShifts, initialRecord, resolveExpectedShiftTimes, userShift]
+  );
 
   // Sync tab & initial record on open
   useEffect(() => {
     if (!isOpen) return;
-    setActiveTab(defaultTab);
-    setCorrectionTarget('time_in');
     setFieldErrors({});
     setServerError(null);
-    const initDate = getInitialWorkday();
-    const upcomingDate = getInitialUpcomingWorkday();
-    if (initialRecord?.date) {
-      setRegularizeDate(initialRecord.date);
-      setShortLeaveDate(initialRecord.date >= getTodayIso() ? initialRecord.date : getTodayIso());
-      const existingIn = initialRecord.punch_in || initialRecord.check_in;
-      const existingOut = initialRecord.punch_out || initialRecord.check_out;
-      if (existingIn) {
-        setRegularizeIn(existingIn.substring(0, 5));
-      }
-      if (existingOut) {
-        setRegularizeOut(existingOut.substring(0, 5));
-        setShortLeaveStartTime(existingOut.substring(0, 5));
-      }
-      if (existingIn && !existingOut) {
-        setCorrectionTarget('time_in');
-      }
+    const cachedShift = attendanceService.getCachedTodayStatus()?.data?.shift || null;
+    if (cachedShift && !userShift) {
+      setUserShift(cachedShift);
+    }
+    const expected = resolveExpectedShiftTimes(initialRecord, availableShifts, cachedShift || userShift);
+
+    if (editingRequest) {
+      populateFromRegularizationRequest(editingRequest);
     } else {
-      setLeaveStartDate(upcomingDate);
-      setLeaveEndDate(upcomingDate);
-      setShortLeaveDate(getTodayIso());
-      setWfhStartDate(upcomingDate);
-      setWfhEndDate(upcomingDate);
-      setRegularizeDate(initDate);
+      setActiveEditingRequest(null);
+      setActiveTab(defaultTab);
+      setCorrectionTarget('time_in');
+      regularizeInTouchedRef.current = false;
+      regularizeOutTouchedRef.current = false;
+      const initDate = getInitialWorkday();
+      const upcomingDate = getInitialUpcomingWorkday();
+      if (initialRecord?.date) {
+        setRegularizeDate(initialRecord.date);
+        setShortLeaveDate(initialRecord.date >= getTodayIso() ? initialRecord.date : getTodayIso());
+        const existingIn = initialRecord.punch_in || initialRecord.check_in;
+        const existingOut = initialRecord.punch_out || initialRecord.check_out;
+        hasExplicitInRef.current = Boolean(existingIn);
+        hasExplicitOutRef.current = Boolean(existingOut);
+        setRegularizeIn(existingIn ? existingIn.substring(0, 5) : expected.start);
+        setRegularizeOut(existingOut ? existingOut.substring(0, 5) : expected.end);
+        if (existingOut) {
+          setShortLeaveStartTime(existingOut.substring(0, 5));
+        }
+        if (existingIn && !existingOut) {
+          setCorrectionTarget(
+            initialRecord.is_missed_punch || initialRecord.date < getTodayIso()
+              ? 'time_out'
+              : 'time_in'
+          );
+        }
+      } else {
+        hasExplicitInRef.current = false;
+        hasExplicitOutRef.current = false;
+        setRegularizeIn(expected.start);
+        setRegularizeOut(expected.end);
+        setLeaveStartDate(upcomingDate);
+        setLeaveEndDate(upcomingDate);
+        setShortLeaveDate(getTodayIso());
+        setWfhStartDate(upcomingDate);
+        setWfhEndDate(upcomingDate);
+        setRegularizeDate(initDate);
+      }
     }
     attendanceService
       .getAttendanceConfig()
@@ -210,7 +293,37 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
         }
       })
       .catch(() => {});
-  }, [isOpen, defaultTab, initialRecord, getInitialWorkday]);
+  }, [isOpen, defaultTab, initialRecord, editingRequest, getInitialWorkday, getInitialUpcomingWorkday]);
+
+  // Keep default check-in/out aligned with the user's expected shift once shift data loads
+  useEffect(() => {
+    if (!isOpen) return;
+    const expected = resolveExpectedShiftTimes(initialRecord, availableShifts, userShift);
+    if (!hasExplicitInRef.current && !regularizeInTouchedRef.current) {
+      setRegularizeIn(expected.start);
+    }
+    if (!hasExplicitOutRef.current && !regularizeOutTouchedRef.current) {
+      setRegularizeOut(expected.end);
+    }
+  }, [isOpen, userShift, availableShifts, initialRecord, resolveExpectedShiftTimes]);
+
+  const conflictingRegularization = useMemo(() => {
+    if (activeEditingRequest || activeTab !== 'regularization' || !regularizeDate) {
+      return null;
+    }
+    return (
+      existingRequests.find((r) => {
+        const reqType = (r.request_type || (r as any).leave_type || '').toLowerCase();
+        if (reqType !== 'regularization' && reqType !== 'missed_punch_regularization') {
+          return false;
+        }
+        if (!['pending', 'needs_info', 'appealed'].includes(r.status)) {
+          return false;
+        }
+        return (r.regularization_date || r.start_date) === regularizeDate;
+      }) || null
+    );
+  }, [activeEditingRequest, activeTab, regularizeDate, existingRequests]);
 
   // Derived dates list for shift change
   const shiftChangeDatesList = useCallback((): string[] => {
@@ -433,6 +546,9 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
         errs.wfhReason = 'Selected WFH date range contains no working days.';
       }
     } else if (activeTab === 'regularization') {
+      if (conflictingRegularization) {
+        errs.regularizeDate = 'A punch correction request is already active for this date. Edit or cancel it instead.';
+      }
       if (!regularizeReason.trim()) {
         errs.regularizeReason = 'Please describe why the punch was missed/incorrect.';
       }
@@ -510,6 +626,22 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
 
     try {
       setIsSubmitting(true);
+
+      if (activeEditingRequest) {
+        await attendanceService.updateRegularizationRequest(activeEditingRequest.id, {
+          correction_target: correctionTarget,
+          regularization_check_in:
+            correctionTarget === 'time_in' || correctionTarget === 'both' ? regularizeIn : undefined,
+          regularization_check_out:
+            correctionTarget === 'time_out' || correctionTarget === 'both' ? regularizeOut : undefined,
+          reason: regularizeReason.trim(),
+        });
+        addToast('Request updated', 'Your punch correction request has been updated.', 'success');
+        onSuccess();
+        onClose();
+        return;
+      }
+
       let payload: CreateLeavePayload;
 
       if (activeTab === 'leave') {
@@ -593,7 +725,8 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
     }
   };
 
-  const isCorrectionMode = defaultTab === 'regularization';
+  const isEditing = Boolean(activeEditingRequest);
+  const isCorrectionMode = isEditing || defaultTab === 'regularization';
 
   return (
     <FormDialog
@@ -603,14 +736,27 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
       className="max-w-[560px]"
     >
       <FormDialogHeader
-        title={isCorrectionMode ? 'Attendance punch correction' : 'Submit request'}
-        subtitle={isCorrectionMode ? 'Submit time in / time out corrections for review' : 'Submit leaves, short leaves, remote work or punch adjustments'}
+        title={
+          isEditing
+            ? 'Edit punch correction'
+            : isCorrectionMode
+            ? 'Attendance punch correction'
+            : 'Submit request'
+        }
+        subtitle={
+          isEditing
+            ? 'Update time in, time out, or reason for your active request'
+            : isCorrectionMode
+            ? 'Submit time in / time out corrections for review'
+            : 'Submit leaves, short leaves, remote work or punch adjustments'
+        }
         icon={isCorrectionMode ? <FileEdit className="w-5 h-5 text-warning-fg" /> : <FilePlus className="w-5 h-5 text-accent-text" />}
         onClose={onClose}
       />
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
         <FormDialogBody className="space-y-4 text-xs">
           {/* Request Type Selector (2×2 RadioCards per §13.5) */}
+          {!isEditing && (
           <div>
             <label className="block text-label font-medium text-fg mb-1.5">
               Request type
@@ -656,6 +802,7 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
               })}
             </div>
           </div>
+          )}
 
           {/* TAB 1: FULL LEAVE */}
           {activeTab === 'leave' && (
@@ -1055,6 +1202,7 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
 
               <CustomDatePicker
                 offDayMode="disable"
+                disabled={isEditing}
                 label="Date of missed / incorrect punch"
                 minDate={minDate}
                 error={fieldErrors.regularizeDate}
@@ -1064,6 +1212,33 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
                   if (fieldErrors.regularizeDate) setFieldErrors((prev) => { const n = { ...prev }; delete n.regularizeDate; return n; });
                 }}
               />
+
+              {conflictingRegularization && (
+                <Callout
+                  variant="warning"
+                  title="Correction already sent for this date"
+                  action={
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => populateFromRegularizationRequest(conflictingRegularization)}
+                    >
+                      Edit existing
+                    </Button>
+                  }
+                >
+                  You already have an active{' '}
+                  <strong>
+                    {conflictingRegularization.correction_target === 'both'
+                      ? 'Time in & out'
+                      : conflictingRegularization.correction_target === 'time_out'
+                      ? 'Time out only'
+                      : 'Time in only'}
+                  </strong>{' '}
+                  request for this date. Edit it instead of sending a duplicate.
+                </Callout>
+              )}
 
               {/* Correction Scope Selector */}
               <div>
@@ -1108,6 +1283,7 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
                     error={fieldErrors.regularizeIn}
                     value={regularizeIn}
                     onChange={(v) => {
+                      regularizeInTouchedRef.current = true;
                       setRegularizeIn(v);
                       if (fieldErrors.regularizeIn) setFieldErrors((prev) => { const n = { ...prev }; delete n.regularizeIn; return n; });
                     }}
@@ -1120,6 +1296,7 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
                     error={fieldErrors.regularizeOut}
                     value={regularizeOut}
                     onChange={(v) => {
+                      regularizeOutTouchedRef.current = true;
                       setRegularizeOut(v);
                       if (fieldErrors.regularizeOut) setFieldErrors((prev) => { const n = { ...prev }; delete n.regularizeOut; return n; });
                     }}
@@ -1476,8 +1653,9 @@ export const RequestManagementModal: React.FC<RequestManagementModalProps> = ({
             type="submit"
             variant="primary"
             loading={isSubmitting}
+            disabled={isSubmitting || Boolean(conflictingRegularization)}
           >
-            Send request
+            {isEditing ? 'Save changes' : 'Send request'}
           </Button>
         </FormFooter>
       </form>

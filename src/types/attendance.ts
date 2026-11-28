@@ -501,6 +501,13 @@ export interface EditLeaveStatusPayload {
   reason: string;
 }
 
+export interface UpdateRegularizationPayload {
+  correction_target: 'time_in' | 'time_out' | 'both';
+  regularization_check_in?: string;
+  regularization_check_out?: string;
+  reason: string;
+}
+
 export interface OverrideAttendancePayload {
   punch_in?: string | null;
   punch_out?: string | null;

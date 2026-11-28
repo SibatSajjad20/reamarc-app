@@ -197,6 +197,58 @@ class LeaveStatusEditRequest(BaseModel):
     reason: str = Field(..., min_length=3, description="Mandatory reason for modifying the status")
 
 
+class RegularizationUpdateRequest(BaseModel):
+    correction_target: str = Field(..., description="Correction scope: 'time_in', 'time_out', or 'both'")
+    regularization_check_in: Optional[str] = Field(default=None, description="Corrected check-in time (HH:MM)")
+    regularization_check_out: Optional[str] = Field(default=None, description="Corrected check-out time (HH:MM)")
+    reason: str = Field(..., min_length=1, description="Reason for correction")
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_punch_aliases(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        if "regularization_punch_in" in data and not data.get("regularization_check_in"):
+            data["regularization_check_in"] = data["regularization_punch_in"]
+        if "regularization_punch_out" in data and not data.get("regularization_check_out"):
+            data["regularization_check_out"] = data["regularization_punch_out"]
+        return data
+
+    @model_validator(mode="after")
+    def validate_regularization_fields(self) -> "RegularizationUpdateRequest":
+        import re as _re
+
+        target = str(self.correction_target or "").strip().lower()
+        if target not in ("time_in", "time_out", "both"):
+            raise ValueError("correction_target must be 'time_in', 'time_out', or 'both'")
+        self.correction_target = target
+
+        def _hhmm(field: str, value: Optional[str], required: bool) -> Optional[str]:
+            if value is None or str(value).strip() == "":
+                if required:
+                    raise ValueError(f"{field} is required for correction_target '{target}'")
+                return None
+            clean = str(value).strip()
+            if not _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", clean):
+                raise ValueError(f"{field} must be HH:MM (24-hour)")
+            return clean
+
+        self.regularization_check_in = _hhmm(
+            "regularization_check_in",
+            self.regularization_check_in,
+            required=target in ("time_in", "both"),
+        )
+        self.regularization_check_out = _hhmm(
+            "regularization_check_out",
+            self.regularization_check_out,
+            required=target in ("time_out", "both"),
+        )
+        if not (self.reason and self.reason.strip()):
+            raise ValueError("reason is required for punch correction requests")
+        self.reason = self.reason.strip()
+        return self
+
+
 class ShiftScheduleDetail(BaseModel):
     date: str
     shift_id: Optional[str] = None

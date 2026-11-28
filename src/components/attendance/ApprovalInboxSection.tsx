@@ -60,6 +60,7 @@ interface ApprovalInboxSectionProps {
   isLoading?: boolean;
   onRefresh: () => void;
   canReview?: boolean;
+  onEditRegularization?: (request: AttendanceRequest) => void;
 }
 
 const hhmm = (value?: string | null) => {
@@ -88,6 +89,7 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
   isLoading = false,
   onRefresh,
   canReview = true,
+  onEditRegularization,
 }) => {
   const { addToast } = useToast();
   const { user } = useAuth();
@@ -829,6 +831,14 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
           setAppealingItem(req);
           setAppealReasonText('');
         }}
+        onEditRegularization={
+          onEditRegularization
+            ? (req) => {
+                setSelectedDetailItem(null);
+                onEditRegularization(req);
+              }
+            : undefined
+        }
         onDelete={(req, isHard) => {
           setDeleteIsHard(isHard);
           setDeletingItem(req);

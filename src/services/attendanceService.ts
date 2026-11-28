@@ -17,6 +17,7 @@ import type {
   ClarifyLeavePayload,
   AppealLeavePayload,
   EditLeaveStatusPayload,
+  UpdateRegularizationPayload,
   ShiftTemplate,
   SecuritySettings,
   CompanyCalendarEvent,
@@ -436,6 +437,22 @@ class AttendanceService {
     this.matrixCache.clear();
     this.monthlySummaryCache.clear();
     this.employeeTimesheetCache.clear();
+    emitInvalidation(['requests', 'approvals', 'attendance', 'dashboard', 'notifications']);
+    return res;
+  }
+
+  /**
+   * Edit an active (pending, needs_info, or appealed) punch correction request
+   */
+  public async updateRegularizationRequest(
+    requestId: string,
+    payload: UpdateRegularizationPayload
+  ): Promise<AttendanceRequest> {
+    const res = await apiClient.patch<AttendanceRequest>(
+      `/leaves/requests/${requestId}/regularization`,
+      payload
+    );
+    this.requestsCache.clear();
     emitInvalidation(['requests', 'approvals', 'attendance', 'dashboard', 'notifications']);
     return res;
   }

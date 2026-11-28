@@ -10,6 +10,7 @@ import {
 import { FormDialog, FormDialogBody } from '@/components/ui/FormDialogLayout';
 import { Button } from '@/components/ui/button';
 import { FormFooter } from '@/components/ui/FormFooter';
+import { CustomTimePicker } from '@/components/ui/CustomTimePicker';
 import { taskService } from '@/services/taskService';
 import { useToast } from '@/context/ToastContext';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
@@ -910,14 +911,11 @@ export const TaskVoiceModal: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-fg-muted mb-1.5">
-                    Due Time <span className="text-fg-muted/70 font-normal">(optional)</span>
-                  </label>
-                  <input
-                    type="time"
+                  <CustomTimePicker
+                    label="Due Time (optional)"
                     value={dueTime}
-                    onChange={(e) => setDueTime(e.target.value)}
-                    className="w-full h-9 px-3 rounded-md bg-subtle border border-border text-sm text-fg focus:border-accent focus:outline-hidden"
+                    onChange={setDueTime}
+                    allowClear
                   />
                 </div>
 

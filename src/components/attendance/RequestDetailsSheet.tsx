@@ -52,6 +52,7 @@ interface RequestDetailsSheetProps {
   onEditStatus?: (request: AttendanceRequest) => void;
   onClarify?: (request: AttendanceRequest) => void;
   onAppeal?: (request: AttendanceRequest) => void;
+  onEditRegularization?: (request: AttendanceRequest) => void;
   onDelete?: (request: AttendanceRequest, isHardDelete: boolean) => void;
 }
 
@@ -64,6 +65,7 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
   onEditStatus,
   onClarify,
   onAppeal,
+  onEditRegularization,
   onDelete,
 }) => {
   const { getAvatarUrl } = useMemberAvatars();
@@ -631,6 +633,16 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
                 >
                   Cancel request
                 </Button>
+                {request.request_type === 'regularization' && onEditRegularization && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onEditRegularization(request)}
+                  >
+                    Edit times
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="primary"
@@ -641,7 +653,7 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
                 </Button>
               </>
             ) : isApplicant && (request.status === 'pending' || request.status === 'appealed') ? (
-              /* Applicant in-flight request: can cancel */
+              /* Applicant in-flight request: can edit regularization or cancel */
               <>
                 <Button type="button" variant="ghost" size="sm" onClick={onClose}>
                   Close
@@ -655,6 +667,16 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
                 >
                   Cancel request
                 </Button>
+                {request.request_type === 'regularization' && onEditRegularization && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onEditRegularization(request)}
+                  >
+                    Edit request
+                  </Button>
+                )}
               </>
             ) : isApplicant && request.status === 'rejected' && !request.has_appealed ? (
               /* Applicant rejected and appeal available */

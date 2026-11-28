@@ -12,6 +12,7 @@ from app.schemas.leave import (
     LeaveClarificationRequest,
     LeaveAppealRequest,
     LeaveStatusEditRequest,
+    RegularizationUpdateRequest,
     LeaveResponse,
     LeaveBalanceResponse,
     LeaveBalanceUpdateRequest,
@@ -25,6 +26,7 @@ from app.core.security import (
     require_hr_or_admin,
 )
 from app.services import attendance_service
+from app.services import regularization_requests
 from app.services.leave_permissions import can_review_leave_request
 
 router = APIRouter(
@@ -73,6 +75,10 @@ async def submit_leave_or_wfh_request(
     """
     Submit a new leave, WFH, short leave (1-3 hours), or missed punch regularization request.
     """
+    await regularization_requests.assert_no_active_regularization_for_date(
+        user_id=str(current_user.get("id") or ""),
+        req=request_in,
+    )
     return await attendance_service.submit_leave_request(
         user=current_user,
         req=request_in,
@@ -196,6 +202,23 @@ async def appeal_leave_request(
         request_id=id,
         current_user=current_user,
         appeal_reason=appeal_in.appeal_reason,
+    )
+
+
+@router.patch("/requests/{id}/regularization", response_model=LeaveResponse)
+async def update_pending_regularization_request(
+    id: str,
+    payload: RegularizationUpdateRequest,
+    current_user: dict = Depends(require_internal_user),
+):
+    """
+    Applicant edits correction scope, times, or reason on an active
+    (pending, needs_info, or appealed) punch correction request.
+    """
+    return await regularization_requests.update_pending_regularization_request(
+        request_id=id,
+        current_user=current_user,
+        payload=payload,
     )
 
 

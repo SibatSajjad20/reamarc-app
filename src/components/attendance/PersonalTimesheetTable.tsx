@@ -6,9 +6,11 @@ import {
   Loader2,
   Send,
   Clock,
+  HelpCircle,
 } from 'lucide-react';
 import type {
   AttendanceRecord,
+  AttendanceRequest,
   MonthlyPunctualityRow,
   AttendanceStatus,
 } from '../../types/attendance';
@@ -33,6 +35,8 @@ interface PersonalTimesheetTableProps {
   joiningDate?: string | null;
   canInquireMissedPunch?: boolean;
   readOnly?: boolean;
+  requests?: AttendanceRequest[];
+  onViewRequest?: (request: AttendanceRequest) => void;
   onOpenRegularizationModal?: (record?: AttendanceRecord) => void;
   allowHistoryMonths?: boolean;
   /** Deactivation date (YYYY-MM-DD): days on/after it show as Inactive, not missing. */
@@ -67,12 +71,32 @@ export const PersonalTimesheetTable: React.FC<PersonalTimesheetTableProps> = ({
   inactiveFrom,
   canInquireMissedPunch = false,
   readOnly = false,
+  requests = [],
+  onViewRequest,
   onOpenRegularizationModal,
   allowHistoryMonths = false,
 }) => {
   const { addToast } = useToast();
   const [inquiredDates, setInquiredDates] = useState<Set<string>>(new Set());
   const [inquiryLoadingDate, setInquiryLoadingDate] = useState<string | null>(null);
+
+  const activeRegularizationByDate = useMemo(() => {
+    const map = new Map<string, AttendanceRequest>();
+    for (const req of requests) {
+      const reqType = (req.request_type || (req as any).leave_type || '').toLowerCase();
+      if (reqType !== 'regularization' && reqType !== 'missed_punch_regularization') {
+        continue;
+      }
+      if (!['pending', 'needs_info', 'appealed'].includes(req.status)) {
+        continue;
+      }
+      const targetDate = req.regularization_date || req.start_date;
+      if (targetDate && !map.has(targetDate)) {
+        map.set(targetDate, req);
+      }
+    }
+    return map;
+  }, [requests]);
 
   // Fetch active inquiries for this employee if HR/Admin
   useEffect(() => {
@@ -353,7 +377,7 @@ export const PersonalTimesheetTable: React.FC<PersonalTimesheetTableProps> = ({
               <th className="py-2.5 px-3 font-medium">Undertime</th>
               <th className="py-2.5 px-3 font-medium">Status</th>
               {(!readOnly || (canInquireMissedPunch && employeeId)) && (
-                <th className="py-2.5 px-3 font-medium text-right w-24">Action</th>
+                <th className="py-2.5 px-3 font-medium text-right w-28">Action</th>
               )}
             </tr>
           </thead>
@@ -599,29 +623,66 @@ export const PersonalTimesheetTable: React.FC<PersonalTimesheetTableProps> = ({
 
                     {/* Regularization Action (Employee) or Ask Checkout (HR) */}
                     {(!readOnly || (canInquireMissedPunch && employeeId)) && (
-                      <td className="py-2 px-3 text-right whitespace-nowrap w-24">
+                      <td className="py-2 px-3 text-right whitespace-nowrap w-28">
                         {!readOnly ? (
-                          isOffDay ? (
-                            <span className="text-fg-faint">—</span>
-                          ) : isMissedPunch ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onOpenRegularizationModal?.(record)}
-                            >
-                              Correction
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => onOpenRegularizationModal?.(record || ({ date } as any))}
-                            >
-                              Adjustment
-                            </Button>
-                          )
+                          (() => {
+                            if (isOffDay) {
+                              return <span className="text-fg-faint">—</span>;
+                            }
+                            const activeReq = activeRegularizationByDate.get(date);
+                            if (activeReq) {
+                              const isNeedsInfo = activeReq.status === 'needs_info';
+                              const isAppealed = activeReq.status === 'appealed';
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onViewRequest?.(activeReq)}
+                                  title="Click to view, edit, or cancel this request"
+                                  className={cn(
+                                    'inline-flex items-center gap-1 px-2.5 py-1 text-micro font-medium rounded-full border transition-all cursor-pointer',
+                                    isNeedsInfo
+                                      ? 'bg-info-bg text-info-fg border-info-bd hover:brightness-95'
+                                      : 'bg-warning-bg text-warning-fg border-warning-bd hover:brightness-95'
+                                  )}
+                                >
+                                  {isNeedsInfo ? (
+                                    <HelpCircle className="w-3 h-3 shrink-0" />
+                                  ) : (
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                  )}
+                                  <span>
+                                    {isNeedsInfo
+                                      ? 'Needs info'
+                                      : isAppealed
+                                      ? 'Appealed'
+                                      : 'Request sent'}
+                                  </span>
+                                </button>
+                              );
+                            }
+                            if (isMissedPunch) {
+                              return (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onOpenRegularizationModal?.(record)}
+                                >
+                                  Correction
+                                </Button>
+                              );
+                            }
+                            return (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onOpenRegularizationModal?.(record || ({ date } as any))}
+                              >
+                                Adjustment
+                              </Button>
+                            );
+                          })()
                         ) : (
                           // HR / Admin Viewing Employee Timesheet
                           isMissedPunch ? (

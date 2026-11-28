@@ -8,6 +8,8 @@ import {
   RefreshCw,
   Calendar,
   Users,
+  HelpCircle,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { brandNameOf } from '../../utils/branding';
@@ -39,6 +41,9 @@ import { MonthlyPunctualityCommandCenter } from '../attendance/MonthlyPunctualit
 import { RequestManagementModal } from '../attendance/RequestManagementModal';
 import { ApprovalInboxSection } from '../attendance/ApprovalInboxSection';
 import { MissedCheckoutResponseModal } from '../attendance/MissedCheckoutResponseModal';
+import { RequestDetailsSheet } from '../attendance/RequestDetailsSheet';
+import { FormDialog, FormDialogHeader, FormDialogBody } from '../ui/FormDialogLayout';
+import { FormFooter } from '../ui/FormFooter';
 import type { AttendanceSubSection } from '../../types/attendance';
 
 export type AdminAttendanceSubTab =
@@ -151,6 +156,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [requestDefaultTab, setRequestDefaultTab] = useState<RequestType>('leave');
   const [initialRecordForReq, setInitialRecordForReq] = useState<AttendanceRecord | null>(null);
+  const [editingRequestForModal, setEditingRequestForModal] = useState<AttendanceRequest | null>(null);
+  const [timesheetDetailRequest, setTimesheetDetailRequest] = useState<AttendanceRequest | null>(null);
+  const [cancellingTimesheetReq, setCancellingTimesheetReq] = useState<AttendanceRequest | null>(null);
+  const [clarifyingTimesheetReq, setClarifyingTimesheetReq] = useState<AttendanceRequest | null>(null);
+  const [clarifyResponseText, setClarifyResponseText] = useState('');
+  const [isTimesheetReqActionLoading, setIsTimesheetReqActionLoading] = useState(false);
 
   // Missed Punch Inquiries State (For Employee)
   const [pendingInquiries, setPendingInquiries] = useState<MissedPunchInquiry[]>([]);
@@ -440,6 +451,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       }
       if (isManagementRole) {
         void loadMatrix(matrixDate, selectedDepartment !== 'All' ? selectedDepartment : undefined);
+      } else {
+        void loadRequests();
       }
       window.setTimeout(() => {
         void loadPendingInquiries();
@@ -627,9 +640,60 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     defaultTab: RequestType = 'leave',
     record?: AttendanceRecord | null
   ) => {
+    setEditingRequestForModal(null);
     setRequestDefaultTab(defaultTab);
     setInitialRecordForReq(record || null);
     setIsRequestModalOpen(true);
+  };
+
+  const handleOpenEditRegularizationModal = (req: AttendanceRequest) => {
+    setTimesheetDetailRequest(null);
+    setEditingRequestForModal(req);
+    setRequestDefaultTab('regularization');
+    setInitialRecordForReq(null);
+    setIsRequestModalOpen(true);
+  };
+
+  const handleConfirmCancelTimesheetRequest = async () => {
+    if (!cancellingTimesheetReq) return;
+    try {
+      setIsTimesheetReqActionLoading(true);
+      await attendanceService.deleteRequest(cancellingTimesheetReq.id);
+      addToast(
+        'Request cancelled',
+        `Your punch correction request for ${cancellingTimesheetReq.regularization_date || cancellingTimesheetReq.start_date} has been cancelled.`,
+        'info'
+      );
+      setCancellingTimesheetReq(null);
+      setTimesheetDetailRequest(null);
+      await Promise.allSettled([loadRequests(true), loadTimesheet(selectedYear, selectedMonth, true)]);
+    } catch (err: any) {
+      addToast('Cancel Failed', err.response?.data?.detail || err.message || 'Could not cancel request.', 'error');
+    } finally {
+      setIsTimesheetReqActionLoading(false);
+    }
+  };
+
+  const handleConfirmClarifyTimesheetRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clarifyingTimesheetReq || !clarifyResponseText.trim()) {
+      addToast('Response Required', 'Please provide the requested explanation.', 'warning');
+      return;
+    }
+    try {
+      setIsTimesheetReqActionLoading(true);
+      await attendanceService.clarifyRequest(clarifyingTimesheetReq.id, {
+        clarification_response: clarifyResponseText.trim(),
+      });
+      addToast('Details sent', 'Your updated details have been submitted for review.', 'success');
+      setClarifyingTimesheetReq(null);
+      setTimesheetDetailRequest(null);
+      await loadRequests(true);
+    } catch (err: any) {
+      addToast('Submission Failed', err.response?.data?.detail || err.message || 'Could not submit clarification.', 'error');
+    } finally {
+      setIsTimesheetReqActionLoading(false);
+    }
   };
 
   const handleExportExcel = async () => {
@@ -1115,6 +1179,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 isLoading={isLoading}
                 allowHistoryMonths
                 joiningDate={user?.joining_date}
+                requests={myRequests}
+                onViewRequest={(req) => setTimesheetDetailRequest(req)}
                 onOpenRegularizationModal={(record) =>
                   handleOpenRequestModal('regularization', record)
                 }
@@ -1128,6 +1194,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 isLoading={isLoading || isLoadingRequests}
                 onRefresh={loadRequests}
                 canReview={false}
+                onEditRegularization={handleOpenEditRegularizationModal}
               />
             )}
           </>
@@ -1137,16 +1204,130 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       {/* Modals */}
       <RequestManagementModal
         isOpen={isRequestModalOpen}
-        onClose={() => setIsRequestModalOpen(false)}
+        onClose={() => {
+          setIsRequestModalOpen(false);
+          setEditingRequestForModal(null);
+        }}
         onSuccess={() => {
-          loadRequests();
+          loadRequests(true);
           if (!isManagementRole) {
-            loadTimesheet(selectedYear, selectedMonth);
+            loadTimesheet(selectedYear, selectedMonth, true);
           }
         }}
         defaultTab={requestDefaultTab}
         initialRecord={initialRecordForReq}
+        existingRequests={myRequests}
+        editingRequest={editingRequestForModal}
       />
+
+      <RequestDetailsSheet
+        isOpen={Boolean(timesheetDetailRequest)}
+        onClose={() => setTimesheetDetailRequest(null)}
+        request={timesheetDetailRequest}
+        currentUser={user}
+        onEditRegularization={handleOpenEditRegularizationModal}
+        onClarify={(req) => {
+          setClarifyingTimesheetReq(req);
+          setClarifyResponseText('');
+        }}
+        onDelete={(req) => setCancellingTimesheetReq(req)}
+      />
+
+      {clarifyingTimesheetReq && (
+        <FormDialog
+          isOpen={Boolean(clarifyingTimesheetReq)}
+          onClose={() => setClarifyingTimesheetReq(null)}
+          maxWidth="md"
+        >
+          <FormDialogHeader
+            title="Provide Requested Clarification"
+            icon={<HelpCircle className="w-4 h-4 text-info-fg" />}
+            onClose={() => setClarifyingTimesheetReq(null)}
+          />
+          <form onSubmit={handleConfirmClarifyTimesheetRequest} className="flex flex-col flex-1 min-h-0">
+            <FormDialogBody className="space-y-4 text-xs">
+              {clarifyingTimesheetReq.clarification_prompt && (
+                <Callout variant="info" title="HR / Reviewer Question:">
+                  {clarifyingTimesheetReq.clarification_prompt}
+                </Callout>
+              )}
+              <div>
+                <label className="block font-medium text-fg mb-1">
+                  Your Explanation / Response
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Provide detailed breakdown or answer the reviewer's inquiry..."
+                  value={clarifyResponseText}
+                  onChange={(e) => setClarifyResponseText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-md bg-surface border border-border text-fg placeholder:text-fg-muted focus:outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+            </FormDialogBody>
+            <FormFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setClarifyingTimesheetReq(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isTimesheetReqActionLoading}
+              >
+                {isTimesheetReqActionLoading ? 'Submitting...' : 'Submit Clarification'}
+              </Button>
+            </FormFooter>
+          </form>
+        </FormDialog>
+      )}
+
+      {cancellingTimesheetReq && (
+        <FormDialog
+          isOpen={Boolean(cancellingTimesheetReq)}
+          onClose={() => setCancellingTimesheetReq(null)}
+          maxWidth="sm"
+        >
+          <FormDialogHeader
+            title="Cancel Request"
+            icon={<Trash2 className="w-4 h-4 text-danger-fg" />}
+            onClose={() => setCancellingTimesheetReq(null)}
+          />
+          <FormDialogBody className="text-xs text-fg-2">
+            Are you sure you want to cancel and withdraw your{' '}
+            <strong className="text-fg">punch correction</strong> request for{' '}
+            <strong className="text-fg">
+              {cancellingTimesheetReq.regularization_date || cancellingTimesheetReq.start_date}
+            </strong>
+            ? It will be removed for everyone.
+          </FormDialogBody>
+          <FormFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCancellingTimesheetReq(null)}
+              disabled={isTimesheetReqActionLoading}
+            >
+              Keep request
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={handleConfirmCancelTimesheetRequest}
+              disabled={isTimesheetReqActionLoading}
+            >
+              {isTimesheetReqActionLoading ? 'Cancelling...' : 'Cancel request'}
+            </Button>
+          </FormFooter>
+        </FormDialog>
+      )}
 
       <MissedCheckoutResponseModal
         isOpen={isResponseModalOpen}

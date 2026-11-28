@@ -36,7 +36,8 @@ export const MissedCheckoutResponseModal: React.FC<MissedCheckoutResponseModalPr
 }) => {
   const { addToast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [checkOut, setCheckOut] = useState<string>('04:30');
+  const hasEditedCheckOutRef = useRef(false);
+  const [checkOut, setCheckOut] = useState<string>('18:30');
   const [reason, setReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -48,8 +49,28 @@ export const MissedCheckoutResponseModal: React.FC<MissedCheckoutResponseModalPr
     setFieldErrors({});
     setServerError(null);
     setHasSubmitted(false);
-    setCheckOut('04:30');
+    hasEditedCheckOutRef.current = false;
+    const cachedEnd = attendanceService.getCachedTodayStatus()?.data?.shift?.end_time?.substring(0, 5);
+    setCheckOut(cachedEnd || '18:30');
     setReason('');
+
+    let cancelled = false;
+    Promise.allSettled([attendanceService.getShifts(), attendanceService.getTodayStatus()]).then(
+      ([shiftsRes, todayRes]) => {
+        if (cancelled || hasEditedCheckOutRef.current) return;
+        const shifts = shiftsRes.status === 'fulfilled' ? shiftsRes.value : [];
+        const todayShift = todayRes.status === 'fulfilled' ? todayRes.value?.shift : null;
+        const matched =
+          (inquiry.shift_name && shifts.find((s) => s.name === inquiry.shift_name)) ||
+          todayShift;
+        if (matched?.end_time) {
+          setCheckOut(matched.end_time.substring(0, 5));
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, inquiry]);
 
   if (!isOpen || !inquiry) return null;
@@ -171,13 +192,14 @@ export const MissedCheckoutResponseModal: React.FC<MissedCheckoutResponseModalPr
             <CustomTimePicker
               value={checkOut}
               onChange={(val) => {
+                hasEditedCheckOutRef.current = true;
                 setCheckOut(val);
                 if (hasSubmitted && val.trim()) {
                   setFieldErrors((prev) => { const n = { ...prev }; delete n.checkOut; return n; });
                 }
               }}
               error={fieldErrors.checkOut}
-              placeholder="e.g. 04:30 AM"
+              placeholder="e.g. 08:00 PM"
             />
           </div>
 
