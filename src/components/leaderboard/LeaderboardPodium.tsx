@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Flame, ArrowUp, ArrowDown, Minus, AlertTriangle } from 'lucide-react';
+import { Crown, Flame, ArrowUp, ArrowDown, AlertTriangle } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/badge';
 import { getRoleDisplayName } from '@/lib/roleLabel';
 import { cn } from '@/lib/utils';
 import { ConfettiCanvas } from './ConfettiCanvas';
-import type { LeaderboardMetric, LeaderboardRow } from '@/types/leaderboard';
+import type { LeaderboardMetric, LeaderboardPeriod, LeaderboardRow } from '@/types/leaderboard';
 
 interface LeaderboardPodiumProps {
   rows: LeaderboardRow[];
   metric: LeaderboardMetric;
+  period?: LeaderboardPeriod;
   animationKey: string;
 }
 
@@ -32,6 +33,23 @@ export function isOverLogged(row: LeaderboardRow): boolean {
   return row.time_at_work > 0 && row.logged_hours > row.time_at_work;
 }
 
+export function formatHoursHm(hours: number): string {
+  const totalMins = Math.max(0, Math.round((Number(hours) || 0) * 60));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+export function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
 export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric, overrideVal?: number): string {
   if (metric === 'accuracy') {
     if (isOverLogged(row)) {
@@ -39,34 +57,40 @@ export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric
       return `Over-logged +${over.toFixed(1)}h`;
     }
     const v = overrideVal !== undefined ? overrideVal : row.accuracy_pct;
-    return `${v.toFixed(1)}%`;
+    return `${Math.round(v)}%`;
   }
   const raw = metric === 'time_at_work' ? row.time_at_work : row.logged_hours;
   const v = overrideVal !== undefined ? overrideVal : raw;
-  return `${v.toFixed(1)}h`;
+  return formatHoursHm(v);
+}
+
+function metricCaption(metric: LeaderboardMetric, period?: LeaderboardPeriod): string {
+  const scope = period === 'month' ? 'this month' : period === 'custom' ? 'in range' : 'this week';
+  if (metric === 'time_at_work') return `at work ${scope}`;
+  if (metric === 'accuracy') return `accuracy ${scope}`;
+  return `logged ${scope}`;
 }
 
 function TrendChip({ trend }: { trend: number }) {
   if (trend > 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-success-bg text-success-fg border border-success-bd">
+      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-success-bg text-success-fg border border-success-bd">
         <ArrowUp size={11} aria-hidden="true" />
-        +{trend}
+        {trend}
       </span>
     );
   }
   if (trend < 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-danger-bg text-danger-fg border border-danger-bd">
+      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-danger-bg text-danger-fg border border-danger-bd">
         <ArrowDown size={11} aria-hidden="true" />
-        {trend}
+        {Math.abs(trend)}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-neutral-bg text-neutral-fg border border-neutral-bd">
-      <Minus size={11} aria-hidden="true" />
-      0
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-fg-muted border border-border">
+      No change
     </span>
   );
 }
@@ -74,6 +98,7 @@ function TrendChip({ trend }: { trend: number }) {
 export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   rows,
   metric,
+  period = 'week',
   animationKey,
 }) => {
   const topThree = rows.slice(0, 3);
@@ -123,7 +148,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
       });
     });
 
-    // Count up 1st place value over 600ms starting once 1st card begins rising.
+    // Count up 1st place value over 600ms starting once 1st slot begins rising.
     countTimer = window.setTimeout(() => {
       const duration = 600;
       const start = performance.now();
@@ -167,33 +192,46 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   return (
     <div
       data-testid="leaderboard-podium"
-      className="h-full bg-surface border border-border rounded-lg p-4 shadow-xs flex flex-col justify-end"
+      className="relative h-full bg-surface border border-border rounded-xl shadow-xs overflow-hidden flex flex-col justify-end px-4 sm:px-6 pt-5 pb-0"
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end flex-1">
+      {/* Soft warm gold radial glow behind 1st place (matches reference stage) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_360px_230px_at_50%_18%,rgba(251,191,36,0.20),transparent_72%)] dark:bg-[radial-gradient(ellipse_360px_230px_at_50%_18%,rgba(251,191,36,0.12),transparent_72%)]"
+      />
+
+      <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-end flex-1">
         {orderedSlots.map(({ row, slot }) => {
           const isFirst = slot === 1;
           const isSecond = slot === 2;
 
           // Staggered rise: 3rd (0ms) -> 2nd (110ms) -> 1st (220ms)
           const delayMs = slot === 3 ? 0 : slot === 2 ? 110 : 220;
-          const risePx = slot === 1 ? 24 : slot === 2 ? 18 : 14;
+          const risePx = slot === 1 ? 26 : slot === 2 ? 18 : 14;
 
-          const cardBorderClass = isFirst
-            ? 'border-amber-400/70 dark:border-amber-400/45 shadow-[0_0_24px_-8px_rgba(245,158,11,0.38)] dark:shadow-[0_0_28px_-8px_rgba(251,191,36,0.26)]'
+          const avatarRingClass = isFirst
+            ? 'ring-[3px] ring-amber-400/90 dark:ring-amber-400/75 shadow-[0_0_28px_rgba(245,158,11,0.35)] dark:shadow-[0_0_28px_rgba(251,191,36,0.25)]'
             : isSecond
-            ? 'border-slate-300/90 dark:border-slate-600/70'
-            : 'border-orange-300/90 dark:border-orange-700/60';
+            ? 'ring-[2.5px] ring-slate-400/80 dark:ring-slate-400/60 shadow-xs'
+            : 'ring-[2.5px] ring-amber-700/55 dark:ring-orange-400/55 shadow-xs';
+
+          const avatarToneClass = isFirst
+            ? 'bg-amber-100/90 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
+            : isSecond
+            ? 'bg-slate-100 text-slate-700 dark:bg-slate-700/40 dark:text-slate-200'
+            : 'bg-orange-100/80 text-amber-900 dark:bg-orange-500/20 dark:text-orange-200';
 
           const stepStyleClass = isFirst
-            ? 'h-12 bg-gradient-to-b from-amber-400/30 to-amber-500/15 dark:from-amber-400/25 dark:to-amber-500/10 border-amber-400/60 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+            ? 'h-[76px] bg-gradient-to-b from-amber-100/90 to-amber-200/50 dark:from-amber-400/22 dark:to-amber-500/10 border-amber-300/80 dark:border-amber-400/40 text-amber-900 dark:text-amber-200'
             : isSecond
-            ? 'h-9 bg-gradient-to-b from-slate-300/45 to-slate-400/15 dark:from-slate-500/30 dark:to-slate-600/10 border-slate-300/80 dark:border-slate-600/60 text-slate-600 dark:text-slate-300'
-            : 'h-6 bg-gradient-to-b from-orange-400/30 to-orange-500/15 dark:from-orange-500/25 dark:to-orange-600/10 border-orange-300/80 dark:border-orange-700/50 text-orange-700 dark:text-orange-300';
+            ? 'h-[56px] bg-gradient-to-b from-slate-100/95 to-slate-200/50 dark:from-slate-500/25 dark:to-slate-600/10 border-slate-300/80 dark:border-slate-500/45 text-slate-700 dark:text-slate-200'
+            : 'h-[44px] bg-gradient-to-b from-orange-100/85 to-orange-200/45 dark:from-orange-500/22 dark:to-orange-600/10 border-orange-300/75 dark:border-orange-500/40 text-amber-900 dark:text-orange-200';
 
           const overLogged = metric === 'accuracy' && isOverLogged(row);
           const displayMetric = isFirst
             ? formatMetricValue(row, metric, overLogged ? undefined : firstCountVal)
             : formatMetricValue(row, metric);
+          const stepLabel = formatOrdinal(row.rank);
 
           return (
             <div
@@ -207,9 +245,9 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   ? 'none'
                   : `transform 400ms cubic-bezier(0.2, 0, 0, 1) ${delayMs}ms, opacity 400ms cubic-bezier(0.2, 0, 0, 1) ${delayMs}ms`,
               }}
-              className="relative flex flex-col justify-end h-full motion-reduce:transform-none motion-reduce:opacity-100 motion-reduce:transition-none"
+              className="relative flex flex-col items-center justify-end h-full motion-reduce:transform-none motion-reduce:opacity-100 motion-reduce:transition-none"
             >
-              {/* Confetti burst behind 1st place card only; removed from DOM once done */}
+              {/* Confetti burst behind 1st place only; removed from DOM once done */}
               {isFirst && showConfetti && !reduced && (
                 <ConfettiCanvas
                   key={animationKey}
@@ -217,66 +255,52 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                 />
               )}
 
-              {/* Card */}
-              <div
-                className={cn(
-                  'relative z-10 bg-surface border rounded-t-lg p-4 flex flex-col items-center text-center justify-between',
-                  cardBorderClass,
-                  row.is_current_user && 'ring-2 ring-accent/40',
+              {/* Open stage person block (no heavy inner card border) */}
+              <div className="relative z-10 w-full flex flex-col items-center text-center px-2 pb-3.5">
+                {/* Crown floating above 1st place avatar */}
+                {isFirst ? (
+                  <Crown
+                    size={22}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="text-amber-500 dark:text-amber-400 mb-1.5 drop-shadow-[0_2px_6px_rgba(245,158,11,0.45)]"
+                  />
+                ) : (
+                  <div className="h-4" aria-hidden="true" />
                 )}
-              >
-                {/* "You" badge top-right if current user */}
-                {row.is_current_user && (
-                  <div className="absolute top-2.5 right-2.5">
+
+                {/* Circular avatar with metallic ring */}
+                <div className={cn('rounded-full p-[3px] bg-surface', avatarRingClass)}>
+                  <Avatar
+                    name={row.name}
+                    src={row.avatar_url}
+                    size={isFirst ? 72 : 56}
+                    className={cn('rounded-full [&_img]:rounded-full font-semibold', avatarToneClass)}
+                  />
+                </div>
+
+                {/* Name + You badge */}
+                <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
+                  <span className="text-[15px] font-semibold text-fg leading-snug line-clamp-2 break-words">
+                    {row.name}
+                  </span>
+                  {row.is_current_user && (
                     <Badge variant="default" className="text-[10px] px-1.5 py-0">
                       You
                     </Badge>
-                  </div>
-                )}
-
-                {/* Crown above 1st place avatar */}
-                <div className="flex flex-col items-center">
-                  {isFirst ? (
-                    <Crown
-                      size={20}
-                      aria-hidden="true"
-                      className="text-amber-500 dark:text-amber-400 mb-1 drop-shadow-xs"
-                    />
-                  ) : (
-                    <div className="h-3" aria-hidden="true" />
                   )}
-
-                  <div
-                    className={cn(
-                      'rounded-lg p-0.5',
-                      isFirst
-                        ? 'bg-gradient-to-tr from-amber-500 via-yellow-300 to-amber-500'
-                        : isSecond
-                        ? 'bg-gradient-to-tr from-slate-400 via-slate-200 to-slate-400'
-                        : 'bg-gradient-to-tr from-orange-500 via-amber-300 to-orange-500',
-                    )}
-                  >
-                    <Avatar
-                      name={row.name}
-                      src={row.avatar_url}
-                      size={isFirst ? 60 : 44}
-                      className="bg-surface"
-                    />
-                  </div>
-
-                  <div className="mt-2.5 text-ui font-semibold text-fg leading-snug line-clamp-2 break-words">
-                    {row.name}
-                  </div>
-                  <div className="mt-0.5 text-caption text-fg-muted leading-snug line-clamp-2 break-words">
-                    {getRoleDisplayName(row.role)} · {formatDepartmentLabel(row.department)}
-                  </div>
                 </div>
 
-                {/* Primary metric */}
-                <div className="mt-3 flex items-center justify-center gap-1.5">
+                {/* Role · Department (wraps cleanly to 2 lines) */}
+                <div className="mt-0.5 text-caption text-fg-muted leading-snug line-clamp-2 break-words max-w-[210px]">
+                  {getRoleDisplayName(row.role)} · {formatDepartmentLabel(row.department)}
+                </div>
+
+                {/* Big metric value */}
+                <div className="mt-2.5 flex items-center justify-center gap-1.5">
                   <span
                     className={cn(
-                      'font-semibold font-numeric tabular-nums tracking-tight',
+                      'font-bold font-numeric tabular-nums tracking-tight',
                       overLogged
                         ? 'text-small text-warning-fg'
                         : isFirst
@@ -297,30 +321,35 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   )}
                 </div>
 
-                {/* Chips: streak (only when >= 1) + trend */}
-                <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
+                {/* Metric subtitle */}
+                <div className="text-[11px] text-fg-muted mt-0.5">
+                  {metricCaption(metric, period)}
+                </div>
+
+                {/* Chips: streak (hidden at 0) + trend */}
+                <div className="mt-2.5 flex items-center justify-center gap-1.5 flex-wrap">
                   {row.streak >= 1 && (
                     <span
                       data-testid={`podium-streak-${row.user_id}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-subtle text-fg-2 border border-border"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-warning-bg text-warning-fg border border-warning-bd"
                     >
                       <Flame size={11} className="text-amber-500" aria-hidden="true" />
-                      {row.streak}d
+                      {row.streak}-day streak
                     </span>
                   )}
                   <TrendChip trend={row.trend} />
                 </div>
               </div>
 
-              {/* Real podium step underneath the card */}
+              {/* Wide pedestal step flush to bottom with 1st / 2nd / 3rd label + lightweight shine */}
               <div
                 data-testid={`podium-step-${slot}`}
                 className={cn(
-                  'relative z-10 border border-t-0 rounded-b-lg flex items-center justify-center font-bold font-numeric tabular-nums text-base select-none',
+                  'leaderboard-step-shine relative z-10 w-full overflow-hidden border border-b-0 rounded-t-xl flex items-center justify-center font-bold font-numeric tabular-nums text-[17px] tracking-tight select-none',
                   stepStyleClass,
                 )}
               >
-                {row.rank}
+                <span className="relative z-10">{stepLabel}</span>
               </div>
             </div>
           );

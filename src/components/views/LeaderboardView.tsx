@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { DateRangeCalendarPicker } from '@/components/daily-log/DateRangeCalendarPicker';
-import { LeaderboardPodium, formatDepartmentLabel } from '@/components/leaderboard/LeaderboardPodium';
+import { LeaderboardPodium, formatDepartmentLabel, formatHoursHm } from '@/components/leaderboard/LeaderboardPodium';
 import { LeaderboardTable } from '@/components/leaderboard/LeaderboardTable';
 import { YourRankBar } from '@/components/leaderboard/YourRankBar';
 import { leaderboardService } from '@/services/leaderboardService';
@@ -327,6 +327,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                   <LeaderboardPodium
                     rows={data.rows}
                     metric={metric}
+                    period={period}
                     animationKey={animationKey}
                   />
                 </div>
@@ -335,7 +336,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                   <KpiCard
                     className="flex-1"
                     label="Team total hours"
-                    value={`${data.summary.team_total_hours.toFixed(1)}h`}
+                    value={formatHoursHm(data.summary.team_total_hours)}
                     icon={Clock}
                     delta={totalDelta.text}
                     deltaType={totalDelta.type}
@@ -344,7 +345,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                   <KpiCard
                     className="flex-1"
                     label="Average per person"
-                    value={`${data.summary.avg_hours_per_person.toFixed(1)}h`}
+                    value={formatHoursHm(data.summary.avg_hours_per_person)}
                     icon={Users}
                     delta={avgDelta.text}
                     deltaType={avgDelta.type}
@@ -357,7 +358,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                     icon={Award}
                     delta={
                       data.summary.top_department
-                        ? `${data.summary.top_department.hours.toFixed(1)}h`
+                        ? formatHoursHm(data.summary.top_department.hours)
                         : undefined
                     }
                     deltaType="neutral"

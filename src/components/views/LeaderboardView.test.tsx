@@ -185,9 +185,9 @@ describe('LeaderboardView', () => {
     expect(slots[0].textContent).toContain('Bob Raza');
     expect(slots[1].textContent).toContain('Alice Khan');
     expect(slots[2].textContent).toContain('Carol Malik');
-    expect(screen.getByTestId('podium-step-1').textContent).toBe('1');
-    expect(screen.getByTestId('podium-step-2').textContent).toBe('2');
-    expect(screen.getByTestId('podium-step-3').textContent).toBe('3');
+    expect(screen.getByTestId('podium-step-1').textContent).toBe('1st');
+    expect(screen.getByTestId('podium-step-2').textContent).toBe('2nd');
+    expect(screen.getByTestId('podium-step-3').textContent).toBe('3rd');
 
     // Current user highlighted in ranks 4+ table with "You" badge
     const myRow = screen.getByTestId('leaderboard-row-u4');
@@ -212,7 +212,7 @@ describe('LeaderboardView', () => {
 
     // Streak hidden at 0 (u2 on podium, u4 in table); shown when >= 1 (u1, u5)
     expect(screen.queryByTestId('podium-streak-u2')).toBeNull();
-    expect(screen.getByTestId('podium-streak-u1').textContent).toContain('5d');
+    expect(screen.getByTestId('podium-streak-u1').textContent).toContain('5-day streak');
     expect(screen.queryByTestId('streak-u4')).toBeNull();
     expect(screen.getByTestId('streak-u5').textContent).toContain('2d');
 
