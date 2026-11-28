@@ -63,6 +63,7 @@ import {
   Megaphone,
   Receipt,
   CheckSquare,
+  Trophy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SettingsSectionSlug } from '@/types/settings';
@@ -343,6 +344,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const canSeeWebsitePipeline = (eff ? !!eff.website : perms.canAccessWebsitePipeline) && isCompanyModuleEnabled(user, 'website');
   const canSeeAttendance = (isAdmin || (eff ? !!eff.attendance : perms.canAccessAttendance)) && isCompanyModuleEnabled(user, 'attendance');
   const canSeeDailyLog = (isAdmin || (eff ? !!eff.daily_log : perms.canAccessDailyLog)) && isCompanyModuleEnabled(user, 'daily_log');
+  const canSeeLeaderboard = !isClient && isCompanyModuleEnabled(user, 'leaderboard');
   const isManagementRole = isAdmin || isHR || isOperations;
   const canSeeTasks = Boolean(countsOk && isCompanyModuleEnabled(user, 'tasks'));
   const canSeeDashboard = !isClient && isCompanyModuleEnabled(user, 'dashboard');
@@ -655,6 +657,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 icon: NotebookPen,
                 badge: requestCount > 0 ? requestCount : undefined,
                 badgeAttention: true,
+              },
+            ]
+          : []),
+        ...(canSeeLeaderboard
+          ? [
+              {
+                id: 'leaderboard' as ViewType,
+                label: 'Leaderboard',
+                icon: Trophy,
               },
             ]
           : []),

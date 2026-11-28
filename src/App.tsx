@@ -32,6 +32,7 @@ import {
   PerformanceMarketing,
   AdminPanel,
   DailyLogView,
+  LeaderboardView,
   ExceptionInboxView,
   SettingsView,
   ActiveClientsView,
@@ -165,6 +166,7 @@ function AppInner() {
   const canSeeTasks = Boolean(user && !isClient && countsOk && isCompanyModuleEnabled(user, 'tasks'));
   const canSeeAttendance = !isClient && (isAdmin || (eff ? !!eff.attendance : perms.canAccessAttendance)) && isCompanyModuleEnabled(user, 'attendance');
   const canSeeDailyLog = !isClient && (isAdmin || (eff ? !!eff.daily_log : perms.canAccessDailyLog)) && isCompanyModuleEnabled(user, 'daily_log');
+  const canSeeLeaderboard = !isClient && isCompanyModuleEnabled(user, 'leaderboard');
   const canSeeDashboard = !isClient && isCompanyModuleEnabled(user, 'dashboard');
 
   // Warm the chunks of the modules this user can open. Clients only use the portal,
@@ -210,6 +212,7 @@ function AppInner() {
     'marketing',
     'admin',
     'daily-log',
+    'leaderboard',
     'attendance',
     'exceptions',
     'crm',
@@ -357,6 +360,16 @@ function AppInner() {
         } else {
           setCurrentView('daily-log');
           localStorage.setItem('reamarc_active_view', 'daily-log');
+        }
+      } else if (currentPath === 'leaderboard') {
+        if (isClient || !canSeeLeaderboard) {
+          const fallback = getDefaultViewForUser();
+          window.history.replaceState(null, '', `/${fallback}`);
+          setCurrentView(fallback);
+          localStorage.setItem('reamarc_active_view', fallback);
+        } else {
+          setCurrentView('leaderboard');
+          localStorage.setItem('reamarc_active_view', 'leaderboard');
         }
       } else if (currentPath === 'clients/new' || /^clients\/[^/]+\/edit$/.test(currentPath)) {
         const params = new URLSearchParams(window.location.search);
@@ -603,6 +616,11 @@ function AppInner() {
           window.history.replaceState(null, '', `/${fallback}`);
           setCurrentView(fallback);
           localStorage.setItem('reamarc_active_view', fallback);
+        } else if (currentSaved === 'leaderboard' && !canSeeLeaderboard) {
+          const fallback = getDefaultViewForUser();
+          window.history.replaceState(null, '', `/${fallback}`);
+          setCurrentView(fallback);
+          localStorage.setItem('reamarc_active_view', fallback);
         } else if (currentSaved === 'dashboard' && (isClient || !canSeeDashboard)) {
           const fallback = getDefaultViewForUser();
           window.history.replaceState(null, '', `/${fallback}`);
@@ -615,7 +633,7 @@ function AppInner() {
     enforceRouteLockdown();
     window.addEventListener('popstate', enforceRouteLockdown);
     return () => window.removeEventListener('popstate', enforceRouteLockdown);
-  }, [user, canSeeAdmin, canSeeDashboard, canSeeMarketing, canSeeFinance, canSeeExceptions, canSeeActiveClients, canSeeCrm, canSeeWonDealApprovals, canSeeContentCalendar, canSeeWebsitePipeline, canSeeTasks, canSeeAttendance, canSeeDailyLog, isClient, isAdmin, getDefaultViewForUser]);
+  }, [user, canSeeAdmin, canSeeDashboard, canSeeMarketing, canSeeFinance, canSeeExceptions, canSeeActiveClients, canSeeCrm, canSeeWonDealApprovals, canSeeContentCalendar, canSeeWebsitePipeline, canSeeTasks, canSeeAttendance, canSeeDailyLog, canSeeLeaderboard, isClient, isAdmin, getDefaultViewForUser]);
 
   const handleSelectView = (view: ViewType, subSection?: string) => {
     void (async () => {
@@ -638,6 +656,7 @@ function AppInner() {
     if (canSeeTasks) allowedViews.push('tasks');
     if (canSeeAttendance) allowedViews.push('attendance');
     if (canSeeDailyLog) allowedViews.push('daily-log');
+    if (canSeeLeaderboard) allowedViews.push('leaderboard');
     if (canSeeExceptions) allowedViews.push('exceptions');
     if (canSeeFinance) allowedViews.push('finance');
     if (canSeeMarketing) allowedViews.push('marketing');
@@ -1196,6 +1215,16 @@ function AppInner() {
               </div>
             ) : (
               <AccessDenied module="Daily log" />
+            )
+          )}
+
+          {currentView === 'leaderboard' && !isClient && (
+            canSeeLeaderboard ? (
+              <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden view-enter">
+                <LeaderboardView onNavigateToDailyLog={() => handleSelectView('daily-log')} />
+              </div>
+            ) : (
+              <AccessDenied module="Leaderboard" />
             )
           )}
 

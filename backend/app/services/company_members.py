@@ -25,6 +25,7 @@ MEMBERSHIP_OVERLAY_KEYS = (
     "membership_id",
     "crm_enabled",
     "crm_paused",
+    "exclude_from_leaderboard",
 )
 
 ROLES_WITHOUT_DEPARTMENT = frozenset({"admin", "operations", "hr", "client", "ops"})
@@ -143,6 +144,7 @@ def _overlay_membership(user: Dict[str, Any], membership: Dict[str, Any], compan
         merged["crm_enabled"] = membership.get("crm_enabled")
     if "crm_paused" in membership:
         merged["crm_paused"] = membership.get("crm_paused")
+    merged["exclude_from_leaderboard"] = bool(membership.get("exclude_from_leaderboard", False))
     if user.get("archived_email"):
         merged["email"] = user["archived_email"]
     return merged

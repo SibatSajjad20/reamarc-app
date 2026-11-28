@@ -5,6 +5,7 @@ export const loadDashboardView = () => import('../components/views/DashboardView
 export const loadAttendanceView = () => import('../components/views/AttendanceView');
 export const loadCrmView = () => import('../components/views/CrmView');
 export const loadDailyLogView = () => import('../components/views/DailyLogView');
+export const loadLeaderboardView = () => import('../components/views/LeaderboardView');
 export const loadSettingsView = () => import('../components/settings/SettingsView');
 export const loadFinanceContainer = () => import('../components/finance/FinanceContainer');
 export const loadContentCalendarView = () => import('../components/views/ContentCalendarView');
@@ -29,6 +30,7 @@ export const PerformanceMarketing = lazy(() =>
 );
 export const AdminPanel = lazy(() => loadAdminPanel().then((m) => ({ default: m.AdminPanel })));
 export const DailyLogView = lazy(() => loadDailyLogView().then((m) => ({ default: m.DailyLogView })));
+export const LeaderboardView = lazy(() => loadLeaderboardView().then((m) => ({ default: m.LeaderboardView })));
 export const ExceptionInboxView = lazy(() =>
   loadExceptionInboxView().then((m) => ({ default: m.ExceptionInboxView })),
 );
@@ -72,6 +74,7 @@ const PRIMARY_LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   attendance: loadAttendanceView,
   crm: loadCrmView,
   'daily-log': loadDailyLogView,
+  leaderboard: loadLeaderboardView,
   settings: loadSettingsView,
   finance: loadFinanceContainer,
   'content-calendar': loadContentCalendarView,

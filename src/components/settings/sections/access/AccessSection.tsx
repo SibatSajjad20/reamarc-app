@@ -40,6 +40,7 @@ import { isCompanyModuleEnabled } from '@/utils/companyModules';
 type ModuleKey =
   | 'attendance'
   | 'daily_log'
+  | 'leaderboard'
   | 'sales'
   | 'content_calendar'
   | 'website'
@@ -55,6 +56,7 @@ interface ModuleColumnMeta {
 const MODULE_COLUMNS: ModuleColumnMeta[] = [
   { key: 'attendance', label: 'Attendance', shortLabel: 'Attendance' },
   { key: 'daily_log', label: 'Daily log', shortLabel: 'Daily log' },
+  { key: 'leaderboard', label: 'Leaderboard', shortLabel: 'Leaderboard' },
   { key: 'sales', label: 'Sales pipeline', shortLabel: 'Sales' },
   { key: 'content_calendar', label: 'Content calendar', shortLabel: 'Content' },
   { key: 'website', label: 'Website pipeline', shortLabel: 'Website' },
