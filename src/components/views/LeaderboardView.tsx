@@ -61,35 +61,56 @@ function escapeCsvCell(val: string | number): string {
   return s;
 }
 
-export function buildLeaderboardCsv(rows: LeaderboardRow[]): string {
-  const header = [
-    'Rank',
-    'Name',
-    'Role',
-    'Department',
-    'Logged hours',
-    'Time at work',
-    'Accuracy %',
-    'Trend',
-    'Streak (days)',
-  ];
+export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true): string {
+  const header = showRawHours
+    ? [
+        'Rank',
+        'Name',
+        'Role',
+        'Department',
+        'Shift completion %',
+        'Logged hours',
+        'Time at work',
+        'Accuracy %',
+        'Trend',
+        'Streak (days)',
+      ]
+    : [
+        'Rank',
+        'Name',
+        'Role',
+        'Department',
+        'Shift completion %',
+        'Accuracy %',
+        'Trend',
+        'Streak (days)',
+      ];
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const r of rows) {
-    lines.push(
-      [
-        r.rank,
-        r.name,
-        r.role,
-        formatDepartmentLabel(r.department),
-        r.logged_hours.toFixed(2),
-        r.time_at_work.toFixed(2),
-        r.accuracy_pct.toFixed(1),
-        r.trend > 0 ? `+${r.trend}` : String(r.trend),
-        r.streak,
-      ]
-        .map(escapeCsvCell)
-        .join(','),
-    );
+    const cells = showRawHours
+      ? [
+          r.rank,
+          r.name,
+          r.role,
+          formatDepartmentLabel(r.department),
+          (r.shift_completion_pct ?? 0).toFixed(1),
+          r.logged_hours != null ? r.logged_hours.toFixed(2) : '',
+          r.time_at_work != null ? r.time_at_work.toFixed(2) : '',
+          r.accuracy_pct.toFixed(1),
+          r.trend > 0 ? `+${r.trend}` : String(r.trend),
+          r.streak,
+        ]
+      : [
+          r.rank,
+          r.name,
+          r.role,
+          formatDepartmentLabel(r.department),
+          (r.shift_completion_pct ?? 0).toFixed(1),
+          r.accuracy_pct.toFixed(1),
+          r.trend > 0 ? `+${r.trend}` : String(r.trend),
+          r.streak,
+        ];
+    lines.push(cells.map(escapeCsvCell).join(','));
   }
   return lines.join('\r\n');
 }
@@ -171,9 +192,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
     ];
   }, [data?.departments]);
 
+  const showRawHours = data?.show_raw_hours !== false;
+
   const handleExportCsv = () => {
     if (!data || data.rows.length === 0) return;
-    const csv = buildLeaderboardCsv(data.rows);
+    const csv = buildLeaderboardCsv(data.rows, showRawHours);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -272,13 +295,20 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
 
               <SegmentedControl
                 aria-label="Ranking metric"
-                value={metric}
+                value={showRawHours ? metric : metric === 'logged_hours' || metric === 'time_at_work' ? 'shift_completion' : metric}
                 onValueChange={(val) => setMetric(val as LeaderboardMetric)}
-                options={[
-                  { value: 'shift_completion', label: 'Shift completion %' },
-                  { value: 'logged_hours', label: 'Logged hours' },
-                  { value: 'accuracy', label: 'Log accuracy %' },
-                ]}
+                options={
+                  showRawHours
+                    ? [
+                        { value: 'shift_completion', label: 'Shift completion %' },
+                        { value: 'logged_hours', label: 'Logged hours' },
+                        { value: 'accuracy', label: 'Log accuracy %' },
+                      ]
+                    : [
+                        { value: 'shift_completion', label: 'Shift completion %' },
+                        { value: 'accuracy', label: 'Log accuracy %' },
+                      ]
+                }
               />
             </div>
           </PageHeader>
@@ -368,7 +398,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
               </div>
 
               {/* Ranks 4+ table */}
-              {tableRows.length > 0 && <LeaderboardTable rows={tableRows} />}
+              {tableRows.length > 0 && (
+                <LeaderboardTable rows={tableRows} showRawHours={showRawHours} />
+              )}
             </div>
           )}
         </div>

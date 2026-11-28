@@ -39,11 +39,13 @@ from app.services.log_compliance import (
 from app.services.permissions import normalize_dept
 from app.services.workdays import load_off_day_index
 
-# Match Daily Log's exact tolerance constant (0.02h ~= 1.2m).
+# Match Daily Log's exact tolerance constant (0.02h ~= 1.2m) and Log Variance OVER_LOGGED_MIN (30m = 0.5h).
 LOG_GAP_MATCH_HOURS = 0.02
+OVER_LOG_TOLERANCE_HOURS = 0.50
 MAX_RANGE_DAYS = 93
 CACHE_TTL_SECONDS = 300.0
 CACHE_MAX_ENTRIES = 256
+RAW_HOURS_VISIBLE_ROLES = frozenset({"admin", "hr", "operations", "team_lead"})
 
 # Cache stores (monotonic_ts, shared_payload_dict) keyed by (company_id, period, from, to, dept_norm, metric).
 _CACHE: "OrderedDict[Tuple[str, str, str, str, str, str], Tuple[float, Dict[str, Any]]]" = OrderedDict()
@@ -221,9 +223,11 @@ def _day_at_work_hours(rec: Optional[Dict[str, Any]], date_str: str) -> Tuple[fl
 
 
 def _compute_accuracy(logged_hours: float, time_at_work: float) -> float:
+    """Symmetric accuracy: penalizes both under-logging and over-logging equally."""
     if time_at_work <= 0:
         return 0.0
-    ratio = min(max(0.0, logged_hours), time_at_work) / time_at_work
+    diff = abs(max(0.0, logged_hours) - time_at_work)
+    ratio = max(0.0, 1.0 - (diff / time_at_work))
     return round(ratio * 100.0, 1)
 
 
@@ -388,7 +392,12 @@ def _compute_streak(
 
         day_logged = logged_by_day.get((uid, iso), 0.0)
         day_at_work = att_hours_by_day.get((uid, iso), 0.0)
-        if (day_at_work > 0 or day_logged > 0) and (day_logged >= day_at_work - LOG_GAP_MATCH_HOURS):
+        within_over_log_cap = day_at_work <= 0 or day_logged <= day_at_work + OVER_LOG_TOLERANCE_HOURS
+        if (
+            (day_at_work > 0 or day_logged > 0)
+            and (day_logged >= day_at_work - LOG_GAP_MATCH_HOURS)
+            and within_over_log_cap
+        ):
             streak += 1
             cur -= timedelta(days=1)
         elif cur == today_d and day_logged == 0.0 and day_at_work == 0.0:
@@ -416,10 +425,10 @@ def _build_my_rank(
         if metric == "shift_completion":
             return r.shift_completion_pct
         if metric == "time_at_work":
-            return r.time_at_work
+            return float(r.time_at_work or 0.0)
         if metric == "accuracy":
             return r.accuracy_pct
-        return r.logged_hours
+        return float(r.logged_hours or 0.0)
 
     my_val = _val(me_row)
     # Find the closest person strictly ahead in rank.
@@ -472,6 +481,10 @@ async def get_leaderboard(
 
     company_id = _resolve_company_id(current_user)
     caller_id = str(current_user.get("id") or current_user.get("_id") or "")
+    caller_role = normalize_role(current_user.get("role"))
+    show_raw_hours = caller_role in RAW_HOURS_VISIBLE_ROLES
+    if not show_raw_hours and metric in ("logged_hours", "time_at_work"):
+        metric = "shift_completion"
     start_d, end_d, prev_start_d, prev_end_d = resolve_period_bounds(
         period,
         from_date,
@@ -494,7 +507,7 @@ async def get_leaderboard(
     if cached and (now_mono - cached[0] < CACHE_TTL_SECONDS) and today_override is None:
         _CACHE.move_to_end(cache_key)
         shared = cached[1]
-        return _materialize_response(shared, caller_id, metric)
+        return _materialize_response(shared, caller_id, metric, show_raw_hours=show_raw_hours)
 
     if db is None:
         empty_summary = LeaderboardSummary()
@@ -511,6 +524,7 @@ async def get_leaderboard(
             no_activity=[],
             summary=empty_summary,
             me=None,
+            show_raw_hours=show_raw_hours,
         )
 
     existing_ctx = get_tenant_context()
@@ -550,25 +564,42 @@ async def get_leaderboard(
         while len(_CACHE) > CACHE_MAX_ENTRIES:
             _CACHE.popitem(last=False)
 
-    return _materialize_response(shared, caller_id, metric)
+    return _materialize_response(shared, caller_id, metric, show_raw_hours=show_raw_hours)
 
 
 def _materialize_response(
     shared: Dict[str, Any],
     caller_id: str,
     metric: LeaderboardMetric,
+    *,
+    show_raw_hours: bool = True,
 ) -> LeaderboardResponse:
-    rows = [
+    full_rows = [
         LeaderboardRow(
             **{**r, "is_current_user": r["user_id"] == caller_id}
         )
         for r in shared["rows"]
     ]
+    me = _build_my_rank(full_rows, caller_id, metric)
+    if not show_raw_hours:
+        rows = [
+            row
+            if row.is_current_user
+            else row.model_copy(
+                update={
+                    "logged_hours": None,
+                    "time_at_work": None,
+                    "expected_hours": None,
+                }
+            )
+            for row in full_rows
+        ]
+    else:
+        rows = full_rows
     no_activity = [
         LeaderboardNoActivityMember(**m)
         for m in shared.get("no_activity", [])
     ]
-    me = _build_my_rank(rows, caller_id, metric)
     return LeaderboardResponse(
         period=shared["period"],
         metric=shared["metric"],
@@ -582,6 +613,7 @@ def _materialize_response(
         no_activity=no_activity,
         summary=LeaderboardSummary(**shared["summary"]),
         me=me,
+        show_raw_hours=show_raw_hours,
     )
 
 
@@ -886,6 +918,7 @@ async def _compute_leaderboard_data(
             leave_dates=u_leaves,
         )
 
+        over_logged_hrs = round(max(0.0, c_log - c_work), 2) if c_work > 0 and c_log > c_work else 0.0
         cur_rows_raw.append({
             "user_id": uid,
             "name": name,
@@ -897,6 +930,7 @@ async def _compute_leaderboard_data(
             "expected_hours": c_expected,
             "shift_completion_pct": c_shift_pct,
             "accuracy_pct": c_acc,
+            "over_logged_hours": over_logged_hrs,
             "streak": streak,
             "missing_checkout_days": cur_missing_co.get(uid, 0),
         })

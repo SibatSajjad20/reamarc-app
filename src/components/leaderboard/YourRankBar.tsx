@@ -43,12 +43,14 @@ export const YourRankBar: React.FC<YourRankBarProps> = ({ me, metric, onViewMyLo
           <div className="h-6 w-px bg-border hidden sm:block" aria-hidden="true" />
 
           <div className="flex items-center gap-4 text-small">
-            <div>
-              <span className="text-fg-muted">Logged: </span>
-              <span className="font-semibold text-fg font-numeric tabular-nums">
-                {row.logged_hours.toFixed(1)}h
-              </span>
-            </div>
+            {row.logged_hours != null && (
+              <div>
+                <span className="text-fg-muted">Logged: </span>
+                <span className="font-semibold text-fg font-numeric tabular-nums">
+                  {row.logged_hours.toFixed(1)}h
+                </span>
+              </div>
+            )}
             <div>
               <span className="text-fg-muted">Accuracy: </span>
               <span className="font-semibold text-fg font-numeric tabular-nums">

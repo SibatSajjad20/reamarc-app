@@ -4,14 +4,18 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/badge';
 import { getRoleDisplayName } from '@/lib/roleLabel';
 import { cn } from '@/lib/utils';
-import { formatDepartmentLabel, isOverLogged } from './LeaderboardPodium';
+import { formatDepartmentLabel, getOverLoggedHours } from './LeaderboardPodium';
 import type { LeaderboardRow } from '@/types/leaderboard';
 
 interface LeaderboardTableProps {
   rows: LeaderboardRow[];
+  showRawHours?: boolean;
 }
 
-export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
+export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({
+  rows,
+  showRawHours = true,
+}) => {
   if (rows.length === 0) return null;
 
   return (
@@ -23,8 +27,9 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
               <th className="py-3 pl-4 pr-3 w-16">Rank</th>
               <th className="py-3 px-3">Name</th>
               <th className="py-3 px-3">Department</th>
-              <th className="py-3 px-3 text-right">Logged hours</th>
-              <th className="py-3 px-3 text-right">Time at work</th>
+              <th className="py-3 px-3 text-right">Shift %</th>
+              {showRawHours && <th className="py-3 px-3 text-right">Logged hours</th>}
+              {showRawHours && <th className="py-3 px-3 text-right">Time at work</th>}
               <th className="py-3 px-3 w-48">Accuracy</th>
               <th className="py-3 px-3 text-right w-24">Trend</th>
               <th className="py-3 pl-3 pr-4 text-right w-24">Streak</th>
@@ -32,8 +37,8 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
           </thead>
           <tbody className="divide-y divide-border text-ui">
             {rows.map((row) => {
-              const overLogged = isOverLogged(row);
-              const overHours = overLogged ? row.logged_hours - row.time_at_work : 0;
+              const overHours = getOverLoggedHours(row);
+              const overLogged = overHours > 0;
               const accClamped = Math.max(0, Math.min(100, row.accuracy_pct));
               const accBarColor =
                 accClamped >= 90
@@ -81,23 +86,30 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({ rows }) => {
                   <td className="py-3 px-3 text-fg-2">
                     {formatDepartmentLabel(row.department)}
                   </td>
-                  <td className="py-3 px-3 text-right font-medium font-numeric tabular-nums text-fg">
-                    {row.logged_hours.toFixed(1)}h
+                  <td className="py-3 px-3 text-right font-semibold font-numeric tabular-nums text-fg">
+                    {Math.round(row.shift_completion_pct ?? 0)}%
                   </td>
-                  <td className="py-3 px-3 text-right font-numeric tabular-nums text-fg-2">
-                    <span className="inline-flex items-center justify-end gap-1">
-                      <span>{row.time_at_work.toFixed(1)}h</span>
-                      {row.missing_checkout_days > 0 && (
-                        <span
-                          data-testid={`missing-checkout-${row.user_id}`}
-                          title={`Includes ${row.missing_checkout_days} day(s) without checkout`}
-                          className="text-warning-fg shrink-0"
-                        >
-                          <AlertTriangle size={13} aria-label="Missing checkout warning" />
-                        </span>
-                      )}
-                    </span>
-                  </td>
+                  {showRawHours && (
+                    <td className="py-3 px-3 text-right font-medium font-numeric tabular-nums text-fg">
+                      {row.logged_hours != null ? `${row.logged_hours.toFixed(1)}h` : '—'}
+                    </td>
+                  )}
+                  {showRawHours && (
+                    <td className="py-3 px-3 text-right font-numeric tabular-nums text-fg-2">
+                      <span className="inline-flex items-center justify-end gap-1">
+                        <span>{row.time_at_work != null ? `${row.time_at_work.toFixed(1)}h` : '—'}</span>
+                        {row.missing_checkout_days > 0 && (
+                          <span
+                            data-testid={`missing-checkout-${row.user_id}`}
+                            title={`Includes ${row.missing_checkout_days} day(s) without checkout`}
+                            className="text-warning-fg shrink-0"
+                          >
+                            <AlertTriangle size={13} aria-label="Missing checkout warning" />
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                  )}
                   <td className="py-3 px-3">
                     {overLogged ? (
                       <span

@@ -14,11 +14,12 @@ class LeaderboardRow(BaseModel):
     avatar_url: Optional[str] = None
     role: str
     department: str
-    logged_hours: float = 0.0
-    time_at_work: float = 0.0
-    expected_hours: float = 0.0
+    logged_hours: Optional[float] = 0.0
+    time_at_work: Optional[float] = 0.0
+    expected_hours: Optional[float] = 0.0
     shift_completion_pct: float = 0.0
     accuracy_pct: float = 0.0
+    over_logged_hours: float = 0.0
     streak: int = 0
     trend: int = 0
     missing_checkout_days: int = 0
@@ -70,3 +71,4 @@ class LeaderboardResponse(BaseModel):
     no_activity: List[LeaderboardNoActivityMember] = Field(default_factory=list)
     summary: LeaderboardSummary
     me: Optional[LeaderboardMyRank] = None
+    show_raw_hours: bool = True

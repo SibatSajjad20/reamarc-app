@@ -306,4 +306,23 @@ describe('LeaderboardView', () => {
       expect(screen.getByTestId('leaderboard-podium')).toBeTruthy();
     });
   });
+
+  it('hides colleagues raw hours columns and Logged hours tab when show_raw_hours is false', async () => {
+    getLeaderboardMock.mockResolvedValue({
+      ...sampleResponse,
+      show_raw_hours: false,
+      rows: sampleResponse.rows.map((r) =>
+        r.is_current_user
+          ? r
+          : { ...r, logged_hours: null, time_at_work: null, expected_hours: null },
+      ),
+    });
+
+    render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
+
+    expect(screen.queryByRole('radio', { name: 'Logged hours' })).toBeNull();
+    expect(screen.queryByText('Time at work')).toBeNull();
+    expect(screen.getByTestId('your-rank-bar').textContent).toContain('26.0h');
+  });
 });

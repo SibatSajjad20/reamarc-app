@@ -242,7 +242,7 @@ def test_period_boundaries_in_karachi():
 async def test_ranking_metrics_ties_no_checkout_and_department_filter():
     raw_db = _seed_sample_db()
     tdb = TenantDB(raw_db)
-    caller = {"id": "u_bob", "company_id": "comp_a", "role": "team_member", "company_modules": ["leaderboard"]}
+    caller = {"id": "u_bob", "company_id": "comp_a", "role": "team_lead", "company_modules": ["leaderboard"]}
 
     with patch("app.services.workdays.get_database", return_value=tdb):
         # 1. Logged hours: Alice (24h, #1), Bob (18h, #2), Carol (18h, #2 — tied, alphabetical)
@@ -261,8 +261,9 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
         carol = next(r for r in res.rows if r.user_id == "u_carol")
         assert carol.time_at_work == 16.0
         assert carol.missing_checkout_days == 1
-        # Accuracy capped at 100% (min(18, 16) / 16 = 100%)
-        assert carol.accuracy_pct == 100.0
+        # Symmetric accuracy penalizes Carol's +2h over-log (18h logged vs 16h at_work -> 87.5%)
+        assert carol.accuracy_pct == 87.5
+        assert carol.over_logged_hours == 2.0
         # Caller sticky rank info
         assert res.me is not None
         assert res.me.row.user_id == "u_bob"
@@ -286,7 +287,7 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
         assert [r.user_id for r in res_work.rows] == ["u_bob", "u_alice", "u_carol"]
         assert [r.rank for r in res_work.rows] == [1, 2, 3]
 
-        # 3. Accuracy %: Alice (100%, #1), Carol (100%, #1), Bob (60%, #3)
+        # 3. Symmetric Accuracy %: Alice (100%, #1), Carol (87.5%, #2), Bob (60%, #3)
         res_acc = await get_leaderboard(
             current_user=caller,
             period="week",
@@ -295,7 +296,7 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
             today_override=date(2026, 11, 25),
         )
         assert [r.user_id for r in res_acc.rows] == ["u_alice", "u_carol", "u_bob"]
-        assert [r.rank for r in res_acc.rows] == [1, 1, 3]
+        assert [r.rank for r in res_acc.rows] == [1, 2, 3]
 
         # 4. Department filter: Creative -> Alice & Carol only
         res_dept = await get_leaderboard(
@@ -654,7 +655,7 @@ async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
         {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-24", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
     ])
 
-    caller = {"id": "u_sibat", "company_id": "comp_a", "role": "team_member", "company_modules": ["leaderboard"]}
+    caller = {"id": "u_sibat", "company_id": "comp_a", "role": "team_lead", "company_modules": ["leaderboard"]}
     with patch("app.services.workdays.get_database", return_value=tdb), patch(
         "app.services.log_compliance.get_database", return_value=tdb
     ):
@@ -730,3 +731,44 @@ async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
             )
             assert third == []
             assert dispatched == []
+
+
+@pytest.mark.anyio
+async def test_team_member_cannot_see_colleagues_raw_hours_and_overlog_breaks_streak():
+    raw_db = _seed_sample_db()
+    # Add an extreme over-log (+3h on 8h day) for Alice on Nov 25 -> breaks her streak
+    raw_db._db.daily_log_entries.update_one(
+        {"user_id": "u_alice", "date": "2026-11-25"},
+        {"$set": {"hours_utilized": 11.0}},
+    )
+    tdb = TenantDB(raw_db)
+    member_caller = {
+        "id": "u_bob",
+        "company_id": "comp_a",
+        "role": "team_member",
+        "company_modules": ["leaderboard"],
+    }
+    with patch("app.services.workdays.get_database", return_value=tdb), patch(
+        "app.services.log_compliance.get_database", return_value=tdb
+    ):
+        res = await get_leaderboard(
+            current_user=member_caller,
+            period="week",
+            metric="logged_hours",  # coerced to shift_completion for team_member
+            db=tdb,
+            today_override=date(2026, 11, 25),
+        )
+
+    assert res.show_raw_hours is False
+    assert res.metric == "shift_completion"
+    alice = next(r for r in res.rows if r.user_id == "u_alice")
+    bob = next(r for r in res.rows if r.user_id == "u_bob")
+    # Colleague Alice's raw hours are redacted, and her +3h over-log broke her streak
+    assert alice.logged_hours is None
+    assert alice.time_at_work is None
+    assert alice.streak == 0
+    assert alice.over_logged_hours == 3.0
+    # Caller Bob still sees his own hours
+    assert bob.logged_hours == 18.0
+    assert res.me is not None
+    assert res.me.row.logged_hours == 18.0

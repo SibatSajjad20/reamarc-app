@@ -29,8 +29,23 @@ export function formatDepartmentLabel(dept?: string | null): string {
   return clean;
 }
 
+export function getOverLoggedHours(row: LeaderboardRow): number {
+  if (typeof row.over_logged_hours === 'number' && row.over_logged_hours > 0) {
+    return row.over_logged_hours;
+  }
+  if (
+    row.time_at_work != null &&
+    row.logged_hours != null &&
+    row.time_at_work > 0 &&
+    row.logged_hours > row.time_at_work
+  ) {
+    return row.logged_hours - row.time_at_work;
+  }
+  return 0;
+}
+
 export function isOverLogged(row: LeaderboardRow): boolean {
-  return row.time_at_work > 0 && row.logged_hours > row.time_at_work;
+  return getOverLoggedHours(row) > 0;
 }
 
 export function formatHoursHm(hours: number): string {
@@ -56,14 +71,14 @@ export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric
     return `${Math.round(v)}%`;
   }
   if (metric === 'accuracy') {
-    if (isOverLogged(row)) {
-      const over = row.logged_hours - row.time_at_work;
+    const over = getOverLoggedHours(row);
+    if (over > 0) {
       return `Over-logged +${over.toFixed(1)}h`;
     }
     const v = overrideVal !== undefined ? overrideVal : row.accuracy_pct;
     return `${Math.round(v)}%`;
   }
-  const raw = metric === 'time_at_work' ? row.time_at_work : row.logged_hours;
+  const raw = metric === 'time_at_work' ? (row.time_at_work ?? 0) : (row.logged_hours ?? 0);
   const v = overrideVal !== undefined ? overrideVal : raw;
   return formatHoursHm(v);
 }
@@ -119,8 +134,8 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
       : metric === 'accuracy'
       ? firstRow.accuracy_pct
       : metric === 'time_at_work'
-      ? firstRow.time_at_work
-      : firstRow.logged_hours;
+      ? (firstRow.time_at_work ?? 0)
+      : (firstRow.logged_hours ?? 0);
   });
 
   // Trigger staggered podium rise, confetti burst, and 1st-place count-up on mount & period/metric change.
@@ -133,8 +148,8 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
         : metric === 'accuracy'
         ? firstRow.accuracy_pct
         : metric === 'time_at_work'
-        ? firstRow.time_at_work
-        : firstRow.logged_hours;
+        ? (firstRow.time_at_work ?? 0)
+        : (firstRow.logged_hours ?? 0);
 
     if (isReduced) {
       setEntered(true);

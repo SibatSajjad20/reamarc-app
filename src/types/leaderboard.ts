@@ -8,11 +8,12 @@ export interface LeaderboardRow {
   avatar_url?: string | null;
   role: string;
   department: string;
-  logged_hours: number;
-  time_at_work: number;
-  expected_hours?: number;
+  logged_hours: number | null;
+  time_at_work: number | null;
+  expected_hours?: number | null;
   shift_completion_pct?: number;
   accuracy_pct: number;
+  over_logged_hours?: number;
   streak: number;
   trend: number;
   missing_checkout_days: number;
@@ -64,6 +65,7 @@ export interface LeaderboardResponse {
   no_activity?: LeaderboardNoActivityMember[];
   summary: LeaderboardSummary;
   me: LeaderboardMyRank | null;
+  show_raw_hours?: boolean;
 }
 
 export interface GetLeaderboardParams {
