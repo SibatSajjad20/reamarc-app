@@ -21,11 +21,18 @@ COMPANY_MODULE_KEYS: Tuple[str, ...] = (
     "ads",
     "attendance",
     "daily_log",
+    "leaderboard",
     "finance",
     "tasks",
 )
 
 COMPANY_MODULE_KEY_SET = frozenset(COMPANY_MODULE_KEYS)
+
+# Opt-in modules that stay OFF when a company has no explicit company_modules row.
+DEFAULT_OFF_MODULES: FrozenSet[str] = frozenset({"leaderboard"})
+DEFAULT_ENABLED_MODULE_KEYS: Tuple[str, ...] = tuple(
+    k for k in COMPANY_MODULE_KEYS if k not in DEFAULT_OFF_MODULES
+)
 
 # Jobs that iterate companies without a module= argument, with the reason they stay ungated.
 UNGATED_JOBS: Dict[str, str] = {
@@ -84,7 +91,7 @@ _DAILY_LOG_KIND_PREFIXES = (
 
 def module_enabled(company_modules: Optional[Iterable[str]], key: str) -> bool:
     if company_modules is None:
-        return True
+        return key not in DEFAULT_OFF_MODULES
     return key in company_modules
 
 
@@ -268,6 +275,8 @@ def module_for_path(method: str, path: str) -> PathRequirement:
         return "attendance"
     if p.startswith("/daily-log") or p.startswith("/log-exceptions") or p.startswith("/log-variance"):
         return "daily_log"
+    if p.startswith("/leaderboard"):
+        return "leaderboard"
     if p.startswith("/finance"):
         return "finance"
     if p.startswith("/tasks"):

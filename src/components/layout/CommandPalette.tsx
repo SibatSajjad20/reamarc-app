@@ -40,6 +40,7 @@ import {
   SearchX,
   Receipt,
   CheckSquare,
+  Trophy,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -146,6 +147,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     tasks: { label: 'Tasks', icon: CheckSquare },
     attendance: { label: 'Attendance', icon: Clock },
     'daily-log': { label: 'Daily log', icon: NotebookPen },
+    leaderboard: { label: 'Leaderboard', icon: Trophy },
     exceptions: { label: 'Exceptions', icon: Inbox },
     admin: { label: adminLabel, icon: Shield },
     portal: { label: 'Client portal', icon: CircleCheck },

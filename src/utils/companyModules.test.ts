@@ -6,10 +6,13 @@ import {
 } from './companyModules';
 
 describe('companyModules', () => {
-  it('treats null/undefined as all enabled', () => {
+  it('treats null/undefined as default-on except opt-in modules', () => {
     expect(isCompanyModuleEnabled(null, 'tasks')).toBe(true);
     expect(isCompanyModuleEnabled({}, 'attendance')).toBe(true);
     expect(isCompanyModuleEnabled({ company_modules: null }, 'dashboard')).toBe(true);
+    expect(isCompanyModuleEnabled(null, 'leaderboard')).toBe(false);
+    expect(isCompanyModuleEnabled({ company_modules: null }, 'leaderboard')).toBe(false);
+    expect(isCompanyModuleEnabled({ company_modules: ['leaderboard'] }, 'leaderboard')).toBe(true);
   });
 
   it('restricts DataViz to sales and active_clients', () => {
@@ -37,6 +40,7 @@ describe('companyModules', () => {
       'ads',
       'attendance',
       'daily_log',
+      'leaderboard',
       'finance',
       'tasks',
     ]);

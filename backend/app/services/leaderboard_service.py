@@ -1,0 +1,760 @@
+"""
+Leaderboard calculation service.
+
+Ranks active members of the caller's current company by logged hours, time at work,
+or log accuracy % over a period (week, month, or custom range up to 93 days).
+"""
+from __future__ import annotations
+
+import time
+from collections import OrderedDict
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from fastapi import HTTPException, status
+
+from app.core.tenant import _company_id_clause, get_tenant_context, tenant_scope
+from app.database import get_database
+from app.schemas.leaderboard import (
+    LeaderboardMetric,
+    LeaderboardMyRank,
+    LeaderboardPeriod,
+    LeaderboardResponse,
+    LeaderboardRow,
+    LeaderboardSummary,
+    LeaderboardTopDepartment,
+)
+from app.services.access import canonicalize_departments
+from app.services.company_members import company_member_users
+from app.services.log_compliance import (
+    FULL_DAY_LEAVE_TYPES,
+    PKT,
+    attendance_is_full_leave,
+    compute_time_at_work_hours,
+)
+from app.services.permissions import normalize_dept
+from app.services.workdays import load_off_day_index
+
+# Match Daily Log's exact tolerance constant (0.02h ~= 1.2m).
+LOG_GAP_MATCH_HOURS = 0.02
+MAX_RANGE_DAYS = 93
+CACHE_TTL_SECONDS = 300.0
+CACHE_MAX_ENTRIES = 256
+
+# Cache stores (monotonic_ts, shared_payload_dict) keyed by (company_id, period, from, to, dept_norm, metric).
+_CACHE: "OrderedDict[Tuple[str, str, str, str, str, str], Tuple[float, Dict[str, Any]]]" = OrderedDict()
+
+
+def invalidate_leaderboard_cache(company_id: Optional[str] = None) -> None:
+    if company_id is None:
+        _CACHE.clear()
+        return
+    cid = str(company_id)
+    for key in [k for k in _CACHE.keys() if k[0] == cid]:
+        _CACHE.pop(key, None)
+
+
+def _today_karachi() -> date:
+    try:
+        from zoneinfo import ZoneInfo
+
+        return datetime.now(ZoneInfo("Asia/Karachi")).date()
+    except Exception:
+        return datetime.now(PKT).date()
+
+
+def resolve_period_bounds(
+    period: LeaderboardPeriod,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    *,
+    today_override: Optional[date] = None,
+) -> Tuple[date, date, date, date]:
+    """Return (start_d, end_d, prev_start_d, prev_end_d) in Asia/Karachi."""
+    today = today_override or _today_karachi()
+
+    if period == "week":
+        start_d = today - timedelta(days=today.weekday())
+        end_d = today
+    elif period == "month":
+        start_d = today.replace(day=1)
+        end_d = today
+    elif period == "custom":
+        if not from_date or not to_date:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Both 'from' and 'to' dates are required for custom range.",
+            )
+        try:
+            start_d = datetime.strptime(from_date.strip(), "%Y-%m-%d").date()
+            end_d = datetime.strptime(to_date.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Dates must be in YYYY-MM-DD format.",
+            )
+        if start_d > end_d:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="'from' date cannot be after 'to' date.",
+            )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid period. Expected 'week', 'month', or 'custom'.",
+        )
+
+    span_days = (end_d - start_d).days + 1
+    if span_days > MAX_RANGE_DAYS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Date range cannot exceed {MAX_RANGE_DAYS} days.",
+        )
+
+    prev_end_d = start_d - timedelta(days=1)
+    prev_start_d = prev_end_d - timedelta(days=span_days - 1)
+    return start_d, end_d, prev_start_d, prev_end_d
+
+
+def _resolve_company_id(current_user: Dict[str, Any]) -> str:
+    ctx = get_tenant_context()
+    if ctx and ctx.company_id:
+        return str(ctx.company_id)
+    cid = current_user.get("company_id")
+    if not cid and isinstance(current_user.get("company"), dict):
+        cid = current_user["company"].get("id")
+    return str(cid or "company_reamarc")
+
+
+def _company_matches_user(user: Dict[str, Any], company_id: str) -> bool:
+    u_cid = user.get("company_id")
+    if u_cid is None:
+        return company_id == "company_reamarc"
+    return str(u_cid) == company_id
+
+
+def _user_department(user: Dict[str, Any]) -> str:
+    packed = canonicalize_departments(
+        departments=user.get("departments") if isinstance(user.get("departments"), list) else None,
+        primary=user.get("primary_department"),
+        department=user.get("department"),
+    )
+    return packed.get("primary_department") or (str(user.get("department") or "").strip() or "General")
+
+
+def _user_matches_department(user: Dict[str, Any], dept_norm: str) -> bool:
+    if not dept_norm:
+        return True
+    primary = _user_department(user)
+    if normalize_dept(primary) == dept_norm:
+        return True
+    raw_dept = user.get("department")
+    if raw_dept and normalize_dept(str(raw_dept)) == dept_norm:
+        return True
+    depts = user.get("departments") or []
+    return any(normalize_dept(str(d)) == dept_norm for d in depts if d)
+
+
+def _day_at_work_hours(rec: Optional[Dict[str, Any]], date_str: str) -> Tuple[float, bool]:
+    """
+    Compute settled net work hours for a single attendance record.
+    Days with no checkout count 0 and return missing_checkout=True if checked in.
+    """
+    if not rec:
+        return 0.0, False
+    has_checkin = bool(rec.get("check_in") or rec.get("punch_in"))
+    has_checkout = bool(rec.get("check_out") or rec.get("punch_out"))
+    if not has_checkout:
+        return 0.0, has_checkin
+
+    pending_ot = int(rec.get("pending_overtime_minutes") or 0)
+    if pending_ot < 0:
+        pending_ot = 0
+
+    stored_mins = rec.get("working_hours_minutes")
+    if stored_mins is not None:
+        try:
+            mins = max(0, int(stored_mins)) + pending_ot
+            return round(mins / 60.0, 2), False
+        except (TypeError, ValueError):
+            pass
+
+    hours = compute_time_at_work_hours(
+        date_str=date_str,
+        check_in=rec.get("check_in") or rec.get("punch_in"),
+        check_out=rec.get("check_out") or rec.get("punch_out"),
+        work_hours=float(rec.get("work_hours") or 0.0),
+        has_checkin=has_checkin,
+        has_checkout=True,
+        is_wfh=bool(rec.get("is_wfh")),
+        expected_hours=0.0,
+        pending_overtime_minutes=pending_ot,
+    )
+    return round(max(0.0, float(hours or 0.0)), 2), False
+
+
+def _compute_accuracy(logged_hours: float, time_at_work: float) -> float:
+    if time_at_work <= 0:
+        return 0.0
+    ratio = min(max(0.0, logged_hours), time_at_work) / time_at_work
+    return round(ratio * 100.0, 1)
+
+
+def _metric_value(row: Dict[str, Any], metric: LeaderboardMetric) -> float:
+    if metric == "time_at_work":
+        return float(row["time_at_work"])
+    if metric == "accuracy":
+        return float(row["accuracy_pct"])
+    return float(row["logged_hours"])
+
+
+def _assign_ranks(rows: List[Dict[str, Any]], metric: LeaderboardMetric) -> List[Dict[str, Any]]:
+    """Sort by metric descending, then name ascending; equal values share the same rank."""
+    ordered = sorted(
+        rows,
+        key=lambda r: (-_metric_value(r, metric), r["name"].lower(), r["user_id"]),
+    )
+    last_val: Optional[float] = None
+    last_rank = 0
+    for idx, row in enumerate(ordered, start=1):
+        val = _metric_value(row, metric)
+        if last_val is not None and val == last_val:
+            row["rank"] = last_rank
+        else:
+            row["rank"] = idx
+            last_rank = idx
+            last_val = val
+    return ordered
+
+
+def _expand_full_leave_dates(leave_docs: List[Dict[str, Any]], start_iso: str, end_iso: str) -> Dict[str, Set[str]]:
+    by_user: Dict[str, Set[str]] = {}
+    for doc in leave_docs:
+        ltype = str(doc.get("leave_type") or "").strip().lower()
+        if ltype not in FULL_DAY_LEAVE_TYPES:
+            continue
+        uid = str(doc.get("user_id") or "")
+        if not uid:
+            continue
+        s_raw = str(doc.get("start_date") or "")[:10]
+        e_raw = str(doc.get("end_date") or s_raw)[:10]
+        if not s_raw:
+            continue
+        try:
+            s_d = datetime.strptime(max(s_raw, start_iso), "%Y-%m-%d").date()
+            e_d = datetime.strptime(min(e_raw, end_iso), "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        bucket = by_user.setdefault(uid, set())
+        cur = s_d
+        while cur <= e_d:
+            bucket.add(cur.isoformat())
+            cur += timedelta(days=1)
+    return by_user
+
+
+def _compute_streak(
+    *,
+    uid: str,
+    start_d: date,
+    end_d: date,
+    today_d: date,
+    off_idx: Any,
+    logged_by_day: Dict[Tuple[str, str], float],
+    att_hours_by_day: Dict[Tuple[str, str], float],
+    att_rec_by_day: Dict[Tuple[str, str], Dict[str, Any]],
+    leave_dates: Set[str],
+) -> int:
+    """
+    Consecutive working days (skipping off days and full-day leaves) up to min(end_d, today_d)
+    where logged >= at_work - LOG_GAP_MATCH_HOURS (and the employee actually worked or logged).
+    """
+    streak = 0
+    cur = min(end_d, today_d)
+    while cur >= start_d:
+        iso = cur.isoformat()
+        if not off_idx.is_workday(cur):
+            cur -= timedelta(days=1)
+            continue
+        rec = att_rec_by_day.get((uid, iso))
+        if iso in leave_dates or attendance_is_full_leave(rec):
+            cur -= timedelta(days=1)
+            continue
+
+        day_logged = logged_by_day.get((uid, iso), 0.0)
+        day_at_work = att_hours_by_day.get((uid, iso), 0.0)
+        if (day_at_work > 0 or day_logged > 0) and (day_logged >= day_at_work - LOG_GAP_MATCH_HOURS):
+            streak += 1
+            cur -= timedelta(days=1)
+        else:
+            break
+    return streak
+
+
+def _build_my_rank(
+    rows: List[LeaderboardRow],
+    caller_id: str,
+    metric: LeaderboardMetric,
+) -> Optional[LeaderboardMyRank]:
+    my_idx = next((i for i, r in enumerate(rows) if r.user_id == caller_id), None)
+    if my_idx is None:
+        return None
+    me_row = rows[my_idx]
+    total = len(rows)
+
+    def _val(r: LeaderboardRow) -> float:
+        if metric == "time_at_work":
+            return r.time_at_work
+        if metric == "accuracy":
+            return r.accuracy_pct
+        return r.logged_hours
+
+    my_val = _val(me_row)
+    # Find the closest person strictly ahead in rank.
+    ahead: Optional[LeaderboardRow] = None
+    for candidate in reversed(rows[:my_idx]):
+        if candidate.rank < me_row.rank:
+            ahead = candidate
+            break
+
+    if ahead is None:
+        return LeaderboardMyRank(
+            row=me_row,
+            total_people=total,
+            next_rank=None,
+            next_rank_name=None,
+            gap_hours=0.0,
+            gap_value=0.0,
+            progress_pct=100.0,
+        )
+
+    ahead_val = _val(ahead)
+    gap = round(max(0.0, ahead_val - my_val), 2 if metric != "accuracy" else 1)
+    progress = round((my_val / ahead_val) * 100.0, 1) if ahead_val > 0 else 100.0
+    progress = max(0.0, min(100.0, progress))
+    return LeaderboardMyRank(
+        row=me_row,
+        total_people=total,
+        next_rank=ahead.rank,
+        next_rank_name=ahead.name,
+        gap_hours=gap if metric != "accuracy" else None,
+        gap_value=gap,
+        progress_pct=progress,
+    )
+
+
+async def get_leaderboard(
+    *,
+    current_user: Dict[str, Any],
+    period: LeaderboardPeriod = "week",
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    department: Optional[str] = None,
+    metric: LeaderboardMetric = "logged_hours",
+    db: Any = None,
+    today_override: Optional[date] = None,
+) -> LeaderboardResponse:
+    if db is None:
+        db = get_database()
+
+    company_id = _resolve_company_id(current_user)
+    caller_id = str(current_user.get("id") or current_user.get("_id") or "")
+    start_d, end_d, prev_start_d, prev_end_d = resolve_period_bounds(
+        period,
+        from_date,
+        to_date,
+        today_override=today_override,
+    )
+    start_iso = start_d.isoformat()
+    end_iso = end_d.isoformat()
+    prev_start_iso = prev_start_d.isoformat()
+    prev_end_iso = prev_end_d.isoformat()
+
+    dept_clean = (department or "").strip()
+    if dept_clean.lower() == "all":
+        dept_clean = ""
+    dept_norm = normalize_dept(dept_clean) if dept_clean else ""
+
+    cache_key = (company_id, period, start_iso, end_iso, dept_norm, metric)
+    now_mono = time.monotonic()
+    cached = _CACHE.get(cache_key)
+    if cached and (now_mono - cached[0] < CACHE_TTL_SECONDS) and today_override is None:
+        _CACHE.move_to_end(cache_key)
+        shared = cached[1]
+        return _materialize_response(shared, caller_id, metric)
+
+    if db is None:
+        empty_summary = LeaderboardSummary()
+        return LeaderboardResponse(
+            period=period,
+            metric=metric,
+            from_date=start_iso,
+            to_date=end_iso,
+            prev_from_date=prev_start_iso,
+            prev_to_date=prev_end_iso,
+            department=dept_clean or None,
+            departments=[],
+            rows=[],
+            summary=empty_summary,
+            me=None,
+        )
+
+    existing_ctx = get_tenant_context()
+    if existing_ctx and existing_ctx.company_id:
+        shared = await _compute_leaderboard_data(
+            db=db,
+            company_id=company_id,
+            period=period,
+            metric=metric,
+            start_d=start_d,
+            end_d=end_d,
+            prev_start_d=prev_start_d,
+            prev_end_d=prev_end_d,
+            dept_clean=dept_clean,
+            dept_norm=dept_norm,
+            today_d=today_override or _today_karachi(),
+        )
+    else:
+        with tenant_scope(company_id=company_id, user_id=caller_id):
+            shared = await _compute_leaderboard_data(
+                db=db,
+                company_id=company_id,
+                period=period,
+                metric=metric,
+                start_d=start_d,
+                end_d=end_d,
+                prev_start_d=prev_start_d,
+                prev_end_d=prev_end_d,
+                dept_clean=dept_clean,
+                dept_norm=dept_norm,
+                today_d=today_override or _today_karachi(),
+            )
+
+    if today_override is None:
+        _CACHE[cache_key] = (now_mono, shared)
+        _CACHE.move_to_end(cache_key)
+        while len(_CACHE) > CACHE_MAX_ENTRIES:
+            _CACHE.popitem(last=False)
+
+    return _materialize_response(shared, caller_id, metric)
+
+
+def _materialize_response(
+    shared: Dict[str, Any],
+    caller_id: str,
+    metric: LeaderboardMetric,
+) -> LeaderboardResponse:
+    rows = [
+        LeaderboardRow(
+            **{**r, "is_current_user": r["user_id"] == caller_id}
+        )
+        for r in shared["rows"]
+    ]
+    me = _build_my_rank(rows, caller_id, metric)
+    return LeaderboardResponse(
+        period=shared["period"],
+        metric=shared["metric"],
+        from_date=shared["from_date"],
+        to_date=shared["to_date"],
+        prev_from_date=shared["prev_from_date"],
+        prev_to_date=shared["prev_to_date"],
+        department=shared["department"],
+        departments=list(shared["departments"]),
+        rows=rows,
+        summary=LeaderboardSummary(**shared["summary"]),
+        me=me,
+    )
+
+
+async def _compute_leaderboard_data(
+    *,
+    db: Any,
+    company_id: str,
+    period: LeaderboardPeriod,
+    metric: LeaderboardMetric,
+    start_d: date,
+    end_d: date,
+    prev_start_d: date,
+    prev_end_d: date,
+    dept_clean: str,
+    dept_norm: str,
+    today_d: date,
+) -> Dict[str, Any]:
+    start_iso = start_d.isoformat()
+    end_iso = end_d.isoformat()
+    prev_start_iso = prev_start_d.isoformat()
+    prev_end_iso = prev_end_d.isoformat()
+
+    # 1. Load active internal members of the current company only (never deactivated, never clients, never other companies).
+    raw_members = await company_member_users(
+        {"is_active": {"$ne": False}},
+        db=db,
+        include_inactive=False,
+        limit=2000,
+    )
+    active_members: List[Dict[str, Any]] = []
+    dept_set: Set[str] = set()
+    for u in raw_members:
+        if u.get("is_active") is False:
+            continue
+        if str(u.get("role") or "").strip().lower() == "client":
+            continue
+        if not _company_matches_user(u, company_id):
+            continue
+        uid = str(u.get("id") or u.get("_id") or "")
+        if not uid:
+            continue
+        dept = _user_department(u)
+        if dept:
+            dept_set.add(dept)
+        active_members.append(u)
+
+    departments = sorted(dept_set, key=lambda s: s.lower())
+    filtered_members = (
+        [u for u in active_members if _user_matches_department(u, dept_norm)]
+        if dept_norm
+        else active_members
+    )
+
+    if not filtered_members:
+        return {
+            "period": period,
+            "metric": metric,
+            "from_date": start_iso,
+            "to_date": end_iso,
+            "prev_from_date": prev_start_iso,
+            "prev_to_date": prev_end_iso,
+            "department": dept_clean or None,
+            "departments": departments,
+            "rows": [],
+            "summary": {
+                "team_total_hours": 0.0,
+                "team_total_hours_delta": 0.0,
+                "avg_hours_per_person": 0.0,
+                "avg_hours_per_person_delta": 0.0,
+                "top_department": None,
+                "total_people": 0,
+            },
+        }
+
+    company_clause = _company_id_clause(company_id)
+
+    # 2. Single aggregation on daily_log_entries covering [prev_start, end_date].
+    log_pipeline = [
+        {
+            "$match": {
+                "company_id": company_clause,
+                "date": {"$gte": prev_start_iso, "$lte": end_iso},
+            }
+        },
+        {
+            "$group": {
+                "_id": {"user_id": "$user_id", "date": "$date"},
+                "logged_hours": {"$sum": "$hours_utilized"},
+            }
+        },
+    ]
+    log_docs = await db.daily_log_entries.aggregate(log_pipeline).to_list(length=None)
+
+    logged_by_day: Dict[Tuple[str, str], float] = {}
+    for doc in log_docs:
+        key = doc.get("_id") or {}
+        uid = str(key.get("user_id") or "")
+        d_str = str(key.get("date") or "")[:10]
+        if not uid or not d_str:
+            continue
+        try:
+            hrs = float(doc.get("logged_hours") or 0.0)
+        except (TypeError, ValueError):
+            hrs = 0.0
+        logged_by_day[(uid, d_str)] = round(max(0.0, hrs), 2)
+
+    # 3. Single aggregation on attendance_records covering [prev_start, end_date].
+    att_pipeline = [
+        {
+            "$match": {
+                "company_id": company_clause,
+                "date": {"$gte": prev_start_iso, "$lte": end_iso},
+            }
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "user_id": 1,
+                "date": 1,
+                "status": 1,
+                "check_in": 1,
+                "punch_in": 1,
+                "check_out": 1,
+                "punch_out": 1,
+                "work_hours": 1,
+                "working_hours_minutes": 1,
+                "pending_overtime_minutes": 1,
+                "is_wfh": 1,
+            }
+        },
+    ]
+    att_docs = await db.attendance_records.aggregate(att_pipeline).to_list(length=None)
+
+    att_hours_by_day: Dict[Tuple[str, str], float] = {}
+    att_missing_checkout_by_day: Dict[Tuple[str, str], bool] = {}
+    att_rec_by_day: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for rec in att_docs:
+        uid = str(rec.get("user_id") or "")
+        d_str = str(rec.get("date") or "")[:10]
+        if not uid or not d_str:
+            continue
+        att_rec_by_day[(uid, d_str)] = rec
+        hrs, missing_co = _day_at_work_hours(rec, d_str)
+        att_hours_by_day[(uid, d_str)] = hrs
+        if missing_co:
+            att_missing_checkout_by_day[(uid, d_str)] = True
+
+    # 4. Single aggregation on approved leave_requests overlapping [start_date, end_date] for streak.
+    leave_pipeline = [
+        {
+            "$match": {
+                "company_id": company_clause,
+                "status": "approved",
+                "start_date": {"$lte": end_iso},
+                "end_date": {"$gte": start_iso},
+            }
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "user_id": 1,
+                "leave_type": 1,
+                "start_date": 1,
+                "end_date": 1,
+            }
+        },
+    ]
+    leave_docs = await db.leave_requests.aggregate(leave_pipeline).to_list(length=None)
+    leave_dates_by_user = _expand_full_leave_dates(leave_docs, start_iso, end_iso)
+
+    off_idx = await load_off_day_index(start_d, end_d)
+
+    # 5. Aggregate per-user totals for current and previous periods.
+    cur_logged: Dict[str, float] = {}
+    prev_logged: Dict[str, float] = {}
+    for (uid, d_str), hrs in logged_by_day.items():
+        if start_iso <= d_str <= end_iso:
+            cur_logged[uid] = cur_logged.get(uid, 0.0) + hrs
+        elif prev_start_iso <= d_str <= prev_end_iso:
+            prev_logged[uid] = prev_logged.get(uid, 0.0) + hrs
+
+    cur_at_work: Dict[str, float] = {}
+    prev_at_work: Dict[str, float] = {}
+    cur_missing_co: Dict[str, int] = {}
+    for (uid, d_str), hrs in att_hours_by_day.items():
+        if start_iso <= d_str <= end_iso:
+            cur_at_work[uid] = cur_at_work.get(uid, 0.0) + hrs
+        elif prev_start_iso <= d_str <= prev_end_iso:
+            prev_at_work[uid] = prev_at_work.get(uid, 0.0) + hrs
+
+    for (uid, d_str), is_missing in att_missing_checkout_by_day.items():
+        if is_missing and start_iso <= d_str <= end_iso:
+            cur_missing_co[uid] = cur_missing_co.get(uid, 0) + 1
+
+    # Build previous-period ranking for trend calculation.
+    prev_rows_raw: List[Dict[str, Any]] = []
+    cur_rows_raw: List[Dict[str, Any]] = []
+
+    for u in filtered_members:
+        uid = str(u.get("id") or u.get("_id"))
+        name = str(u.get("full_name") or u.get("name") or "Unknown").strip() or "Unknown"
+        role = str(u.get("role") or "team_member").strip()
+        dept = _user_department(u)
+        avatar = u.get("avatar_url") or u.get("profile_picture") or None
+
+        c_log = round(cur_logged.get(uid, 0.0), 2)
+        c_work = round(cur_at_work.get(uid, 0.0), 2)
+        c_acc = _compute_accuracy(c_log, c_work)
+
+        p_log = round(prev_logged.get(uid, 0.0), 2)
+        p_work = round(prev_at_work.get(uid, 0.0), 2)
+        p_acc = _compute_accuracy(p_log, p_work)
+
+        streak = _compute_streak(
+            uid=uid,
+            start_d=start_d,
+            end_d=end_d,
+            today_d=today_d,
+            off_idx=off_idx,
+            logged_by_day=logged_by_day,
+            att_hours_by_day=att_hours_by_day,
+            att_rec_by_day=att_rec_by_day,
+            leave_dates=leave_dates_by_user.get(uid, set()),
+        )
+
+        prev_rows_raw.append({
+            "user_id": uid,
+            "name": name,
+            "logged_hours": p_log,
+            "time_at_work": p_work,
+            "accuracy_pct": p_acc,
+        })
+        cur_rows_raw.append({
+            "user_id": uid,
+            "name": name,
+            "avatar_url": avatar,
+            "role": role,
+            "department": dept,
+            "logged_hours": c_log,
+            "time_at_work": c_work,
+            "accuracy_pct": c_acc,
+            "streak": streak,
+            "missing_checkout_days": cur_missing_co.get(uid, 0),
+        })
+
+    prev_ranked = _assign_ranks(prev_rows_raw, metric)
+    prev_rank_map = {r["user_id"]: r["rank"] for r in prev_ranked}
+
+    cur_ranked = _assign_ranks(cur_rows_raw, metric)
+    for row in cur_ranked:
+        prev_r = prev_rank_map.get(row["user_id"], row["rank"])
+        row["trend"] = prev_r - row["rank"]
+
+    # Summary stats
+    total_people = len(cur_ranked)
+    team_total_hours = round(sum(r["logged_hours"] for r in cur_ranked), 2)
+    prev_team_total_hours = round(sum(r["logged_hours"] for r in prev_ranked), 2)
+    team_total_delta = round(team_total_hours - prev_team_total_hours, 2)
+
+    avg_per_person = round(team_total_hours / total_people, 2) if total_people else 0.0
+    prev_avg_per_person = round(prev_team_total_hours / total_people, 2) if total_people else 0.0
+    avg_delta = round(avg_per_person - prev_avg_per_person, 2)
+
+    dept_totals: Dict[str, float] = {}
+    for r in cur_ranked:
+        d_name = r["department"] or "General"
+        dept_totals[d_name] = round(dept_totals.get(d_name, 0.0) + r["logged_hours"], 2)
+
+    top_department = None
+    if dept_totals:
+        top_name, top_hours = sorted(
+            dept_totals.items(),
+            key=lambda kv: (-kv[1], kv[0].lower()),
+        )[0]
+        top_department = {"name": top_name, "hours": top_hours}
+
+    return {
+        "period": period,
+        "metric": metric,
+        "from_date": start_iso,
+        "to_date": end_iso,
+        "prev_from_date": prev_start_iso,
+        "prev_to_date": prev_end_iso,
+        "department": dept_clean or None,
+        "departments": departments,
+        "rows": cur_ranked,
+        "summary": {
+            "team_total_hours": team_total_hours,
+            "team_total_hours_delta": team_total_delta,
+            "avg_hours_per_person": avg_per_person,
+            "avg_hours_per_person_delta": avg_delta,
+            "top_department": top_department,
+            "total_people": total_people,
+        },
+    }

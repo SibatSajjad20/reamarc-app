@@ -7,6 +7,7 @@ export const COMPANY_MODULE_KEYS = [
   'ads',
   'attendance',
   'daily_log',
+  'leaderboard',
   'finance',
   'tasks',
 ] as const;
@@ -22,9 +23,12 @@ export const COMPANY_MODULE_LABELS: Record<CompanyModuleKey, string> = {
   ads: 'Performance marketing',
   attendance: 'Attendance',
   daily_log: 'Daily log',
+  leaderboard: 'Leaderboard',
   finance: 'Accounts',
   tasks: 'Tasks',
 };
+
+export const DEFAULT_OFF_MODULES: ReadonlySet<string> = new Set(['leaderboard']);
 
 type ModuleUser = {
   company_modules?: string[] | null;
@@ -32,7 +36,7 @@ type ModuleUser = {
 
 export function isCompanyModuleEnabled(user: ModuleUser, key: CompanyModuleKey | string): boolean {
   const mods = user?.company_modules;
-  if (mods == null) return true;
+  if (mods == null) return !DEFAULT_OFF_MODULES.has(key);
   return mods.includes(key);
 }
 
