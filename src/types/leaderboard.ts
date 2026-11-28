@@ -1,4 +1,4 @@
-export type LeaderboardMetric = 'logged_hours' | 'time_at_work' | 'accuracy';
+export type LeaderboardMetric = 'shift_completion' | 'logged_hours' | 'time_at_work' | 'accuracy';
 export type LeaderboardPeriod = 'week' | 'month' | 'custom';
 
 export interface LeaderboardRow {
@@ -10,6 +10,8 @@ export interface LeaderboardRow {
   department: string;
   logged_hours: number;
   time_at_work: number;
+  expected_hours?: number;
+  shift_completion_pct?: number;
   accuracy_pct: number;
   streak: number;
   trend: number;

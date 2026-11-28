@@ -15,7 +15,7 @@ export const YourRankBar: React.FC<YourRankBarProps> = ({ me, metric, onViewMyLo
 
   const gapLabel =
     next_rank !== null && next_rank_name
-      ? metric === 'accuracy'
+      ? metric === 'accuracy' || metric === 'shift_completion'
         ? `${(gap_value ?? 0).toFixed(1)}% behind #${next_rank} ${next_rank_name}`
         : `${(gap_hours ?? gap_value ?? 0).toFixed(1)}h behind #${next_rank} ${next_rank_name}`
       : 'Leading the board';

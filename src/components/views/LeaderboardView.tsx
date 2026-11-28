@@ -119,7 +119,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
   }));
   const [isRangePickerOpen, setIsRangePickerOpen] = useState(false);
   const [department, setDepartment] = useState<string>('All');
-  const [metric, setMetric] = useState<LeaderboardMetric>('logged_hours');
+  const [metric, setMetric] = useState<LeaderboardMetric>('shift_completion');
 
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -275,8 +275,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                 value={metric}
                 onValueChange={(val) => setMetric(val as LeaderboardMetric)}
                 options={[
+                  { value: 'shift_completion', label: 'Shift completion %' },
                   { value: 'logged_hours', label: 'Logged hours' },
-                  { value: 'time_at_work', label: 'Time at work' },
                   { value: 'accuracy', label: 'Log accuracy %' },
                 ]}
               />

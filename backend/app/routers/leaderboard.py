@@ -34,7 +34,7 @@ async def read_leaderboard(
     from_date: Optional[str] = Query(None, alias="from", description="YYYY-MM-DD (required for custom)"),
     to_date: Optional[str] = Query(None, alias="to", description="YYYY-MM-DD (required for custom)"),
     department: Optional[str] = Query(None, description="Optional department filter"),
-    metric: LeaderboardMetric = Query("logged_hours", description="logged_hours | time_at_work | accuracy"),
+    metric: LeaderboardMetric = Query("shift_completion", description="shift_completion | logged_hours | time_at_work | accuracy"),
     current_user: dict = Depends(get_current_user),
 ):
     role = str(current_user.get("role") or "").strip().lower()

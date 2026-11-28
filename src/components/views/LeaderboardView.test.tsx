@@ -37,7 +37,7 @@ function setReducedMotion(matches: boolean) {
 
 const sampleResponse: LeaderboardResponse = {
   period: 'week',
-  metric: 'logged_hours',
+  metric: 'shift_completion',
   from_date: '2026-11-23',
   to_date: '2026-11-25',
   prev_from_date: '2026-11-20',
@@ -53,6 +53,8 @@ const sampleResponse: LeaderboardResponse = {
       department: 'Creative',
       logged_hours: 32.0,
       time_at_work: 32.0,
+      expected_hours: 32.0,
+      shift_completion_pct: 100.0,
       accuracy_pct: 100.0,
       streak: 5,
       trend: 2,
@@ -197,7 +199,7 @@ describe('LeaderboardView', () => {
     // Sticky Your rank bar gap text + navigation CTA
     const bar = screen.getByTestId('your-rank-bar');
     expect(bar.textContent).toContain('#4 of 5');
-    expect(bar.textContent).toContain('2.5h behind #3 Carol Malik');
+    expect(bar.textContent).toContain('2.5% behind #3 Carol Malik');
 
     fireEvent.click(screen.getByRole('button', { name: /View my logs/i }));
     expect(onNavigate).toHaveBeenCalledTimes(1);
@@ -247,25 +249,25 @@ describe('LeaderboardView', () => {
   });
 
   it('switches ranking when metric toggle changes', async () => {
-    const workSorted: LeaderboardResponse = {
+    const loggedSorted: LeaderboardResponse = {
       ...sampleResponse,
-      metric: 'time_at_work',
+      metric: 'logged_hours',
       rows: [
         { ...sampleResponse.rows[1], rank: 1 },
         { ...sampleResponse.rows[0], rank: 2 },
         { ...sampleResponse.rows[2], rank: 3 },
       ],
     };
-    getLeaderboardMock.mockResolvedValueOnce(sampleResponse).mockResolvedValueOnce(workSorted);
+    getLeaderboardMock.mockResolvedValueOnce(sampleResponse).mockResolvedValueOnce(loggedSorted);
 
     render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Time at work' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Logged hours' }));
 
     await waitFor(() => {
       expect(getLeaderboardMock).toHaveBeenCalledWith(
-        expect.objectContaining({ metric: 'time_at_work' }),
+        expect.objectContaining({ metric: 'logged_hours' }),
         expect.anything(),
       );
     });

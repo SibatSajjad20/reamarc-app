@@ -1244,6 +1244,12 @@ async def create_entry(
         variance_reason=entry_dict.get("variance_reason"),
         actor=current_user,
     )
+    from app.services.leaderboard_notifications import schedule_leaderboard_rank_check
+    schedule_leaderboard_rank_check(
+        company_id=current_user.get("company_id"),
+        actor_user_id=entry_dict.get("user_id") or current_user.get("id"),
+        actor_name=entry_dict.get("resource_name") or current_user.get("full_name") or current_user.get("name"),
+    )
     return entry_dict
 
 
@@ -1422,6 +1428,12 @@ async def update_entry(
         old_date = existing_entry.get("date")
         if old_date and old_date != dte:
             _schedule_background_score_recompute(uid, old_date, actor=current_user)
+        from app.services.leaderboard_notifications import schedule_leaderboard_rank_check
+        schedule_leaderboard_rank_check(
+            company_id=current_user.get("company_id"),
+            actor_user_id=uid,
+            actor_name=res.get("resource_name") or current_user.get("full_name") or current_user.get("name"),
+        )
     return res
 
 

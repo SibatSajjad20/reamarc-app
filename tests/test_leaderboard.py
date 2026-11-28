@@ -72,6 +72,9 @@ class _AsyncCollection:
     async def insert_many(self, docs, *args, **kwargs):
         return self._coll.insert_many(docs)
 
+    async def update_one(self, filt, update, upsert=False, *args, **kwargs):
+        return self._coll.update_one(filt, update, upsert=upsert)
+
     async def find_one_and_update(self, filt, update, return_document=False, *args, **kwargs):
         from pymongo import ReturnDocument
         rd = ReturnDocument.AFTER if return_document else ReturnDocument.BEFORE
@@ -614,3 +617,116 @@ async def test_admins_never_included_and_access_leaderboard_switch_controls_memb
         )
     assert "u_ops_user" in [r.user_id for r in res2.rows]
     assert "u_admin_boss" not in [r.user_id for r in res2.rows]
+
+
+@pytest.mark.anyio
+async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
+    from app.services.leaderboard_notifications import notify_leaderboard_rank_changes
+
+    raw_db = _AsyncMockDB()
+    tdb = TenantDB(raw_db)
+    # 6h shift (14:00-20:00, 0 break = 6h/day) vs 8h shift (09:30-18:30, 60m break = 8h/day)
+    raw_db._db.shifts.insert_many([
+        {"id": "shift_6h", "company_id": "comp_a", "name": "6h Shift", "start_time": "14:00", "end_time": "20:00", "break_duration_minutes": 0, "is_active": True},
+        {"id": "shift_8h", "company_id": "comp_a", "name": "8h Shift", "start_time": "09:30", "end_time": "18:30", "break_duration_minutes": 60, "is_active": True},
+    ])
+    raw_db._db.user_shift_assignments.insert_many([
+        {"company_id": "comp_a", "user_id": "u_sibat", "shift_id": "shift_6h"},
+        {"company_id": "comp_a", "user_id": "u_full", "shift_id": "shift_8h"},
+    ])
+    raw_db._db.users.insert_many([
+        {"id": "u_sibat", "company_id": "comp_a", "full_name": "Sibat 6h", "role": "team_member", "department": "AI", "is_active": True},
+        {"id": "u_full", "company_id": "comp_a", "full_name": "Full 8h", "role": "team_member", "department": "Website", "is_active": True},
+    ])
+    # 2 working days: Mon 2026-11-23 & Tue 2026-11-24
+    # Sibat (6h * 2 = 12h expected): logs 12h -> 100% shift completion!
+    # Full  (8h * 2 = 16h expected): logs 14h -> 87.5% shift completion (more raw hours, lower %)!
+    raw_db._db.daily_log_entries.insert_many([
+        {"company_id": "comp_a", "user_id": "u_sibat", "date": "2026-11-23", "hours_utilized": 6.0},
+        {"company_id": "comp_a", "user_id": "u_sibat", "date": "2026-11-24", "hours_utilized": 6.0},
+        {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-23", "hours_utilized": 8.0},
+        {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-24", "hours_utilized": 6.0},
+    ])
+    raw_db._db.attendance_records.insert_many([
+        {"company_id": "comp_a", "user_id": "u_sibat", "date": "2026-11-23", "check_in": "14:00", "check_out": "20:00", "work_hours": 6.0},
+        {"company_id": "comp_a", "user_id": "u_sibat", "date": "2026-11-24", "check_in": "14:00", "check_out": "20:00", "work_hours": 6.0},
+        {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-23", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
+        {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-24", "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0},
+    ])
+
+    caller = {"id": "u_sibat", "company_id": "comp_a", "role": "team_member", "company_modules": ["leaderboard"]}
+    with patch("app.services.workdays.get_database", return_value=tdb), patch(
+        "app.services.log_compliance.get_database", return_value=tdb
+    ):
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="shift_completion",
+            db=tdb,
+            today_override=date(2026, 11, 24),
+        )
+        # Sibat (12h/12h = 100%) beats Full (14h/16h = 87.5%)!
+        assert [r.user_id for r in res.rows] == ["u_sibat", "u_full"]
+        assert res.rows[0].shift_completion_pct == 100.0
+        assert res.rows[0].expected_hours == 12.0
+        assert res.rows[1].shift_completion_pct == 87.5
+        assert res.rows[1].expected_hours == 16.0
+
+        # 1st notification check: establishes baseline snapshot (0 pushes)
+        dispatched: List[Dict[str, Any]] = []
+
+        async def _fake_dispatch(**kwargs):
+            dispatched.append(kwargs)
+            return {"sent": 1}
+
+        async def _fake_mods(_cid):
+            return frozenset({"leaderboard", "daily_log"})
+
+        with patch("app.services.leaderboard_notifications.dispatch_to_users", side_effect=_fake_dispatch), patch(
+            "app.services.leaderboard_notifications.get_company_modules", side_effect=_fake_mods
+        ):
+            first = await notify_leaderboard_rank_changes(
+                company_id="comp_a",
+                actor_user_id="u_sibat",
+                actor_name="Sibat 6h",
+                db=tdb,
+                today_override=date(2026, 11, 24),
+            )
+            assert first == []
+            assert dispatched == []
+
+            # Now Full logs 2h more (16h/16h = 100%, 2d streak) and Sibat drops to 10h (83.3%) -> Full overtakes Sibat!
+            raw_db._db.daily_log_entries.insert_one(
+                {"company_id": "comp_a", "user_id": "u_full", "date": "2026-11-24", "hours_utilized": 2.0}
+            )
+            raw_db._db.daily_log_entries.update_one(
+                {"user_id": "u_sibat", "date": "2026-11-24"},
+                {"$set": {"hours_utilized": 4.0}},
+            )
+            second = await notify_leaderboard_rank_changes(
+                company_id="comp_a",
+                actor_user_id="u_full",
+                actor_name="Full 8h",
+                db=tdb,
+                today_override=date(2026, 11, 24),
+            )
+            kinds_by_user = {n["user_id"]: n["kind"] for n in second}
+            assert kinds_by_user == {
+                "u_full": "leaderboard_rank_up",
+                "u_sibat": "leaderboard_overtaken",
+            }
+            assert len(dispatched) == 2
+            overtake_call = next(d for d in dispatched if d["user_ids"] == ["u_sibat"])
+            assert "Full 8h passed you" in overtake_call["title"]
+
+            # 3rd check with no rank change -> 0 new pushes
+            dispatched.clear()
+            third = await notify_leaderboard_rank_changes(
+                company_id="comp_a",
+                actor_user_id="u_full",
+                actor_name="Full 8h",
+                db=tdb,
+                today_override=date(2026, 11, 24),
+            )
+            assert third == []
+            assert dispatched == []

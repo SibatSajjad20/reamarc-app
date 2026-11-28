@@ -141,6 +141,7 @@ TENANT_COLLECTIONS: Set[str] = frozenset({
     "daily_log_columns",
     "daily_log_day_scores",
     "daily_logs",
+    "leaderboard_rank_snapshots",
     "crm_leads",
     "crm_deals",
     "crm_activities",

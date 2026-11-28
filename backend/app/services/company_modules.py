@@ -344,6 +344,8 @@ def module_for_notification_kind(kind: str) -> Optional[str]:
         return "finance"
     if k.startswith(_DAILY_LOG_KIND_PREFIXES):
         return "daily_log"
+    if k.startswith("leaderboard"):
+        return "leaderboard"
     if k.startswith(_ATTENDANCE_KIND_PREFIXES):
         return "attendance"
     raise ValueError(f"unclassified notification kind: {kind!r}")

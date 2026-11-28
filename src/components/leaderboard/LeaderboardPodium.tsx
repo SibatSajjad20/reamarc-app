@@ -51,6 +51,10 @@ export function formatOrdinal(n: number): string {
 }
 
 export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric, overrideVal?: number): string {
+  if (metric === 'shift_completion') {
+    const v = overrideVal !== undefined ? overrideVal : (row.shift_completion_pct ?? 0);
+    return `${Math.round(v)}%`;
+  }
   if (metric === 'accuracy') {
     if (isOverLogged(row)) {
       const over = row.logged_hours - row.time_at_work;
@@ -66,6 +70,7 @@ export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric
 
 function metricCaption(metric: LeaderboardMetric, period?: LeaderboardPeriod): string {
   const scope = period === 'month' ? 'this month' : period === 'custom' ? 'in range' : 'this week';
+  if (metric === 'shift_completion') return `of shift target ${scope}`;
   if (metric === 'time_at_work') return `at work ${scope}`;
   if (metric === 'accuracy') return `accuracy ${scope}`;
   return `logged ${scope}`;
@@ -109,7 +114,9 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [firstCountVal, setFirstCountVal] = useState<number>(() => {
     if (!firstRow) return 0;
-    return metric === 'accuracy'
+    return metric === 'shift_completion'
+      ? (firstRow.shift_completion_pct ?? 0)
+      : metric === 'accuracy'
       ? firstRow.accuracy_pct
       : metric === 'time_at_work'
       ? firstRow.time_at_work
@@ -121,7 +128,9 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
     if (!firstRow) return;
     const isReduced = prefersReducedMotion();
     const targetVal =
-      metric === 'accuracy'
+      metric === 'shift_completion'
+        ? (firstRow.shift_completion_pct ?? 0)
+        : metric === 'accuracy'
         ? firstRow.accuracy_pct
         : metric === 'time_at_work'
         ? firstRow.time_at_work
@@ -170,7 +179,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
       window.cancelAnimationFrame(rafCount);
       window.clearTimeout(countTimer);
     };
-  }, [animationKey, firstRow?.user_id, firstRow?.logged_hours, firstRow?.time_at_work, firstRow?.accuracy_pct, metric]);
+  }, [animationKey, firstRow?.user_id, firstRow?.shift_completion_pct, firstRow?.logged_hours, firstRow?.time_at_work, firstRow?.accuracy_pct, metric]);
 
   if (topThree.length === 0) return null;
 

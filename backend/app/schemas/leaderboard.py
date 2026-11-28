@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
-LeaderboardMetric = Literal["logged_hours", "time_at_work", "accuracy"]
+LeaderboardMetric = Literal["shift_completion", "logged_hours", "time_at_work", "accuracy"]
 LeaderboardPeriod = Literal["week", "month", "custom"]
 
 
@@ -16,6 +16,8 @@ class LeaderboardRow(BaseModel):
     department: str
     logged_hours: float = 0.0
     time_at_work: float = 0.0
+    expected_hours: float = 0.0
+    shift_completion_pct: float = 0.0
     accuracy_pct: float = 0.0
     streak: int = 0
     trend: int = 0
