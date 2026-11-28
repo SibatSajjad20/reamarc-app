@@ -70,7 +70,7 @@ export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true)
         'Name',
         'Role',
         'Department',
-        'Shift completion %',
+        'Shift logged %',
         'Logged hours',
         'Time at work',
         'Accuracy %',
@@ -82,7 +82,7 @@ export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true)
         'Name',
         'Role',
         'Department',
-        'Shift completion %',
+        'Shift logged %',
         'Accuracy %',
         'Trend',
         'Streak (days)',
@@ -302,12 +302,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                 options={
                   showRawHours
                     ? [
-                        { value: 'shift_completion', label: 'Shift completion %' },
+                        { value: 'shift_completion', label: 'Shift logged %' },
                         { value: 'logged_hours', label: 'Logged hours' },
                         { value: 'accuracy', label: 'Log accuracy %' },
                       ]
                     : [
-                        { value: 'shift_completion', label: 'Shift completion %' },
+                        { value: 'shift_completion', label: 'Shift logged %' },
                         { value: 'accuracy', label: 'Log accuracy %' },
                       ]
                 }

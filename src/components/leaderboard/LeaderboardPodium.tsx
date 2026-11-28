@@ -85,7 +85,7 @@ export function formatMetricValue(row: LeaderboardRow, metric: LeaderboardMetric
 
 function metricCaption(metric: LeaderboardMetric, period?: LeaderboardPeriod): string {
   const scope = period === 'month' ? 'this month' : period === 'custom' ? 'in range' : 'this week';
-  if (metric === 'shift_completion') return `of shift target ${scope}`;
+  if (metric === 'shift_completion') return `of shift logged ${scope}`;
   if (metric === 'time_at_work') return `at work ${scope}`;
   if (metric === 'accuracy') return `accuracy ${scope}`;
   return `logged ${scope}`;

@@ -22,6 +22,22 @@ from app.services.push_service import dispatch_to_users
 logger = logging.getLogger("app.leaderboard_notifications")
 
 
+def _rank_medal(rank: int) -> str:
+    if rank == 1:
+        return "🥇"
+    if rank == 2:
+        return "🥈"
+    if rank == 3:
+        return "🥉"
+    return "🏅"
+
+
+def _rank_label(rank: int) -> str:
+    if rank in (1, 2, 3):
+        return f"{_rank_medal(rank)} #{rank}"
+    return f"#{rank}"
+
+
 def compute_rank_change_notifications(
     prev_ranks: Dict[str, int],
     new_rows: List[LeaderboardRow],
@@ -29,7 +45,7 @@ def compute_rank_change_notifications(
     actor_user_id: Optional[str] = None,
     actor_name: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Pure diff between previous and current weekly ranks -> notification payloads."""
+    """Pure diff between previous and current weekly ranks -> notification payloads with expressive emojis."""
     if not prev_ranks or not new_rows:
         return []
 
@@ -47,12 +63,35 @@ def compute_rank_change_notifications(
         if old_rank is None or old_rank == new_rank:
             continue
 
+        pct = int(round(float(row.shift_completion_pct or 0.0)))
+
         if new_rank < old_rank:
+            if new_rank == 1:
+                title = "👑 You're #1 on the Leaderboard!"
+                body = (
+                    f"🔥 You jumped from {_rank_label(old_rank)} to 🥇 #1 "
+                    f"({pct}% of shift logged this week). Keep the crown!"
+                )
+            elif new_rank in (2, 3):
+                medal = _rank_medal(new_rank)
+                title = f"{medal} Podium alert! You climbed to #{new_rank}!"
+                body = (
+                    f"🚀 Up from {_rank_label(old_rank)} to {medal} #{new_rank} "
+                    f"({pct}% of shift logged). You're in the top 3 this week!"
+                )
+            else:
+                spots = old_rank - new_rank
+                spot_word = "spot" if spots == 1 else "spots"
+                title = f"🚀 You moved up to #{new_rank}!"
+                body = (
+                    f"📈 You climbed {spots} {spot_word} from {_rank_label(old_rank)} "
+                    f"to #{new_rank} ({pct}% of shift logged this week)."
+                )
             notifications.append({
                 "user_id": uid,
                 "kind": "leaderboard_rank_up",
-                "title": f"You moved up to #{new_rank}!",
-                "body": f"You climbed from #{old_rank} to #{new_rank} on this week's Leaderboard.",
+                "title": title,
+                "body": body,
                 "data": {
                     "path": "/leaderboard",
                     "old_rank": old_rank,
@@ -69,11 +108,23 @@ def compute_rank_change_notifications(
                 and (actor_old_rank is None or actor_old_rank >= old_rank)
             )
             if overtaken_by_actor:
+                if old_rank == 1 and actor_new_rank == 1:
+                    title = f"⚡ {display_actor} took #1 from you!"
+                    body = (
+                        f"👀 {display_actor} claimed 🥇 #1 — you're now {_rank_label(new_rank)}. "
+                        f"Log your hours to reclaim the crown! 💪"
+                    )
+                else:
+                    title = f"⚡ {display_actor} passed you on the Leaderboard!"
+                    body = (
+                        f"👀 {display_actor} jumped to {_rank_label(actor_new_rank)}, "
+                        f"putting you at {_rank_label(new_rank)} this week. Time to catch up! 💪"
+                    )
                 notifications.append({
                     "user_id": uid,
                     "kind": "leaderboard_overtaken",
-                    "title": f"{display_actor} passed you on the Leaderboard!",
-                    "body": f"{display_actor} moved into #{actor_new_rank}. You're now #{new_rank} this week.",
+                    "title": title,
+                    "body": body,
                     "data": {
                         "path": "/leaderboard",
                         "old_rank": old_rank,
@@ -85,8 +136,11 @@ def compute_rank_change_notifications(
                 notifications.append({
                     "user_id": uid,
                     "kind": "leaderboard_rank_down",
-                    "title": f"Leaderboard rank update: #{new_rank}",
-                    "body": f"Your position moved from #{old_rank} to #{new_rank} on this week's Leaderboard.",
+                    "title": f"📉 Leaderboard update: you're now {_rank_label(new_rank)}",
+                    "body": (
+                        f"Your spot shifted from {_rank_label(old_rank)} to {_rank_label(new_rank)} "
+                        f"({pct}% of shift logged this week). Log your work to climb back up! 💪"
+                    ),
                     "data": {
                         "path": "/leaderboard",
                         "old_rank": old_rank,

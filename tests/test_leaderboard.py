@@ -725,8 +725,13 @@ async def test_shift_completion_fairness_6h_vs_8h_and_push_notifications():
                 "u_sibat": "leaderboard_overtaken",
             }
             assert len(dispatched) == 2
+            rank_up_call = next(d for d in dispatched if d["user_ids"] == ["u_full"])
             overtake_call = next(d for d in dispatched if d["user_ids"] == ["u_sibat"])
-            assert "Full 8h passed you" in overtake_call["title"]
+            assert "👑" in rank_up_call["title"]
+            assert "🥇 #1" in rank_up_call["body"]
+            assert "⚡" in overtake_call["title"]
+            assert "Full 8h took #1 from you" in overtake_call["title"]
+            assert "🥈 #2" in overtake_call["body"]
 
             # 3rd check with no rank change -> 0 new pushes
             dispatched.clear()
