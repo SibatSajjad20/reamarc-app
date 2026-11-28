@@ -17,6 +17,7 @@ export interface AccessUserRow {
   modules: {
     attendance: AccessModuleStatus;
     daily_log: AccessModuleStatus;
+    leaderboard?: AccessModuleStatus;
     sales: AccessModuleStatus;
     content_calendar: AccessModuleStatus;
     website: AccessModuleStatus;

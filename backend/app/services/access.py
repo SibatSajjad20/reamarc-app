@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Union
 
 logger = logging.getLogger(__name__)
 
-MODULES = ("attendance", "daily_log", "sales", "content_calendar", "website", "ads", "tasks")
+MODULES = ("attendance", "daily_log", "leaderboard", "sales", "content_calendar", "website", "ads", "tasks")
 
 VALID_CONTENT_STAGES = ("content", "creative", "social_media")
 
@@ -272,6 +272,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": False,
             "daily_log": False,
+            "leaderboard": False,
             "sales": True,
             "content_calendar": True,
             "website": True,
@@ -282,6 +283,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": True,
             "daily_log": False,
+            "leaderboard": False,
             "sales": True,
             "content_calendar": True,
             "website": True,
@@ -292,6 +294,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": True,
             "daily_log": True,
+            "leaderboard": True,
             "sales": False,
             "content_calendar": False,
             "website": False,
@@ -309,6 +312,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": False,
             "daily_log": False,
+            "leaderboard": False,
             "sales": True,
             "content_calendar": False,
             "website": False,
@@ -319,6 +323,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": True,
             "daily_log": True,
+            "leaderboard": True,
             "sales": False,
             "content_calendar": True,
             "website": False,
@@ -329,6 +334,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": True,
             "daily_log": True,
+            "leaderboard": True,
             "sales": False,
             "content_calendar": False,
             "website": True,
@@ -339,6 +345,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
         return {
             "attendance": True,
             "daily_log": True,
+            "leaderboard": True,
             "sales": False,
             "content_calendar": False,
             "website": False,
@@ -350,6 +357,7 @@ def default_access(user: Optional[Dict[str, Any]]) -> Dict[str, bool]:
     return {
         "attendance": True,
         "daily_log": True,
+        "leaderboard": True,
         "sales": False,
         "content_calendar": False,
         "website": False,

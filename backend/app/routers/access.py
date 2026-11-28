@@ -358,6 +358,10 @@ async def patch_user_access(
             )
             invalidate_auth_cache(user_id=user_id, membership_id=target_mem["id"])
 
+        if payload.module == "leaderboard":
+            from app.services.leaderboard_service import invalidate_leaderboard_cache
+            invalidate_leaderboard_cache(current_user.get("company_id"))
+
         audit_entry = {
             "id": str(uuid.uuid4()),
             "at": now_iso,

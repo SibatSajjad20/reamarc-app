@@ -203,7 +203,7 @@ describe('LeaderboardView', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('shows over-logged label, hides streak at 0, shows warning only for missing checkout, and collapses no-activity members', async () => {
+  it('shows over-logged label, hides streak at 0, shows warning only for missing checkout, and omits no-activity section', async () => {
     render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
 
@@ -221,12 +221,9 @@ describe('LeaderboardView', () => {
     const warn = screen.getByTestId('missing-checkout-u5');
     expect(warn.getAttribute('title')).toBe('Includes 2 day(s) without checkout');
 
-    // No-activity section collapsed by default, expands on click
-    const section = screen.getByTestId('no-activity-section');
-    expect(section.textContent).toContain('No activity this period (1)');
-    expect(screen.queryByTestId('no-activity-list')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /No activity this period \(1\)/i }));
-    expect(screen.getByTestId('no-activity-list').textContent).toContain('Farhan Idle');
+    // No-activity section is removed from the UI
+    expect(screen.queryByTestId('no-activity-section')).toBeNull();
+    expect(screen.queryByText(/No activity this period/i)).toBeNull();
   });
 
   it('disables confetti when prefers-reduced-motion is enabled and removes confetti node after animation otherwise', async () => {

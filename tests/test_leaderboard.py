@@ -552,3 +552,65 @@ def test_non_admin_cannot_set_exclude_from_leaderboard():
         assert saved["exclude_from_leaderboard"] is True
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.anyio
+async def test_admins_never_included_and_access_leaderboard_switch_controls_membership():
+    raw_db = _seed_sample_db()
+    # Add an admin and an operations user with high logged hours
+    raw_db._db.users.insert_many([
+        {
+            "id": "u_admin_boss",
+            "company_id": "comp_a",
+            "full_name": "Faizan Admin",
+            "role": "admin",
+            "department": "All",
+            "is_active": True,
+        },
+        {
+            "id": "u_ops_user",
+            "company_id": "comp_a",
+            "full_name": "Safeer Operations",
+            "role": "operations",
+            "department": "All",
+            "is_active": True,
+        },
+    ])
+    # Toggle Carol OFF via Settings -> Access (access.leaderboard = False)
+    raw_db._db.users.update_one({"id": "u_carol"}, {"$set": {"access": {"leaderboard": False}}})
+    raw_db._db.daily_log_entries.insert_many([
+        {"company_id": "comp_a", "user_id": "u_admin_boss", "date": "2026-11-23", "hours_utilized": 40.0},
+        {"company_id": "comp_a", "user_id": "u_ops_user", "date": "2026-11-23", "hours_utilized": 35.0},
+    ])
+    tdb = TenantDB(raw_db)
+    caller = {"id": "u_admin_boss", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
+
+    with patch("app.services.workdays.get_database", return_value=tdb):
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="logged_hours",
+            db=tdb,
+            today_override=date(2026, 11, 25),
+        )
+
+    ids = [r.user_id for r in res.rows]
+    assert "u_admin_boss" not in ids
+    assert "u_ops_user" not in ids
+    assert "u_carol" not in ids
+    assert ids == ["u_alice", "u_bob"]
+    assert res.me is None
+
+    # Explicitly enabling operations user via Settings -> Access includes them
+    invalidate_leaderboard_cache()
+    raw_db._db.users.update_one({"id": "u_ops_user"}, {"$set": {"access": {"leaderboard": True}}})
+    with patch("app.services.workdays.get_database", return_value=tdb):
+        res2 = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="logged_hours",
+            db=tdb,
+            today_override=date(2026, 11, 25),
+        )
+    assert "u_ops_user" in [r.user_id for r in res2.rows]
+    assert "u_admin_boss" not in [r.user_id for r in res2.rows]

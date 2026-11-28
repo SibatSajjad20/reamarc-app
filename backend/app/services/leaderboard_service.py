@@ -25,7 +25,7 @@ from app.schemas.leaderboard import (
     LeaderboardSummary,
     LeaderboardTopDepartment,
 )
-from app.services.access import canonicalize_departments
+from app.services.access import canonicalize_departments, effective_access, normalize_role
 from app.services.company_members import company_member_users
 from app.services.log_compliance import (
     FULL_DAY_LEAVE_TYPES,
@@ -534,7 +534,10 @@ async def _compute_leaderboard_data(
             continue
         if bool(u.get("exclude_from_leaderboard", False)):
             continue
-        if str(u.get("role") or "").strip().lower() == "client":
+        u_role = normalize_role(u.get("role"))
+        if u_role in ("client", "admin"):
+            continue
+        if not effective_access(u)["modules"].get("leaderboard", True):
             continue
         if not _company_matches_user(u, company_id):
             continue
