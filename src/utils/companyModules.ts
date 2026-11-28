@@ -30,6 +30,10 @@ export const COMPANY_MODULE_LABELS: Record<CompanyModuleKey, string> = {
 
 export const DEFAULT_OFF_MODULES: ReadonlySet<string> = new Set(['leaderboard']);
 
+export const DEFAULT_ENABLED_MODULE_KEYS: readonly CompanyModuleKey[] = COMPANY_MODULE_KEYS.filter(
+  (k) => !DEFAULT_OFF_MODULES.has(k),
+);
+
 type ModuleUser = {
   company_modules?: string[] | null;
 } | null | undefined;

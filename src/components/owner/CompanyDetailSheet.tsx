@@ -20,7 +20,12 @@ import { Palette, Settings2, ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { Callout } from '@/components/ui/Callout';
-import { COMPANY_MODULE_KEYS, COMPANY_MODULE_LABELS, type CompanyModuleKey } from '@/utils/companyModules';
+import {
+  COMPANY_MODULE_KEYS,
+  COMPANY_MODULE_LABELS,
+  DEFAULT_ENABLED_MODULE_KEYS,
+  type CompanyModuleKey,
+} from '@/utils/companyModules';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { DEFAULT_TIMEZONE, getTimezoneOptions } from '@/utils/timezones';
 
@@ -71,7 +76,7 @@ export const CompanyDetailSheet: React.FC<CompanyDetailSheetProps> = ({
   const [editTimezone, setEditTimezone] = useState(DEFAULT_TIMEZONE);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const timezoneOptions = getTimezoneOptions();
-  const [moduleDraft, setModuleDraft] = useState<string[]>([...COMPANY_MODULE_KEYS]);
+  const [moduleDraft, setModuleDraft] = useState<string[]>([...DEFAULT_ENABLED_MODULE_KEYS]);
   const [modulesDefault, setModulesDefault] = useState(true);
   const [modulesLoading, setModulesLoading] = useState(false);
   const [modulesSaving, setModulesSaving] = useState(false);
@@ -87,10 +92,10 @@ export const CompanyDetailSheet: React.FC<CompanyDetailSheetProps> = ({
       try {
         const mods = await ownerService.getCompanyModules(id);
         setModulesDefault(mods.is_default);
-        setModuleDraft(mods.enabled_modules ? [...mods.enabled_modules] : [...COMPANY_MODULE_KEYS]);
+        setModuleDraft(mods.enabled_modules ? [...mods.enabled_modules] : [...DEFAULT_ENABLED_MODULE_KEYS]);
       } catch {
         setModulesDefault(true);
-        setModuleDraft([...COMPANY_MODULE_KEYS]);
+        setModuleDraft([...DEFAULT_ENABLED_MODULE_KEYS]);
       } finally {
         setModulesLoading(false);
       }
@@ -300,7 +305,7 @@ export const CompanyDetailSheet: React.FC<CompanyDetailSheetProps> = ({
                         try {
                           const saved = await ownerService.setCompanyModules(company.id, moduleDraft);
                           setModulesDefault(saved.is_default);
-                          setModuleDraft(saved.enabled_modules ? [...saved.enabled_modules] : [...COMPANY_MODULE_KEYS]);
+                          setModuleDraft(saved.enabled_modules ? [...saved.enabled_modules] : [...DEFAULT_ENABLED_MODULE_KEYS]);
                           addToast('Modules updated', undefined, 'success');
                         } catch (err: any) {
                           addToast("Couldn't update modules", err.message, 'error');
