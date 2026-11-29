@@ -44,6 +44,7 @@ import { MissedCheckoutResponseModal } from '../attendance/MissedCheckoutRespons
 import { RequestDetailsSheet } from '../attendance/RequestDetailsSheet';
 import { FormDialog, FormDialogHeader, FormDialogBody } from '../ui/FormDialogLayout';
 import { FormFooter } from '../ui/FormFooter';
+import { canReviewLeaveRequest } from '../../utils/leaveRequestAccess';
 import type { AttendanceSubSection } from '../../types/attendance';
 
 export type AdminAttendanceSubTab =
@@ -54,7 +55,8 @@ export type AdminAttendanceSubTab =
 
 export type EmployeeAttendanceSubTab =
   | 'timesheet'
-  | 'requests';
+  | 'requests'
+  | 'approvals';
 
 export interface AttendanceViewProps {
   activeSection?: AttendanceSubSection;
@@ -74,6 +76,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const isAdmin = user?.role === 'admin';
   const isHR = user?.role === 'hr';
   const isOperations = user?.role === 'operations';
+  const isTeamLead = (user?.role || '').toLowerCase() === 'team_lead';
 
   // Category 1: Admin, HR, Operations have company-wide management suite
   const isManagementRole = isAdmin || isHR || isOperations;
@@ -88,7 +91,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
   // Active Sub-Tab for Employee (Team Lead, Team Member)
   const [employeeTab, setEmployeeTab] = useState<EmployeeAttendanceSubTab>(() => {
-    if (activeSection && ['timesheet', 'requests'].includes(activeSection)) {
+    if (
+      activeSection &&
+      (['timesheet', 'requests'].includes(activeSection) ||
+        (activeSection === 'approvals' && (user?.role || '').toLowerCase() === 'team_lead'))
+    ) {
       return activeSection as EmployeeAttendanceSubTab;
     }
     return 'timesheet';
@@ -140,6 +147,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [requests, setRequests] = useState<AttendanceRequest[]>(() => {
     return attendanceService.getCachedRequests()?.data || [];
   });
+  const [teamRequests, setTeamRequests] = useState<AttendanceRequest[]>([]);
+  const [isLoadingTeamRequests, setIsLoadingTeamRequests] = useState<boolean>(false);
   const [directoryMembers, setDirectoryMembers] = useState<AdminMember[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
   const [employeeTimesheet, setEmployeeTimesheet] = useState<PersonalTimesheetResponse | null>(null);
@@ -289,6 +298,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     },
     []
   );
+
+  const loadTeamRequests = useCallback(async () => {
+    if (!isTeamLead) {
+      setTeamRequests([]);
+      return;
+    }
+    setIsLoadingTeamRequests(true);
+    try {
+      const data = await attendanceService.getTeamRequests();
+      setTeamRequests(data || []);
+    } catch (err: any) {
+      console.error('Failed to load team leave requests:', err);
+    } finally {
+      setIsLoadingTeamRequests(false);
+    }
+  }, [isTeamLead]);
 
   const loadRequests = useCallback(async (forceRefresh = false) => {
     const cached = attendanceService.getCachedRequests();
@@ -453,6 +478,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         void loadMatrix(matrixDate, selectedDepartment !== 'All' ? selectedDepartment : undefined);
       } else {
         void loadRequests();
+        if (isTeamLead) {
+          void loadTeamRequests();
+        }
       }
       window.setTimeout(() => {
         void loadPendingInquiries();
@@ -460,12 +488,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     };
 
     void init();
-  }, [isManagementRole, user?.company_id]);
+  }, [isManagementRole, isTeamLead, user?.company_id]);
 
   // SWR: Revalidate quietly on domain invalidations without resetting skeletons or unmounting
   useCacheInvalidation(['attendance', 'requests', 'approvals'], (key) => {
     if (key === 'requests' || key === 'approvals') {
       void loadRequests(true);
+      if (isTeamLead) {
+        void loadTeamRequests();
+      }
     }
     if (key === 'attendance' || key === 'approvals') {
       if (isManagementRole) {
@@ -578,7 +609,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     if ((isManagementRole && activeTab === 'approvals') || (!isManagementRole && employeeTab === 'requests')) {
       void loadRequests();
     }
-  }, [isManagementRole, activeTab, employeeTab, loadRequests]);
+    if (isTeamLead && employeeTab === 'approvals') {
+      void loadTeamRequests();
+    }
+  }, [isManagementRole, isTeamLead, activeTab, employeeTab, loadRequests, loadTeamRequests]);
 
   // Load directory members on mount for management roles so avatar URLs are cached
   useEffect(() => {
@@ -782,11 +816,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         handleSelectManagementTab(activeSection as AdminAttendanceSubTab);
       }
     } else {
-      if (['timesheet', 'requests'].includes(activeSection)) {
+      if (
+        ['timesheet', 'requests'].includes(activeSection) ||
+        (activeSection === 'approvals' && isTeamLead)
+      ) {
         handleSelectEmployeeTab(activeSection as EmployeeAttendanceSubTab);
       }
     }
-  }, [activeSection, isManagementRole, handleSelectManagementTab, handleSelectEmployeeTab]);
+  }, [activeSection, isManagementRole, isTeamLead, handleSelectManagementTab, handleSelectEmployeeTab]);
 
   // Filter requests for non-admin to show only their own requests
   const myRequests = useMemo(() => {
@@ -795,8 +832,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   }, [requests, isManagementRole, user?.id]);
 
   const pendingRequestsCount = useMemo(() => {
-    return requests.filter((r) => r.status === 'pending').length;
+    return requests.filter((r) => r.status === 'pending' || r.status === 'appealed').length;
   }, [requests]);
+
+  const teamPendingCount = useMemo(() => {
+    if (!isTeamLead) return 0;
+    return teamRequests.filter(
+      (r) =>
+        (r.status === 'pending' || r.status === 'appealed') &&
+        canReviewLeaveRequest(user?.id, user?.role, r)
+    ).length;
+  }, [isTeamLead, teamRequests, user?.id, user?.role]);
 
   const sectionDescription = useMemo(() => {
     if (isManagementRole) {
@@ -818,6 +864,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           return 'Your punches and hours this month.';
         case 'requests':
           return 'Leave, WFH and time adjustments.';
+        case 'approvals':
+          return 'Review leave and WFH requests from members in your department(s).';
         default:
           return 'Your personal attendance records.';
       }
@@ -963,6 +1011,26 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </span>
                   )}
                 </button>
+                {isTeamLead && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectEmployeeTab('approvals')}
+                    className={cn(
+                      'h-10 inline-flex items-center gap-2 border-b-2 text-ui transition-colors cursor-pointer',
+                      employeeTab === 'approvals'
+                        ? 'border-accent text-fg font-medium'
+                        : 'border-transparent text-fg-muted hover:text-fg font-normal'
+                    )}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Team approvals</span>
+                    {teamPendingCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-micro font-medium bg-accent-soft-2 text-accent-text font-numeric">
+                        {teamPendingCount}
+                      </span>
+                    )}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1195,6 +1263,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 onRefresh={loadRequests}
                 canReview={false}
                 onEditRegularization={handleOpenEditRegularizationModal}
+              />
+            )}
+
+            {/* SUB-TAB 3: TEAM LEAD APPROVALS INBOX */}
+            {isTeamLead && employeeTab === 'approvals' && (
+              <ApprovalInboxSection
+                requests={teamRequests}
+                isLoading={isLoading || isLoadingTeamRequests}
+                onRefresh={() => {
+                  void loadTeamRequests();
+                  void loadRequests(true);
+                }}
+                canReview={true}
               />
             )}
           </>

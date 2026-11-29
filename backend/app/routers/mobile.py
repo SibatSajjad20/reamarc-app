@@ -160,7 +160,16 @@ async def get_admin_overview(current_user: dict = Depends(require_hr_or_admin)):
     db = get_database()
     pending_count = 0
     if db is not None:
-        pending_count = await db.leave_requests.count_documents({"status": "pending"})
+        from app.services.leave_lead_workflow import hr_visibility_filter
+
+        role = str(current_user.get("role") or "").strip().lower()
+        pq: dict = {"status": {"$in": ["pending", "appealed"]}}
+        if role in ("hr", "operations"):
+            pq.update(hr_visibility_filter())
+            pq["hidden_from_hr"] = {"$ne": True}
+        else:
+            pq["hidden_from_admin"] = {"$ne": True}
+        pending_count = await db.leave_requests.count_documents(pq)
 
     employees: List[LiveEmployeeStatus] = []
     dept_map: dict = {}

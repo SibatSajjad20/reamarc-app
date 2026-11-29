@@ -363,12 +363,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'followup' as CrmSubSection, label: 'Follow-ups' },
   ];
 
+  const isTeamLead = (user?.role || '').toLowerCase() === 'team_lead';
   const attendanceSubItems = isManagementRole
     ? [
         { id: 'daily-matrix' as AttendanceSubSection, label: 'Daily attendance' },
         { id: 'punctuality-hub' as AttendanceSubSection, label: 'Punctuality reports' },
         { id: 'employee-timesheets' as AttendanceSubSection, label: 'Timesheets' },
         { id: 'approvals' as AttendanceSubSection, label: 'Approvals' },
+      ]
+    : isTeamLead
+    ? [
+        { id: 'timesheet' as AttendanceSubSection, label: 'My timesheet' },
+        { id: 'requests' as AttendanceSubSection, label: 'My requests' },
+        { id: 'approvals' as AttendanceSubSection, label: 'Team approvals' },
       ]
     : [
         { id: 'timesheet' as AttendanceSubSection, label: 'My timesheet' },

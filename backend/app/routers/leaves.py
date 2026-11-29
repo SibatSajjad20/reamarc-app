@@ -89,19 +89,29 @@ async def submit_leave_or_wfh_request(
 async def get_all_or_user_requests(
     status: Optional[str] = Query(default=None, description="Filter by status (pending, approved, rejected, all)"),
     department: Optional[str] = Query(default=None, description="Filter requests by department"),
+    scope: Optional[str] = Query(default=None, description="Optional scope: 'team' for Team Lead approvals inbox, 'mine' for personal requests"),
     current_user: dict = Depends(require_internal_user),
 ):
     """
     Get leave/WFH/regularization requests across all statuses.
-    If Admin/HR/Operations, returns all organization or department requests.
-    Otherwise returns current user's requests.
+    - Admin: sees all organization requests (including read-only Team Lead stage).
+    - HR / Operations: sees organization requests that have reached HR stage (hidden while awaiting Team Leads).
+    - Team Lead: with scope='team', returns team-member requests assigned to this lead; otherwise returns own requests.
+    - Team Member: always returns own requests.
     """
-    user_role = current_user.get("role")
-    if user_role in ["admin", "hr", "operations"]:
+    user_role = str(current_user.get("role") or "team_member").strip().lower()
+    scope_norm = str(scope or "").strip().lower()
+    if user_role in ["admin", "hr", "operations"] and scope_norm != "mine":
         return await attendance_service.get_all_leave_requests(
             status_filter=status,
             department=department,
             viewer_user=current_user,
+        )
+    if user_role in ("team_lead", "lead") and scope_norm == "team":
+        return await attendance_service.get_team_lead_leave_requests(
+            lead_user=current_user,
+            status_filter=status,
+            department=department,
         )
     return await attendance_service.get_all_leave_requests(
         status_filter=status,
@@ -128,16 +138,25 @@ async def get_my_leave_requests(
 @router.get("/pending", response_model=List[LeaveResponse])
 async def get_pending_requests(
     department: Optional[str] = Query(default=None, description="Filter pending requests by department"),
-    current_user: dict = Depends(require_roles(["admin", "hr", "operations"])),
+    current_user: dict = Depends(require_roles(["admin", "hr", "operations", "team_lead"])),
 ):
     """
-    Get all pending leave requests for Admin, HR, and Operations review inbox.
+    Get all pending leave requests for Admin, HR, Operations, and Team Lead review inboxes.
+    - Team Lead: only requests awaiting THIS Team Lead's approval.
+    - HR / Operations: only HR-stage requests they can review (requests awaiting Team Leads are hidden).
+    - Admin: all pending/appealed requests (Team Lead stage items are visible read-only).
     """
+    role = str(current_user.get("role") or "").strip().lower()
+    if role in ("team_lead", "lead"):
+        return await attendance_service.get_team_lead_leave_requests(
+            lead_user=current_user,
+            pending_only=True,
+            department=department,
+        )
     items = await attendance_service.get_pending_leave_requests(
         department=department,
         viewer_user=current_user,
     )
-    role = str(current_user.get("role") or "").strip().lower()
     if role in ("hr", "operations"):
         return [
             r
@@ -155,14 +174,12 @@ async def get_pending_requests(
 async def review_leave_request(
     id: str,
     review_in: LeaveReviewRequest,
-    current_user: dict = Depends(require_roles(["admin", "hr", "operations"])),
+    current_user: dict = Depends(require_roles(["admin", "hr", "operations", "team_lead"])),
 ):
     """
     Approve, reject, or request clarification on a request with audit comments and trigger DYNAMIC SYNCHRONIZATION:
-    - Missed punch regularization updates daily attendance record and recalculates work hours.
-    - Approved WFH enables security bypass.
-    - Approved short leaves credit work hours.
-    - Overtime approval/rejection dynamically settles daily hours.
+    - Team Lead: approve or reject assigned team-member leave-family requests during `team_lead` stage (no `needs_info`).
+    - HR / Operations / Admin: final review once request reaches `hr` stage (cannot override `team_lead` stage).
     """
     return await attendance_service.review_leave_request(
         request_id=id,

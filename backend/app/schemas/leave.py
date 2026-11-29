@@ -90,6 +90,15 @@ class LeaveCreateRequest(BaseModel):
         data.pop("is_approved", None)
         data.pop("reviewed_by_id", None)
         data.pop("reviewed_by_name", None)
+        data.pop("reviewer_id", None)
+        data.pop("reviewer_name", None)
+        data.pop("approval_stage", None)
+        data.pop("applicant_departments", None)
+        data.pop("required_lead_ids", None)
+        data.pop("approved_lead_ids", None)
+        data.pop("lead_approvals", None)
+        data.pop("lead_approval_completed_at", None)
+        data.pop("rejected_at_stage", None)
 
         return data
 
@@ -271,6 +280,17 @@ class ShiftRequestedDetail(BaseModel):
     is_night_shift: bool = False
 
 
+class LeadApprovalRecord(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    lead_id: str
+    lead_name: str
+    departments: List[str] = Field(default_factory=list)
+    status: str = "pending"
+    decided_at: Optional[str] = None
+    comments: Optional[str] = None
+
+
 class LeaveResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -279,6 +299,7 @@ class LeaveResponse(BaseModel):
     user_name: Optional[str] = None
     user_role: Optional[str] = None
     department: Optional[str] = None
+    applicant_departments: Optional[List[str]] = None
     leave_type: LeaveType
     request_type: Optional[str] = None
     leave_category: Optional[str] = None
@@ -286,6 +307,12 @@ class LeaveResponse(BaseModel):
     end_date: Optional[str] = "2026-01-01"
     reason: Optional[str] = ""
     status: LeaveStatus = LeaveStatus.PENDING
+    approval_stage: Optional[str] = None
+    required_lead_ids: Optional[List[str]] = None
+    approved_lead_ids: Optional[List[str]] = None
+    lead_approvals: Optional[List[LeadApprovalRecord]] = None
+    lead_approval_completed_at: Optional[str] = None
+    rejected_at_stage: Optional[str] = None
     short_leave_hours: Optional[float] = None
     short_leave_duration_hours: Optional[float] = None
     short_leave_start_time: Optional[str] = None
@@ -416,6 +443,17 @@ class LeaveResponse(BaseModel):
             data["short_leave_duration_hours"] = data["short_leave_hours"]
         if data.get("review_comments") and not data.get("rejection_reason"):
             data["rejection_reason"] = data["review_comments"]
+        if data.get("reviewer_id") and not data.get("reviewed_by_id"):
+            data["reviewed_by_id"] = data["reviewer_id"]
+        if data.get("reviewer_name") and not data.get("reviewed_by_name"):
+            data["reviewed_by_name"] = data["reviewer_name"]
+        if not data.get("approval_stage"):
+            st_val = str(data.get("status") or "pending").lower()
+            data["approval_stage"] = (
+                "completed"
+                if st_val in ("approved", "rejected", "cancelled")
+                else "hr"
+            )
 
         return data
 

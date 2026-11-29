@@ -4998,32 +4998,17 @@ async def submit_leave_request(user: dict, req: LeaveCreateRequest) -> LeaveResp
         req_dict["original_punch_in"] = orig_in
         req_dict["original_punch_out"] = orig_out
 
+    from app.services import leave_lead_workflow
+
+    stage_fields = await leave_lead_workflow.build_initial_approval_fields(user, lt, db=db)
+    req_dict.update(stage_fields)
+
     await db.leave_requests.insert_one(req_dict)
     created_doc = await db.leave_requests.find_one({"id": req_dict["id"]}, {"_id": 0})
 
-    # Dispatch mobile push notification to HR & Operations (excluding admin) in background
+    # Dispatch notifications to Team Leads (if gated) or HR & Operations (otherwise)
     try:
-        hr_ops_ids = await push_service.get_hr_and_ops_user_ids()
-        notify_ids = [uid for uid in hr_ops_ids if uid != user_id]
-        if notify_ids:
-            type_lbl = _format_request_type_label(req_dict)
-            date_lbl = _format_request_date_label(req_dict)
-            if lt in (LeaveType.SHIFT_CHANGE.value, "shift_change"):
-                prefix = "[Needs approval before check-in] " if req_dict.get("same_day") else ""
-                title = f"{prefix}Shift change request · {user_name} · {date_lbl}"
-            else:
-                title = f"New {type_lbl} Request 📥"
-            asyncio.create_task(
-                push_service.dispatch_to_users(
-                    user_ids=notify_ids,
-                    title=title,
-                    body=f"{user_name} submitted a {type_lbl.lower()} request for {date_lbl}.",
-                    kind="leave_submitted",
-                    sender_id=user_id,
-                    sender_name=user_name,
-                    sender_role=req_dict.get("user_role"),
-                )
-            )
+        await leave_lead_workflow.dispatch_submission_notifications(created_doc or req_dict, user)
     except Exception as exc:
         logger.warning("Failed to dispatch push notification for submitted request %s: %s", req_dict.get("id"), exc)
 
@@ -5074,17 +5059,21 @@ async def get_all_leave_requests(
         viewer_role = str(viewer_user.get("role") or "team_member").lower()
 
         if viewer_role == "admin":
-            # Admin sees all requests unless Admin explicitly deleted it
+            # Admin sees all requests (including read-only Team Lead stage) unless Admin explicitly deleted it
             query["hidden_from_admin"] = {"$ne": True}
         elif viewer_role in ("hr", "operations"):
+            from app.services.leave_lead_workflow import hr_visibility_filter
+
             # When viewing organization-wide inbox (no specific user_id query)
             if not user_id:
                 query["hidden_from_hr"] = {"$ne": True}
+                query.update(hr_visibility_filter())
             elif user_id == viewer_id:
                 # HR viewing their own personal requests tab
                 query["hidden_from_user_ids"] = {"$ne": viewer_id}
             else:
                 query["hidden_from_hr"] = {"$ne": True}
+                query.update(hr_visibility_filter())
         else:
             # Regular employee viewing their personal requests
             if viewer_id:
@@ -5128,7 +5117,10 @@ async def get_pending_leave_requests(
         if viewer_role == "admin":
             query["hidden_from_admin"] = {"$ne": True}
         elif viewer_role in ("hr", "operations"):
+            from app.services.leave_lead_workflow import hr_visibility_filter
+
             query["hidden_from_hr"] = {"$ne": True}
+            query.update(hr_visibility_filter())
 
     docs = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
     docs = await _heal_overtime_requests(docs, active_only_pending=True)
@@ -5148,6 +5140,52 @@ async def get_pending_leave_requests(
             except Exception:
                 continue
     return pending_results
+
+
+async def get_team_lead_leave_requests(
+    lead_user: dict,
+    status_filter: Optional[str] = None,
+    department: Optional[str] = None,
+    pending_only: bool = False,
+) -> List[LeaveResponse]:
+    """Retrieves team-member leave requests assigned to this Team Lead for approval."""
+    db = get_database()
+    if db is None:
+        return []
+
+    lead_id = str(lead_user.get("id") or lead_user.get("_id") or "")
+    if not lead_id:
+        return []
+
+    from app.services.leave_lead_workflow import (
+        team_lead_inbox_filter,
+        team_lead_pending_filter,
+    )
+
+    query: Dict[str, Any] = (
+        team_lead_pending_filter(lead_id)
+        if pending_only
+        else team_lead_inbox_filter(lead_id, include_history=True)
+    )
+    if not pending_only and status_filter and status_filter.lower() not in ("all", ""):
+        query["status"] = status_filter.lower()
+    if department and department.lower() not in ("all", ""):
+        query["$or"] = [
+            {"department": exact_ci(department)},
+            {"applicant_departments": exact_ci(department)},
+        ]
+
+    docs = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
+    await _attach_original_punches(docs)
+    await _attach_applicant_roles(docs)
+    results: List[LeaveResponse] = []
+    for d in docs:
+        try:
+            results.append(LeaveResponse(**d))
+        except Exception as e:
+            logger.warning(f"Error parsing team lead leave request {d.get('id')}: {e}")
+            continue
+    return results
 
 
 async def _sync_attendance_record_for_request(
@@ -5689,10 +5727,29 @@ async def review_leave_request(
     if not existing:
         raise HTTPException(status_code=404, detail=f"Leave request '{request_id}' not found")
 
-    from app.services.leave_permissions import assert_can_review_leave
+    from app.services import leave_lead_workflow
+    from app.services.access import normalize_role as _normalize_role
+    from app.services.leave_permissions import assert_can_review_leave_request_doc
 
     applicant_role = await _resolve_applicant_role(existing.get("user_id"), existing.get("user_role"))
-    assert_can_review_leave(reviewer_user, existing.get("user_id"), applicant_role)
+    assert_can_review_leave_request_doc(
+        reviewer_user,
+        existing,
+        requested_status=review_data.status,
+        applicant_role=applicant_role,
+    )
+
+    if _normalize_role(reviewer_user.get("role")) == "team_lead":
+        updated_lead_doc = await leave_lead_workflow.process_team_lead_review(
+            request_id=request_id,
+            existing=existing,
+            reviewer_user=reviewer_user,
+            new_status=review_data.status,
+            review_comments=review_data.review_comments,
+            rejection_reason=review_data.rejection_reason,
+            db=db,
+        )
+        return LeaveResponse(**updated_lead_doc)
 
     reviewer_id = str(reviewer_user.get("id") or reviewer_user.get("_id") or "")
     reviewer_name = reviewer_user.get("full_name") or reviewer_user.get("name", "Reviewer")
@@ -5720,6 +5777,11 @@ async def review_leave_request(
 
     update_fields: Dict[str, Any] = {
         "status": new_status.value,
+        "approval_stage": (
+            leave_lead_workflow.STAGE_COMPLETED
+            if new_status in (LeaveStatus.APPROVED, LeaveStatus.REJECTED, LeaveStatus.CANCELLED)
+            else leave_lead_workflow.STAGE_HR
+        ),
         "reviewer_id": reviewer_id,
         "reviewer_name": reviewer_name,
         "reviewed_at": now_iso,
@@ -5934,39 +5996,69 @@ async def submit_leave_appeal(
         "reason": f"Appeal submitted: {appeal_reason}",
     }
 
+    from app.services import leave_lead_workflow
+
+    was_lead_rejected = leave_lead_workflow.was_rejected_by_team_lead(existing)
+    appeal_set: Dict[str, Any] = {
+        "status": LeaveStatus.APPEALED.value,
+        "has_appealed": True,
+        "appeal_reason": appeal_reason,
+        "appealed_at": now_iso,
+        "updated_at": now_iso,
+    }
+    if was_lead_rejected:
+        appeal_set["approval_stage"] = leave_lead_workflow.STAGE_TEAM_LEAD
+        appeal_set["rejected_at_stage"] = None
+        existing_approvals = existing.get("lead_approvals")
+        if isinstance(existing_approvals, list):
+            reset_approvals = []
+            for entry in existing_approvals:
+                if isinstance(entry, dict) and str(entry.get("status") or "").lower() == "rejected":
+                    copy_entry = dict(entry)
+                    copy_entry["status"] = "pending"
+                    copy_entry["decided_at"] = None
+                    copy_entry["comments"] = None
+                    reset_approvals.append(copy_entry)
+                else:
+                    reset_approvals.append(entry)
+            appeal_set["lead_approvals"] = reset_approvals
+    else:
+        appeal_set["approval_stage"] = leave_lead_workflow.STAGE_HR
+
     result = await db.leave_requests.find_one_and_update(
         {"id": request_id},
         {
-            "$set": {
-                "status": LeaveStatus.APPEALED.value,
-                "has_appealed": True,
-                "appeal_reason": appeal_reason,
-                "appealed_at": now_iso,
-                "updated_at": now_iso,
-            },
+            "$set": appeal_set,
             "$push": {"status_history": history_entry},
         },
         projection={"_id": 0},
         return_document=True,
     )
 
-    # Dispatch mobile push notification to HR & Operations (excluding admin)
+    # Dispatch notification strictly to pending Team Leads (if rejected at Team Lead stage) or HR & Ops
     try:
-        hr_ops_ids = await push_service.get_hr_and_ops_user_ids()
-        notify_ids = [uid for uid in hr_ops_ids if uid != user_id]
-        if notify_ids:
-            type_lbl = _format_request_type_label(existing)
-            date_lbl = _format_request_date_label(existing)
-            applicant_name = current_user.get("full_name") or current_user.get("name", "Employee")
-            await push_service.dispatch_to_users(
-                user_ids=notify_ids,
-                title=f"{type_lbl} Appeal Submitted ⚖️",
-                body=f"{applicant_name} appealed the decision on their {type_lbl.lower()} request for {date_lbl}: {appeal_reason}",
-                kind="leave_appealed",
-                sender_id=user_id,
-                sender_name=applicant_name,
-                sender_role=current_user.get("role"),
+        if was_lead_rejected:
+            await leave_lead_workflow.notify_team_leads_on_appeal(
+                result or existing,
+                current_user,
+                appeal_reason,
             )
+        else:
+            hr_ops_ids = await push_service.get_hr_and_ops_user_ids()
+            notify_ids = [uid for uid in hr_ops_ids if uid != user_id]
+            if notify_ids:
+                type_lbl = _format_request_type_label(existing)
+                date_lbl = _format_request_date_label(existing)
+                applicant_name = current_user.get("full_name") or current_user.get("name", "Employee")
+                await push_service.dispatch_to_users(
+                    user_ids=notify_ids,
+                    title=f"{type_lbl} Appeal Submitted ⚖️",
+                    body=f"{applicant_name} appealed the decision on their {type_lbl.lower()} request for {date_lbl}: {appeal_reason}",
+                    kind="leave_appealed",
+                    sender_id=user_id,
+                    sender_name=applicant_name,
+                    sender_role=current_user.get("role"),
+                )
     except Exception as exc:
         logger.warning("Failed to dispatch push notification for appeal %s: %s", request_id, exc)
 
@@ -5991,10 +6083,10 @@ async def edit_leave_request_status(
     if not existing:
         raise HTTPException(status_code=404, detail=f"Leave request '{request_id}' not found")
 
-    from app.services.leave_permissions import assert_can_edit_leave_status
+    from app.services.leave_permissions import assert_can_edit_leave_status_doc
 
     applicant_role = await _resolve_applicant_role(existing.get("user_id"), existing.get("user_role"))
-    assert_can_edit_leave_status(reviewer_user, existing.get("user_id"), applicant_role)
+    assert_can_edit_leave_status_doc(reviewer_user, existing, applicant_role=applicant_role)
 
     reviewer_id = reviewer_user.get("id")
     reviewer_name = reviewer_user.get("full_name") or reviewer_user.get("name", "Reviewer")
@@ -6060,6 +6152,7 @@ async def delete_leave_request(request_id: str, current_user: dict) -> bool:
     if not existing:
         return True  # Already deleted (idempotent)
 
+    from app.services.leave_lead_workflow import STAGE_TEAM_LEAD, get_approval_stage
     from app.services.leave_permissions import assert_can_delete_leave_request
 
     assert_can_delete_leave_request(
@@ -6073,6 +6166,16 @@ async def delete_leave_request(request_id: str, current_user: dict) -> bool:
     actor_role = str(current_user.get("role") or "team_member").lower()
     actor_id_str = str(current_user.get("id") or current_user.get("_id") or "")
     applicant_id_str = str(existing.get("user_id") or "")
+
+    if (
+        actor_id_str != applicant_id_str
+        and get_approval_stage(existing) == STAGE_TEAM_LEAD
+        and req_status in (LeaveStatus.PENDING.value, LeaveStatus.APPEALED.value)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requests awaiting Team Lead approval are read-only until all Team Leads decide.",
+        )
 
     is_in_flight = req_status in (
         LeaveStatus.PENDING.value,

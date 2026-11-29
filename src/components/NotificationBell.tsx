@@ -38,7 +38,7 @@ interface InboxItem {
 
 export interface NotificationBellProps {
   collapsed?: boolean;
-  onSelectView: (view: ViewType) => void;
+  onSelectView: (view: ViewType, subSection?: string) => void;
   placement?: 'bottom' | 'top';
   className?: string;
 }
@@ -269,7 +269,28 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           /* ignore */
         }
       }
-      onSelectView(viewForNotificationKind(item.kind, user?.role));
+      const nextView = viewForNotificationKind(item.kind, user?.role);
+      const kindLower = (item.kind || '').toLowerCase();
+      const roleLower = (user?.role || '').toLowerCase();
+      let subSection: string | undefined;
+      if (nextView === 'attendance' && kindLower.startsWith('leave_')) {
+        if (
+          kindLower === 'leave_lead_requested' ||
+          kindLower === 'leave_submitted' ||
+          kindLower === 'leave_appealed'
+        ) {
+          subSection =
+            roleLower === 'team_lead' ||
+            roleLower === 'hr' ||
+            roleLower === 'operations' ||
+            roleLower === 'admin'
+              ? 'approvals'
+              : 'requests';
+        } else {
+          subSection = 'requests';
+        }
+      }
+      onSelectView(nextView, subSection);
       setOpen(false);
       if (!item.read) {
         void markOneRead(item.id);

@@ -86,6 +86,17 @@ export function canReviewRequests(roleOrUser?: string | RoleUserLike | null): bo
   return value === 'hr' || value === 'admin' || value === 'super_admin' || value === 'operations';
 }
 
+export function canReviewTeamLeaveRequests(roleOrUser?: string | RoleUserLike | null): boolean {
+  if (canReviewRequests(roleOrUser)) return true;
+  const user = userFrom(roleOrUser);
+  if (!user || !isCompanyModuleEnabled(user, 'attendance')) return false;
+  const value = roleFrom(roleOrUser);
+  if (value === 'team_lead' || value === 'lead') {
+    return canAccessAttendance(user);
+  }
+  return false;
+}
+
 export function canAccessCrm(user?: RoleUserLike | null): boolean {
   if (!user) return false;
   if (!isCompanyModuleEnabled(user, 'sales')) return false;

@@ -264,9 +264,21 @@ export interface ShiftChangePreviewResponse {
   warning?: string;
 }
 
+export type ApprovalStage = 'team_lead' | 'hr' | 'completed';
+
+export interface LeadApprovalRecord {
+  lead_id: string;
+  lead_name: string;
+  departments: string[];
+  status: 'pending' | 'approved' | 'rejected' | string;
+  decided_at?: string | null;
+  comments?: string | null;
+}
+
 export interface AttendanceRequestStatusHistory {
   from_status: string;
   to_status: string;
+  stage?: string;
   changed_by_id?: string;
   changed_by_name: string;
   changed_by_role?: string;
@@ -280,6 +292,7 @@ export interface AttendanceRequest {
   user_name: string;
   user_role?: string;
   department: string;
+  applicant_departments?: string[] | null;
   request_type: RequestType;
   leave_category?: LeaveCategory;
   start_date: string;
@@ -314,6 +327,12 @@ export interface AttendanceRequest {
   cancelled_dates?: string[];
   reason: string;
   status: RequestStatus;
+  approval_stage?: ApprovalStage | string | null;
+  required_lead_ids?: string[] | null;
+  approved_lead_ids?: string[] | null;
+  lead_approvals?: LeadApprovalRecord[] | null;
+  lead_approval_completed_at?: string | null;
+  rejected_at_stage?: string | null;
   reviewed_by?: string;
   reviewed_by_name?: string;
   reviewed_at?: string;

@@ -362,7 +362,7 @@ class AttendanceService {
   /**
    * Fetch user's or department's attendance & leave requests
    */
-  public async getRequests(params?: { status?: string; type?: string }): Promise<AttendanceRequest[]> {
+  public async getRequests(params?: { status?: string; type?: string; scope?: 'team' | 'mine' }): Promise<AttendanceRequest[]> {
     const queryParts: string[] = [];
     if (params?.status && params.status !== 'all') {
       queryParts.push(`status=${encodeURIComponent(params.status)}`);
@@ -370,12 +370,22 @@ class AttendanceService {
     if (params?.type && params.type !== 'all') {
       queryParts.push(`type=${encodeURIComponent(params.type)}`);
     }
+    if (params?.scope) {
+      queryParts.push(`scope=${encodeURIComponent(params.scope)}`);
+    }
     const queryString = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
     const res = await apiClient.get<AttendanceRequest[]>(`/leaves/requests${queryString}`);
     if (res && queryParts.length === 0) {
       this.setCachedRequests(res);
     }
     return res;
+  }
+
+  /**
+   * Fetch Team Lead's assigned department leave requests (Team Approvals inbox)
+   */
+  public async getTeamRequests(params?: { status?: string }): Promise<AttendanceRequest[]> {
+    return this.getRequests({ ...params, scope: 'team' });
   }
 
   /**

@@ -26,10 +26,14 @@ import {
 import type { AttendanceRequest } from '@/types/attendance';
 import { getRoleDisplayName } from '@/lib/roleLabel';
 import {
+  canAskInfoOnLeaveRequest,
   canReviewLeaveRequest,
   canEditLeaveStatus,
   canDeleteLeaveRequest,
+  getApprovalStage,
+  getLeadApprovalSummary,
   reviewScopeHint,
+  wasRejectedByTeamLead,
 } from '@/utils/leaveRequestAccess';
 import {
   formatPktDateTimeWithRelative,
@@ -78,9 +82,14 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
   );
   const isAdmin = currentUser?.role?.toLowerCase() === 'admin';
   const canReview = canReviewLeaveRequest(currentUser?.id, currentUser?.role, request);
+  const canAskInfo = canAskInfoOnLeaveRequest(currentUser?.role);
   const canEdit = canEditLeaveStatus(currentUser?.id, currentUser?.role, request);
   const canDelete = canDeleteLeaveRequest(currentUser?.id, currentUser?.role, request);
   const isInFlight = ['pending', 'needs_info', 'appealed'].includes(request.status);
+  const approvalStage = getApprovalStage(request);
+  const leadSummary = getLeadApprovalSummary(request);
+  const leadApprovals = Array.isArray(request.lead_approvals) ? request.lead_approvals : [];
+  const rejectedAtLead = wasRejectedByTeamLead(request);
 
   const handleCopyId = () => {
     navigator.clipboard.writeText(request.id);
@@ -361,6 +370,85 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
             </p>
           </div>
 
+          {/* Team Lead Approvals Tracker (Multi-Lead Stage) */}
+          {leadApprovals.length > 0 && (
+            <div className="space-y-2.5 pt-4 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-fg-muted">Team Lead approvals</h3>
+                <span className="text-[11px] font-medium text-fg-2">
+                  {rejectedAtLead
+                    ? `Rejected (${leadSummary.approved}/${leadSummary.total} approved)`
+                    : approvalStage === 'hr' || approvalStage === 'completed'
+                    ? `All ${leadSummary.total} approved`
+                    : `${leadSummary.approved} of ${leadSummary.total} approved · ${leadSummary.pending} pending`}
+                </span>
+              </div>
+
+              {isAdmin && approvalStage === 'team_lead' && isInFlight && (
+                <div className="px-2.5 py-2 rounded-md bg-subtle border border-border text-[11px] text-fg-muted">
+                  Read-only view for Admin while awaiting Team Lead approvals. Admin cannot override the Team Lead stage.
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {leadApprovals.map((entry) => {
+                  const st = (entry.status || 'pending').toLowerCase();
+                  return (
+                    <div
+                      key={entry.lead_id}
+                      className="p-2.5 rounded-md bg-subtle border border-border flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-medium text-fg truncate">
+                          {entry.lead_name}
+                        </p>
+                        {entry.departments && entry.departments.length > 0 && (
+                          <p className="text-[11px] text-fg-muted truncate">
+                            {entry.departments.join(', ')}
+                          </p>
+                        )}
+                        {entry.decided_at && (
+                          <p className="text-[11px] text-fg-muted">
+                            {st === 'rejected' ? 'Rejected' : 'Approved'}{' '}
+                            {formatPktDateTimeWithRelative(entry.decided_at)}
+                          </p>
+                        )}
+                        {entry.comments && (
+                          <p className="text-[11px] text-fg mt-1 whitespace-pre-wrap">
+                            {st === 'rejected' ? `Reason: ${entry.comments}` : `Note: ${entry.comments}`}
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                          st === 'approved'
+                            ? 'bg-success-bg text-success-fg border-success-bd'
+                            : st === 'rejected'
+                            ? 'bg-danger-bg text-danger-fg border-danger-bd'
+                            : 'bg-warning-bg text-warning-fg border-warning-bd'
+                        }`}
+                      >
+                        {st === 'approved' ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3" /> Approved
+                          </>
+                        ) : st === 'rejected' ? (
+                          <>
+                            <XCircle className="w-3 h-3" /> Rejected
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3 h-3" /> Pending
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Activity Timeline */}
           <div className="space-y-3 pt-4 border-t border-border">
             <h3 className="text-xs font-semibold text-fg-muted">Activity timeline</h3>
@@ -421,7 +509,13 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
                   let verb = `Changed to ${hist.to_status}`;
                   let dotColor = 'bg-fg/50';
 
-                  if (toStatus === 'approved') {
+                  if (toStatus === 'lead_approved') {
+                    verb = 'Team Lead approved';
+                    dotColor = 'bg-success-fg ring-4 ring-success-bg';
+                  } else if (toStatus === 'forwarded_to_hr') {
+                    verb = 'Forwarded to HR';
+                    dotColor = 'bg-info-fg ring-4 ring-info-bg';
+                  } else if (toStatus === 'approved') {
                     verb = 'Approved';
                     dotColor = 'bg-success-fg ring-4 ring-success-bg';
                   } else if (toStatus === 'rejected') {
@@ -561,8 +655,8 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
                 </DropdownMenuItem>
               )}
 
-              {/* Admin delete on another user's in-flight request */}
-              {isAdmin && !isApplicant && isInFlight && (
+              {/* Admin delete on another user's in-flight request (blocked during Team Lead stage) */}
+              {isAdmin && !isApplicant && isInFlight && canDelete && (
                 <DropdownMenuItem
                   onClick={() => onDelete?.(request, true)}
                   className="flex items-center gap-2 text-danger-fg focus:text-danger-fg cursor-pointer"
@@ -595,14 +689,16 @@ export const RequestDetailsSheet: React.FC<RequestDetailsSheetProps> = ({
             {/* Reviewer reviewing pending / appealed request */}
             {canReview && (request.status === 'pending' || request.status === 'appealed') ? (
               <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onReview?.(request, 'needs_info')}
-                >
-                  Ask for info
-                </Button>
+                {canAskInfo && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onReview?.(request, 'needs_info')}
+                  >
+                    Ask for info
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="secondary"

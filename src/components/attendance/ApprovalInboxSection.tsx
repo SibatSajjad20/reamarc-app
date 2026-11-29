@@ -41,10 +41,14 @@ import { cn } from '../../lib/utils';
 import { isFuturePktClockTime } from '../../constants/attendance';
 import { formatHours } from '../../utils/logTimeChecks';
 import {
+  canAskInfoOnLeaveRequest,
   canDeleteLeaveRequest,
   canReviewLeaveRequest,
   canEditLeaveStatus,
+  getApprovalStage,
+  getLeadApprovalSummary,
   reviewScopeHint,
+  wasRejectedByTeamLead,
 } from '../../utils/leaveRequestAccess';
 import { RequestDetailsSheet } from './RequestDetailsSheet';
 import { Avatar } from '../ui/Avatar';
@@ -206,20 +210,34 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
 
     try {
       setIsProcessing(true);
-      await attendanceService.reviewRequest(reviewingItem.request.id, {
+      const updatedReq = await attendanceService.reviewRequest(reviewingItem.request.id, {
         status: reviewingItem.action,
         review_comments: reviewingItem.action === 'approved' ? reviewComment.trim() || undefined : undefined,
         rejection_reason: reviewingItem.action === 'rejected' ? reviewComment.trim() : undefined,
         clarification_prompt: reviewingItem.action === 'needs_info' ? reviewComment.trim() : undefined,
       });
 
+      const isTeamLeadActor = (user?.role || '').toLowerCase() === 'team_lead';
+      const promotedToHr =
+        isTeamLeadActor &&
+        reviewingItem.action === 'approved' &&
+        getApprovalStage(updatedReq) === 'hr';
+
       addToast(
-        reviewingItem.action === 'approved'
+        promotedToHr
+          ? 'Approved & forwarded to HR'
+          : isTeamLeadActor && reviewingItem.action === 'approved'
+          ? 'Team Lead approval recorded'
+          : reviewingItem.action === 'approved'
           ? 'Request approved'
           : reviewingItem.action === 'needs_info'
           ? 'Asked for more info'
           : 'Request Rejected',
-        `The ${reviewingItem.request.request_type.replace('_', ' ')} for ${reviewingItem.request.user_name} has been processed.`,
+        promotedToHr
+          ? `All Team Leads approved ${reviewingItem.request.user_name}'s request. It has been forwarded to HR.`
+          : isTeamLeadActor && reviewingItem.action === 'approved'
+          ? `Your approval for ${reviewingItem.request.user_name} was saved. Waiting on remaining Team Lead(s).`
+          : `The ${reviewingItem.request.request_type.replace('_', ' ')} for ${reviewingItem.request.user_name} has been processed.`,
         reviewingItem.action === 'approved' ? 'success' : 'info'
       );
 
@@ -477,7 +495,13 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
         <div className="p-3.5 border-b border-border flex items-center justify-between">
           <h3 className="text-h3 font-semibold text-fg flex items-center gap-2">
             <Inbox className="w-4 h-4 text-fg-muted" />
-            <span>{canReview ? 'Approval inbox and request log' : 'My submitted requests'}</span>
+            <span>
+              {canReview
+                ? (user?.role || '').toLowerCase() === 'team_lead'
+                  ? 'Team leave approvals'
+                  : 'Approval inbox and request log'
+                : 'My submitted requests'}
+            </span>
           </h3>
           <span className="text-small text-fg-muted">
             {isLoading && requests.length === 0 ? 'Loading requests...' : `${filteredRequests.length} requests displayed`}
@@ -555,7 +579,14 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
                     canEditLeaveStatus(user?.id, user?.role, req);
 
                   const canDeleteThis = canDeleteLeaveRequest(user?.id, user?.role, req);
-                  const scopeHint = isPendingOrAppealed ? reviewScopeHint(user?.id, user?.role, req) : null;
+                  const canAskInfoThis = canAskInfoOnLeaveRequest(user?.role);
+                  const stage = getApprovalStage(req);
+                  const leadSummary = getLeadApprovalSummary(req);
+                  const leadRejected = wasRejectedByTeamLead(req);
+                  const scopeHint =
+                    isPendingOrAppealed || leadRejected
+                      ? reviewScopeHint(user?.id, user?.role, req)
+                      : null;
 
                   return (
                     <tr
@@ -673,10 +704,23 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
 
                       {/* Status */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="space-y-0.5">
+                        <div className="space-y-1">
                           {renderStatusBadge(req)}
-                          {isPendingOrAppealed && !canReviewThis && scopeHint && (
-                            <p className="text-xs text-fg-muted max-w-[10rem] truncate" title={scopeHint}>
+                          {isPendingOrAppealed && stage === 'team_lead' && leadSummary.total > 0 && (
+                            <p
+                              className="text-[11px] font-medium text-warning-fg"
+                              title={`${leadSummary.approved} of ${leadSummary.total} Team Lead(s) approved, ${leadSummary.pending} pending`}
+                            >
+                              Leads: {leadSummary.approved}/{leadSummary.total} approved · {leadSummary.pending} pending
+                            </p>
+                          )}
+                          {isPendingOrAppealed && stage === 'hr' && leadSummary.total > 0 && (
+                            <p className="text-[11px] font-medium text-success-fg">
+                              Leads: {leadSummary.approved}/{leadSummary.total} approved · At HR
+                            </p>
+                          )}
+                          {!canReviewThis && scopeHint && (
+                            <p className="text-xs text-fg-muted max-w-[13rem] truncate" title={scopeHint}>
                               {scopeHint}
                             </p>
                           )}
@@ -723,13 +767,15 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
                                   <CheckCircle2 className="w-3.5 h-3.5 text-success-fg" />
                                   <span>Approve Request</span>
                                 </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleOpenReview(req, 'needs_info')}
-                                  className="text-xs gap-2 text-accent-text hover:text-accent-text hover:bg-accent-soft font-semibold cursor-pointer"
-                                >
-                                  <HelpCircle className="w-3.5 h-3.5 text-accent-text" />
-                                  <span>Ask for Info</span>
-                                </DropdownMenuItem>
+                                {canAskInfoThis && (
+                                  <DropdownMenuItem
+                                    onClick={() => handleOpenReview(req, 'needs_info')}
+                                    className="text-xs gap-2 text-accent-text hover:text-accent-text hover:bg-accent-soft font-semibold cursor-pointer"
+                                  >
+                                    <HelpCircle className="w-3.5 h-3.5 text-accent-text" />
+                                    <span>Ask for Info</span>
+                                  </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem
                                   onClick={() => handleOpenReview(req, 'rejected')}
                                   className="text-xs gap-2 text-danger-fg hover:text-danger-fg hover:bg-danger-bg font-semibold cursor-pointer"

@@ -197,17 +197,27 @@ async def _build_approvals_section(db, user: Dict[str, Any]) -> Optional[Approva
     if not (is_admin or is_ops or is_hr or is_lead):
         return None
 
-    leave_q: Dict[str, Any] = {"status": "pending"}
+    from app.services.leave_lead_workflow import (
+        hr_visibility_filter,
+        team_lead_pending_filter,
+    )
+
+    leave_q: Dict[str, Any] = {"status": {"$in": ["pending", "appealed"]}}
     punch_q: Dict[str, Any] = {"status": "pending"}
     score_q: Dict[str, Any] = {"status": "non_compliant"}
 
     if is_lead and not (is_admin or is_ops or is_hr):
-        # A5: Scope approvals to primary department
+        lead_id = str(user.get("id") or user.get("_id") or "")
+        leave_q = team_lead_pending_filter(lead_id)
         primary_dept = get_user_primary_department(user)
         if primary_dept:
             dept_rgx = {"$regex": f"^{re.escape(primary_dept)}$", "$options": "i"}
-            leave_q["$or"] = [{"primary_department": dept_rgx}, {"department": dept_rgx}]
             score_q["$or"] = [{"primary_department": dept_rgx}, {"department": dept_rgx}]
+    elif (is_hr or is_ops) and not is_admin:
+        leave_q.update(hr_visibility_filter())
+        leave_q["hidden_from_hr"] = {"$ne": True}
+    elif is_admin:
+        leave_q["hidden_from_admin"] = {"$ne": True}
 
     try:
         leaves_cnt, punches_cnt, scores_cnt = await asyncio.gather(

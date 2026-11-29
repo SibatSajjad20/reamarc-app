@@ -39,6 +39,15 @@ type Item = {
 
 function getNotificationMeta(n: Item) {
   const key = String(n.kind || 'custom').toLowerCase();
+  if (key.startsWith('leave_')) {
+    return {
+      label: key === 'leave_lead_requested' ? 'Team Approval' : 'Leave Request',
+      sender: n.sender_name || 'Leave Requests',
+      icon: 'calendar-outline' as const,
+      color: colors.indigo,
+      bg: '#EEF2FF',
+    };
+  }
   if (key === 'late_checkin' || key === 'employee_late') {
     return {
       label: 'Late',

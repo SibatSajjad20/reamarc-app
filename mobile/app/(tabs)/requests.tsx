@@ -18,7 +18,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';
 import { peekModuleCache, setModuleCache } from '../../src/lib/moduleCache';
-import { isAdmin as roleIsAdmin, canReviewRequests, isAttendanceTracked } from '../../src/lib/roles';
+import { isAdmin as roleIsAdmin, canReviewTeamLeaveRequests, isAttendanceTracked } from '../../src/lib/roles';
 import { useAuth } from '../../src/context/AuthContext';
 import { MenuButton } from '../../src/components/MenuButton';
 import { colors, useTheme } from '../../src/theme';
@@ -43,12 +43,22 @@ type LeaveBalance = {
   sick_entitled?: number;
 };
 
+type LeadApprovalRecord = {
+  lead_id: string;
+  lead_name: string;
+  departments?: string[];
+  status: 'pending' | 'approved' | 'rejected' | string;
+  decided_at?: string | null;
+  comments?: string | null;
+};
+
 type AttendanceRequest = {
   id: string;
   user_id: string;
   user_name?: string;
   user_role?: string;
   department?: string;
+  applicant_departments?: string[] | null;
   request_type?: string;
   leave_type?: string;
   leave_category?: string;
@@ -56,6 +66,12 @@ type AttendanceRequest = {
   end_date: string;
   reason: string;
   status: string;
+  approval_stage?: 'team_lead' | 'hr' | 'completed' | string | null;
+  required_lead_ids?: string[] | null;
+  approved_lead_ids?: string[] | null;
+  lead_approvals?: LeadApprovalRecord[] | null;
+  lead_approval_completed_at?: string | null;
+  rejected_at_stage?: string | null;
   short_leave_hours?: number;
   short_leave_duration_hours?: number;
   short_leave_start_time?: string;
@@ -96,6 +112,91 @@ type AttendanceRequest = {
 
 const REVIEW_ROLES = new Set(['hr', 'admin', 'operations']);
 const STAFF_ROLES = new Set(['team_member', 'member', 'team_lead']);
+
+function getApprovalStage(req: AttendanceRequest): 'team_lead' | 'hr' | 'completed' {
+  const raw = String(req.approval_stage || '').trim().toLowerCase();
+  if (raw === 'team_lead' || raw === 'hr' || raw === 'completed') return raw;
+  const st = String(req.status || 'pending').trim().toLowerCase();
+  if (st === 'approved' || st === 'rejected' || st === 'cancelled') return 'completed';
+  return 'hr';
+}
+
+function wasRejectedByTeamLead(req: AttendanceRequest): boolean {
+  if (String(req.rejected_at_stage || '').trim().toLowerCase() === 'team_lead') return true;
+  if (Array.isArray(req.lead_approvals) && !req.lead_approval_completed_at) {
+    return req.lead_approvals.some((entry) => String(entry.status || '').toLowerCase() === 'rejected');
+  }
+  return false;
+}
+
+function getLeadApprovalSummary(req: AttendanceRequest) {
+  if (Array.isArray(req.lead_approvals) && req.lead_approvals.length > 0) {
+    const total = req.lead_approvals.length;
+    const approved = req.lead_approvals.filter((a) => String(a.status || '').toLowerCase() === 'approved').length;
+    const rejected = req.lead_approvals.filter((a) => String(a.status || '').toLowerCase() === 'rejected').length;
+    return { total, approved, rejected, pending: Math.max(0, total - approved - rejected) };
+  }
+  const required = req.required_lead_ids || [];
+  const approvedSet = new Set((req.approved_lead_ids || []).map(String));
+  const approved = required.filter((id) => approvedSet.has(String(id))).length;
+  return { total: required.length, approved, rejected: 0, pending: Math.max(0, required.length - approved) };
+}
+
+function formatLeadTimestamp(iso?: string | null): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Karachi',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function canMobileActorReviewRequest(
+  actorId: string | undefined,
+  actorRole: string,
+  req: AttendanceRequest,
+): boolean {
+  if (actorId && req.user_id && String(actorId) === String(req.user_id)) return false;
+  const role = actorRole.toLowerCase();
+  const stage = getApprovalStage(req);
+
+  if (role === 'team_lead' || role === 'lead') {
+    if (stage !== 'team_lead') return false;
+    if (req.status !== 'pending' && req.status !== 'appealed') return false;
+    const reqIds = (req.required_lead_ids || []).map(String);
+    if (!actorId || !reqIds.includes(String(actorId))) return false;
+    const approvedIds = new Set((req.approved_lead_ids || []).map(String));
+    return !approvedIds.has(String(actorId));
+  }
+
+  // HR, Operations, Admin cannot act or override during Team Lead stage or Team-Lead-rejected requests
+  if (stage === 'team_lead' || wasRejectedByTeamLead(req)) return false;
+
+  const applicantRole = String(req.user_role || 'team_member').toLowerCase();
+  if (role === 'admin' || role === 'super_admin') return true;
+  if (role === 'hr' || role === 'operations') return STAFF_ROLES.has(applicantRole);
+  return false;
+}
+
+function canMobileActorEditDecision(
+  actorId: string | undefined,
+  actorRole: string,
+  req: AttendanceRequest,
+): boolean {
+  const role = actorRole.toLowerCase();
+  if (role === 'team_lead' || role === 'lead') return false;
+  if (getApprovalStage(req) === 'team_lead' || wasRejectedByTeamLead(req)) return false;
+  return canMobileActorReviewRequest(actorId, role, req);
+}
 
 function isClarifiedPending(req: AttendanceRequest): boolean {
   return req.status === 'pending' && Boolean(req.clarification_response?.trim());
@@ -217,8 +318,10 @@ export default function RequestsScreen() {
   const userRole = String(user?.role || '').toLowerCase();
   const theme = useTheme();
   const params = useLocalSearchParams<{ form?: string }>();
-  const canReview = canReviewRequests(user);
+  const canReview = canReviewTeamLeaveRequests(user);
   const isAdmin = roleIsAdmin(userRole);
+  const isTeamLead = userRole === 'team_lead' || userRole === 'lead';
+  const canAskInfo = !isTeamLead && (isAdmin || userRole === 'hr' || userRole === 'operations');
 
   const [mode, setMode] = useState<ScreenMode>(canReview ? 'review' : 'apply');
   const [tab, setTab] = useState<RequestType>('leave');
@@ -336,14 +439,19 @@ export default function RequestsScreen() {
       }
     }
     try {
-      const list = await api<AttendanceRequest[]>('/leaves/pending');
+      const endpoint = isTeamLead
+        ? '/leaves/requests?scope=team'
+        : isAdmin
+        ? '/leaves/requests'
+        : '/leaves/pending';
+      const list = await api<AttendanceRequest[]>(endpoint);
       const next = (list || []).filter((r) => r.user_id !== user?.id);
       setModuleCache(PENDING_CACHE, next);
       setPending(next);
     } catch (err: any) {
       setMessage(err?.message || 'Could not load pending requests');
     }
-  }, [canReview, user?.id]);
+  }, [canReview, isTeamLead, isAdmin, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -585,12 +693,20 @@ export default function RequestsScreen() {
     setReasonOpen(true);
   };
 
+  const actionablePendingCount = useMemo(() => {
+    if (isTeamLead) {
+      return pending.filter((r) => canMobileActorReviewRequest(user?.id, userRole, r)).length;
+    }
+    return pending.filter((r) => r.status === 'pending' || r.status === 'appealed').length;
+  }, [pending, isTeamLead, user?.id, userRole]);
+
   const filteredPending = useMemo(() => {
     let list: AttendanceRequest[];
     if (filter === 'all') list = pending;
     else if (filter === 'pending') list = pending.filter((r) => r.status === 'pending');
     else if (filter === 'appealed') list = pending.filter((r) => r.status === 'appealed');
     else if (filter === 'needs_info') list = pending.filter((r) => r.status === 'needs_info');
+    else if (filter === 'rejected') list = pending.filter((r) => r.status === 'rejected');
     else if (filter === 'leave') {
       list = pending.filter(
         (r) =>
@@ -646,7 +762,7 @@ export default function RequestsScreen() {
             </View>
             {isAdmin ? (
               <View style={styles.adminPendingBadge}>
-                <Text style={styles.adminPendingBadgeText}>{pending.length} Pending</Text>
+                <Text style={styles.adminPendingBadgeText}>{actionablePendingCount} Pending</Text>
               </View>
             ) : canReview ? (
               <Pressable
@@ -684,7 +800,7 @@ export default function RequestsScreen() {
                       adjustsFontSizeToFit
                       style={[styles.modeText, mode === 'review' && { color: '#fff' }]}
                     >
-                      To Review ({pending.length})
+                      To Review ({actionablePendingCount})
                     </Text>
                   </Pressable>
                   <Pressable
@@ -754,6 +870,7 @@ export default function RequestsScreen() {
                   { id: 'all', label: `All (${pending.length})` },
                   { id: 'pending', label: 'Pending' },
                   { id: 'appealed', label: 'Appealed' },
+                  { id: 'rejected', label: 'Rejected' },
                   { id: 'needs_info', label: 'Needs Info' },
                   { id: 'leave', label: 'Leaves' },
                   { id: 'wfh', label: 'WFH' },
@@ -789,14 +906,16 @@ export default function RequestsScreen() {
                   const isPendingOrAppealed = r.status === 'pending' || r.status === 'appealed';
                   const isResolved = r.status === 'approved' || r.status === 'rejected' || r.status === 'cancelled';
 
-                  // HR review rules: Admin can review all; HR and Ops can review STAFF_ROLES
-                  const applicantRole = String(r.user_role || 'team_member').toLowerCase();
-                  const isOwn = Boolean(user?.id && r.user_id && user.id === r.user_id);
-                  const canActOnThis =
-                    !isOwn &&
-                    (isAdmin ||
-                      (userRole === 'hr' && STAFF_ROLES.has(applicantRole)) ||
-                      (userRole === 'operations' && STAFF_ROLES.has(applicantRole)));
+                  const stage = getApprovalStage(r);
+                  const leadSummary = getLeadApprovalSummary(r);
+                  const leadApprovals = Array.isArray(r.lead_approvals) ? r.lead_approvals : [];
+                  const rejectedAtLead = wasRejectedByTeamLead(r);
+                  const canActOnThis = canMobileActorReviewRequest(user?.id, userRole, r);
+                  const canEditOnThis = canMobileActorEditDecision(user?.id, userRole, r);
+                  const alreadyApprovedByMe =
+                    isTeamLead &&
+                    Boolean(user?.id) &&
+                    (r.approved_lead_ids || []).map(String).includes(String(user?.id));
 
                   return (
                     <View key={r.id} style={styles.card}>
@@ -905,14 +1024,83 @@ export default function RequestsScreen() {
                         </View>
                       )}
 
+                      {/* Team Lead Multi-Stage Tracker */}
+                      {leadApprovals.length > 0 && (
+                        <View style={styles.leadTrackerBox}>
+                          <View style={styles.leadTrackerHeader}>
+                            <Text style={styles.leadTrackerTitle}>Team Lead Approvals</Text>
+                            <Text style={styles.leadTrackerCount}>
+                              {rejectedAtLead
+                                ? `Rejected (${leadSummary.approved}/${leadSummary.total} approved)`
+                                : stage === 'hr' || stage === 'completed'
+                                ? `All ${leadSummary.total} approved`
+                                : `${leadSummary.approved}/${leadSummary.total} approved · ${leadSummary.pending} pending`}
+                            </Text>
+                          </View>
+                          {isAdmin && stage === 'team_lead' && isPendingOrAppealed && (
+                            <Text style={styles.leadReadOnlyBanner}>
+                              Read-only for Admin while awaiting Team Lead approvals (cannot override).
+                            </Text>
+                          )}
+                          {alreadyApprovedByMe && stage === 'team_lead' && isPendingOrAppealed && (
+                            <Text style={styles.leadReadOnlyBanner}>
+                              You approved · Waiting on {leadSummary.pending} other Team Lead(s).
+                            </Text>
+                          )}
+                          {leadApprovals.map((entry) => {
+                            const st = String(entry.status || 'pending').toLowerCase();
+                            const ts = formatLeadTimestamp(entry.decided_at);
+                            return (
+                              <View key={entry.lead_id} style={styles.leadRow}>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.leadName}>
+                                    {entry.lead_name}
+                                    {entry.departments && entry.departments.length > 0
+                                      ? ` (${entry.departments.join(', ')})`
+                                      : ''}
+                                  </Text>
+                                  {!!ts && (
+                                    <Text style={styles.leadMeta}>
+                                      {st === 'rejected' ? 'Rejected' : 'Approved'} · {ts}
+                                    </Text>
+                                  )}
+                                  {!!entry.comments && (
+                                    <Text style={styles.leadComment}>
+                                      {st === 'rejected' ? `Reason: "${entry.comments}"` : `Note: "${entry.comments}"`}
+                                    </Text>
+                                  )}
+                                </View>
+                                <Text
+                                  style={[
+                                    styles.leadStatusPill,
+                                    st === 'approved'
+                                      ? styles.leadStatusApproved
+                                      : st === 'rejected'
+                                      ? styles.leadStatusRejected
+                                      : styles.leadStatusPending,
+                                  ]}
+                                >
+                                  {st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending'}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+
                       {/* Expandable Status History Audit */}
-                      {isExpanded && r.status_history && r.status_history.length > 0 && (
+                      {(isExpanded || (isAdmin && leadApprovals.length > 0)) && r.status_history && r.status_history.length > 0 && (
                         <View style={styles.historyBox}>
                           <Text style={styles.historyBoxTitle}>Status Audit Log:</Text>
                           {r.status_history.map((h, idx) => (
                             <View key={idx} style={styles.historyItem}>
                               <Text style={styles.historyItemHead}>
-                                {h.from_status} → {h.to_status} by {h.changed_by_name}
+                                {h.to_status === 'lead_approved'
+                                  ? `Team Lead Approved by ${h.changed_by_name}`
+                                  : h.to_status === 'forwarded_to_hr'
+                                  ? `Forwarded to HR (${h.changed_by_name})`
+                                  : `${h.from_status} → ${h.to_status} by ${h.changed_by_name}`}
+                                {h.changed_at ? ` · ${formatLeadTimestamp(h.changed_at)}` : ''}
                               </Text>
                               {h.reason && <Text style={styles.historyItemReason}>"{h.reason}"</Text>}
                             </View>
@@ -929,12 +1117,14 @@ export default function RequestsScreen() {
                           >
                             <Text style={styles.actionText}>Approve</Text>
                           </Pressable>
-                          <Pressable
-                            style={[styles.actionBtn, styles.askInfo]}
-                            onPress={() => openReviewModal(r, 'needs_info')}
-                          >
-                            <Text style={styles.actionText}>Ask Info</Text>
-                          </Pressable>
+                          {canAskInfo && (
+                            <Pressable
+                              style={[styles.actionBtn, styles.askInfo]}
+                              onPress={() => openReviewModal(r, 'needs_info')}
+                            >
+                              <Text style={styles.actionText}>Ask Info</Text>
+                            </Pressable>
+                          )}
                           <Pressable
                             style={[styles.actionBtn, styles.reject]}
                             onPress={() => openReviewModal(r, 'rejected')}
@@ -945,7 +1135,7 @@ export default function RequestsScreen() {
                       )}
 
                       {/* Status Edit for Resolved Requests */}
-                      {canActOnThis && isResolved && (
+                      {canEditOnThis && isResolved && (
                         <View style={{ marginTop: 10, flexDirection: 'row', justifyContent: 'flex-end' }}>
                           <Pressable
                             style={styles.editStatusBtn}
@@ -1342,6 +1532,67 @@ export default function RequestsScreen() {
                           </Text>
                         </View>
                       )}
+
+                      {/* Team Lead Approval Progress on Applicant's Own Card */}
+                      {Array.isArray(r.lead_approvals) && r.lead_approvals.length > 0 && (() => {
+                        const myStage = getApprovalStage(r);
+                        const mySummary = getLeadApprovalSummary(r);
+                        const myLeadRejected = wasRejectedByTeamLead(r);
+                        return (
+                          <View style={styles.leadTrackerBox}>
+                            <View style={styles.leadTrackerHeader}>
+                              <Text style={styles.leadTrackerTitle}>Team Lead Approvals</Text>
+                              <Text style={styles.leadTrackerCount}>
+                                {myLeadRejected
+                                  ? `Rejected (${mySummary.approved}/${mySummary.total} approved)`
+                                  : myStage === 'hr'
+                                  ? `All ${mySummary.total} approved · At HR`
+                                  : myStage === 'completed'
+                                  ? `All ${mySummary.total} approved`
+                                  : `${mySummary.approved}/${mySummary.total} approved · ${mySummary.pending} pending`}
+                              </Text>
+                            </View>
+                            {r.lead_approvals.map((entry) => {
+                              const st = String(entry.status || 'pending').toLowerCase();
+                              const ts = formatLeadTimestamp(entry.decided_at);
+                              return (
+                                <View key={entry.lead_id} style={styles.leadRow}>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={styles.leadName}>
+                                      {entry.lead_name}
+                                      {entry.departments && entry.departments.length > 0
+                                        ? ` (${entry.departments.join(', ')})`
+                                        : ''}
+                                    </Text>
+                                    {!!ts && (
+                                      <Text style={styles.leadMeta}>
+                                        {st === 'rejected' ? 'Rejected' : 'Approved'} · {ts}
+                                      </Text>
+                                    )}
+                                    {!!entry.comments && (
+                                      <Text style={styles.leadComment}>
+                                        {st === 'rejected' ? `Reason: "${entry.comments}"` : `Note: "${entry.comments}"`}
+                                      </Text>
+                                    )}
+                                  </View>
+                                  <Text
+                                    style={[
+                                      styles.leadStatusPill,
+                                      st === 'approved'
+                                        ? styles.leadStatusApproved
+                                        : st === 'rejected'
+                                        ? styles.leadStatusRejected
+                                        : styles.leadStatusPending,
+                                    ]}
+                                  >
+                                    {st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending'}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        );
+                      })()}
 
                       {/* General Review comments */}
                       {!!r.review_comments && !isNeedsInfo && !isRejected && (
@@ -2185,6 +2436,55 @@ const styles = StyleSheet.create({
   historyItem: { paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: '#E2E8F0' },
   historyItemHead: { fontSize: 11, fontWeight: '700', color: colors.text },
   historyItemReason: { fontSize: 10.5, color: colors.muted, fontStyle: 'italic' },
+  leadTrackerBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 6,
+  },
+  leadTrackerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  leadTrackerTitle: { fontSize: 11.5, fontWeight: '800', color: colors.slate },
+  leadTrackerCount: { fontSize: 11, fontWeight: '700', color: colors.indigo },
+  leadReadOnlyBanner: {
+    fontSize: 11,
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  leadRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 5,
+    borderTopWidth: 0.5,
+    borderTopColor: '#E2E8F0',
+  },
+  leadName: { fontSize: 11.5, fontWeight: '700', color: colors.text },
+  leadMeta: { fontSize: 10.5, color: colors.muted, marginTop: 1 },
+  leadComment: { fontSize: 11, color: colors.text, marginTop: 2, fontStyle: 'italic' },
+  leadStatusPill: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  leadStatusApproved: { backgroundColor: '#DCFCE7', color: '#166534' },
+  leadStatusRejected: { backgroundColor: '#FFE4E6', color: '#9F1239' },
+  leadStatusPending: { backgroundColor: '#FEF3C7', color: '#92400E' },
   actions: { flexDirection: 'row', gap: 6, marginTop: 12 },
   actionBtn: { flex: 1, paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
   approve: { backgroundColor: colors.emerald },
