@@ -27,7 +27,10 @@ from app.services.log_variance import (
     parse_date_window,
     pkt_today,
 )
-from app.services.log_variance_excel import generate_log_variance_excel
+from app.services.log_variance_excel import (
+    generate_individual_log_variance_excel,
+    generate_log_variance_excel,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +93,51 @@ async def get_employee_variance_breakdown(
         start_date=start_date,
         end_date=end_date,
         db=db,
+    )
+
+
+@router.get("/employee/{user_id}/export")
+async def export_individual_log_variance_xlsx(
+    user_id: str,
+    start_date: str = Query(..., description="YYYY-MM-DD"),
+    end_date: Optional[str] = Query(None, description="YYYY-MM-DD, defaults to start_date"),
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    2b. GET /log-variance/employee/{user_id}/export?start_date&end_date
+    Returns styled 3-sheet Excel report (Overview, Day-by-Day, Logged Tasks) for a single employee.
+    """
+    db = get_database()
+    viewer_id = str(current_user.get("id") or current_user.get("_id") or "")
+    viewer_role = str(current_user.get("role") or "").lower()
+
+    if viewer_role in ("team_member", "member"):
+        if user_id != viewer_id:
+            raise HTTPException(
+                status_code=403, detail="Team members can only export their own logs"
+            )
+
+    detail = await get_employee_variance(
+        current_user=current_user,
+        target_user_id=user_id,
+        start_date=start_date,
+        end_date=end_date,
+        db=db,
+    )
+
+    buf = generate_individual_log_variance_excel(detail)
+
+    emp_name = str((detail.get("user") or {}).get("name") or "Employee")
+    safe_name = "".join(ch if ch.isalnum() or ch in (" ", "-", "_") else "" for ch in emp_name).strip() or "Employee"
+    rng = detail.get("range") or {}
+    s_clean = rng.get("start") or start_date
+    e_clean = rng.get("end") or end_date or start_date
+    filename = f"Log variance - {safe_name} {s_clean}_{e_clean}.xlsx"
+
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

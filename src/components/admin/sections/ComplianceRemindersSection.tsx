@@ -9,6 +9,8 @@ import {
   HelpCircle,
   Clock,
   CheckCircle2,
+  Trophy,
+  Crown,
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { Button } from '../../ui/button';
@@ -33,7 +35,7 @@ import {
   TableEmpty,
 } from '../../ui/DataTable';
 import { Badge } from '../../ui/badge';
-import { EmployeeComplianceDrawer } from './EmployeeComplianceDrawer';
+import { EmployeeCompliancePage } from './EmployeeCompliancePage';
 import { LogVarianceFormulasPopover } from './LogVarianceFormulasPopover';
 import { logVarianceService } from '../../../services/logVarianceService';
 import type { DepartmentSummary, EmployeeRow, LogVarianceResponse, LogVarianceSummary } from '../../../types/logVariance';
@@ -91,7 +93,17 @@ function cacheKey(startDate: string, endDate: string): string {
 }
 
 function rowDeptParts(row: EmployeeRow): { primary: string; secondaries: string[] } {
-  return memberDepartmentLists({ department: row.department });
+  const raw = (row.department || '').trim();
+  // memberDepartmentLists intentionally skips exact "HR" for legacy member forms;
+  // in Log Variance, HR is a canonical department and HR employees must appear under HR.
+  if (sameDept(raw, 'HR')) {
+    return { primary: 'HR', secondaries: [] };
+  }
+  const parsed = memberDepartmentLists({ department: raw });
+  if (!parsed.primary && String(row.role || '').toLowerCase() === 'hr') {
+    return { primary: 'HR', secondaries: [] };
+  }
+  return parsed;
 }
 
 function rowMatchesDept(row: EmployeeRow, dept: string): boolean {
@@ -135,31 +147,88 @@ function rollupSummary(rows: EmployeeRow[], base?: LogVarianceSummary | null): L
   };
 }
 
-function departmentsFromRows(rows: EmployeeRow[]): DepartmentSummary[] {
+interface RankedDepartmentSummary extends DepartmentSummary {
+  rank: number | null;
+}
+
+function formatRankOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
+function getDeptRankBadgeClass(rank: number | null): string {
+  if (rank === 1) {
+    return 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40';
+  }
+  if (rank === 2) {
+    return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-500/25 dark:text-slate-200 dark:border-slate-400/45';
+  }
+  if (rank === 3) {
+    return 'bg-orange-100 text-amber-900 border-orange-300 dark:bg-orange-500/20 dark:text-orange-200 dark:border-orange-400/40';
+  }
+  return 'bg-subtle text-fg-2 border-border';
+}
+
+function departmentsFromRows(rows: EmployeeRow[]): RankedDepartmentSummary[] {
   const names = new Set<string>();
   rows.forEach((r) => {
     const { primary, secondaries } = rowDeptParts(r);
     if (primary) names.add(primary);
     secondaries.forEach((s) => names.add(s));
   });
-  return Array.from(names)
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => {
-      const dRows = rows.filter((r) => rowMatchesDept(r, name));
-      const worked = dRows.reduce((s, r) => s + (r.worked || 0), 0);
-      const logged = dRows.reduce((s, r) => s + (r.logged || 0), 0);
-      const days_present = dRows.reduce((s, r) => s + (r.days_present || 0), 0);
-      return {
-        department: name,
-        people: dRows.length,
-        coverage_pct: worked > 0 ? Math.round((logged / worked) * 1000) / 10 : null,
-        avg_logged_per_day: days_present > 0 ? Math.round(logged / days_present) : null,
-        days_missing: dRows.reduce((s, r) => s + (r.days_missing || 0), 0),
-        days_present,
-        worked,
-        logged,
-      };
-    });
+  const unsorted = Array.from(names).map((name) => {
+    const dRows = rows.filter((r) => rowMatchesDept(r, name));
+    const worked = dRows.reduce((s, r) => s + (r.worked || 0), 0);
+    const logged = dRows.reduce((s, r) => s + (r.logged || 0), 0);
+    const days_present = dRows.reduce((s, r) => s + (r.days_present || 0), 0);
+    return {
+      department: name,
+      people: dRows.length,
+      coverage_pct: worked > 0 ? Math.round((logged / worked) * 1000) / 10 : null,
+      avg_logged_per_day: days_present > 0 ? Math.round(logged / days_present) : null,
+      days_missing: dRows.reduce((s, r) => s + (r.days_missing || 0), 0),
+      days_present,
+      worked,
+      logged,
+    };
+  });
+
+  // Rank departments by Coverage % descending (unranked/null coverage placed at the end)
+  const sorted = [...unsorted].sort((a, b) => {
+    const aHas = a.coverage_pct != null;
+    const bHas = b.coverage_pct != null;
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    if (aHas && bHas && a.coverage_pct !== b.coverage_pct) {
+      return (b.coverage_pct ?? 0) - (a.coverage_pct ?? 0);
+    }
+    const aAvg = a.avg_logged_per_day ?? -1;
+    const bAvg = b.avg_logged_per_day ?? -1;
+    if (aAvg !== bAvg) return bAvg - aAvg;
+    if (a.logged !== b.logged) return b.logged - a.logged;
+    return a.department.localeCompare(b.department);
+  });
+
+  let lastCov: number | null = null;
+  let lastRank = 0;
+  let seenRanked = 0;
+
+  return sorted.map((dept) => {
+    if (dept.coverage_pct == null) {
+      return { ...dept, rank: null };
+    }
+    seenRanked += 1;
+    if (lastCov !== null && dept.coverage_pct === lastCov) {
+      return { ...dept, rank: lastRank };
+    }
+    lastRank = seenRanked;
+    lastCov = dept.coverage_pct;
+    return { ...dept, rank: seenRanked };
+  });
 }
 
 const FLAG_META: { key: string; label: string; className: string }[] = [
@@ -248,7 +317,7 @@ export const ComplianceRemindersSection: React.FC<ComplianceRemindersSectionProp
   const [isFormulasOpen, setIsFormulasOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
-  const [drawerMember, setDrawerMember] = useState<EmployeeRow | null>(null);
+  const [selectedMember, setSelectedMember] = useState<EmployeeRow | null>(null);
 
   // Resolved active date range
   const { startDate, endDate, rangeSubtitle } = useMemo(() => {
@@ -457,10 +526,34 @@ export const ComplianceRemindersSection: React.FC<ComplianceRemindersSectionProp
   );
 
   const departmentCards = useMemo(() => departmentsFromRows(allRows), [allRows]);
+  const rankedDepartments = useMemo(
+    () => departmentCards.filter((d) => d.rank != null),
+    [departmentCards]
+  );
   const summary = useMemo(
     () => (selectedDept === 'all' && data?.summary ? data.summary : rollupSummary(scopedRows, data?.summary)),
     [selectedDept, data, scopedRows]
   );
+
+  // Full-screen employee detail view when a user row is clicked
+  if (selectedMember) {
+    return (
+      <EmployeeCompliancePage
+        onBack={() => setSelectedMember(null)}
+        member={selectedMember}
+        startDate={startDate}
+        endDate={endDate}
+        rangeLabel={rangeSubtitle}
+        onSendReminder={onSendReminder}
+        isSendingReminder={
+          typeof isSendingReminder === 'boolean'
+            ? isSendingReminder
+            : Boolean(isSendingReminder?.[selectedMember.user_id])
+        }
+        canRemind={Boolean(onSendReminder)}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col h-full w-full min-h-0 min-w-0 bg-canvas text-fg overflow-hidden">
@@ -684,49 +777,147 @@ export const ComplianceRemindersSection: React.FC<ComplianceRemindersSectionProp
           </div>
 
           {departmentCards.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {departmentCards.map((dept) => {
-                const isSelected = selectedDept.toLowerCase() === dept.department.toLowerCase();
-                return (
-                  <div
-                    key={dept.department}
-                    onClick={() => setSelectedDept(isSelected ? 'all' : dept.department)}
-                    className={cn(
-                      'p-3.5 bg-surface border rounded-xl shadow-xs cursor-pointer transition-all flex flex-col justify-between',
-                      isSelected
-                        ? 'border-accent ring-1 ring-accent bg-accent-bg/10'
-                        : 'border-border hover:border-border-strong hover:bg-hover'
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-fg truncate">
-                          {dept.department}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-fg-muted">
-                        {dept.people} people · {dept.days_present} present days
-                      </span>
-                    </div>
-
-                    <div className="my-2.5">
-                      <div className="flex items-baseline justify-between mb-1">
-                        <span className="text-xl font-bold text-fg">
-                          {formatPercentage(dept.coverage_pct, 0)}
-                        </span>
-                        <span className="text-[11px] text-fg-muted">
-                          {formatMinutes(dept.avg_logged_per_day)} logged/day
-                        </span>
-                      </div>
-                      <Progress value={dept.coverage_pct ?? 0} className="h-1.5" />
-                    </div>
-
-                    <div className="text-[10px] text-fg-muted truncate">
-                      {formatMinutes(dept.logged)} of {formatMinutes(dept.worked)}
-                    </div>
+            <div className="space-y-3">
+              {/* Compact Department Ranking Banner */}
+              {rankedDepartments.length > 0 && (
+                <div
+                  data-testid="department-ranking-banner"
+                  className="bg-surface border border-border rounded-xl px-4 py-2.5 shadow-xs flex flex-wrap items-center gap-2"
+                >
+                  <div className="inline-flex items-center gap-1.5 pr-2 mr-1 border-r border-border shrink-0">
+                    <Trophy size={14} className="text-amber-500" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-fg">Department ranking</span>
+                    <span className="text-[11px] text-fg-muted hidden sm:inline">· by coverage</span>
                   </div>
-                );
-              })}
+
+                  <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+                    {rankedDepartments.map((dept) => {
+                      const isSelected = selectedDept.toLowerCase() === dept.department.toLowerCase();
+                      const rank = dept.rank!;
+                      const isGold = rank === 1;
+                      return (
+                        <button
+                          key={dept.department}
+                          type="button"
+                          data-testid={`dept-rank-banner-item-${dept.department}`}
+                          data-rank={rank}
+                          onClick={() => setSelectedDept(isSelected ? 'all' : dept.department)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-all cursor-pointer',
+                            isSelected
+                              ? 'border-accent bg-accent-soft text-fg ring-1 ring-accent'
+                              : 'border-border bg-canvas hover:bg-hover text-fg'
+                          )}
+                        >
+                          <span
+                            data-testid={`dept-rank-pill-${dept.department}`}
+                            className={cn(
+                              'inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold font-numeric tabular-nums border',
+                              getDeptRankBadgeClass(rank)
+                            )}
+                          >
+                            {isGold && (
+                              <Crown
+                                size={10}
+                                className="text-amber-600 dark:text-amber-300"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {rank <= 3 ? formatRankOrdinal(rank) : `${rank}`}
+                          </span>
+                          <span className="font-medium truncate max-w-[140px]">
+                            {dept.department}
+                          </span>
+                          <span
+                            className={cn(
+                              'text-[11px] font-semibold font-numeric tabular-nums',
+                              getToneTextClass(getCoverageTone(dept.coverage_pct))
+                            )}
+                          >
+                            {formatPercentage(dept.coverage_pct, 0)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Department Cards sorted by rank */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {departmentCards.map((dept) => {
+                  const isSelected = selectedDept.toLowerCase() === dept.department.toLowerCase();
+                  const rank = dept.rank;
+                  const topAccentClass =
+                    rank === 1
+                      ? 'border-t-2 border-t-amber-400 dark:border-t-amber-400/80'
+                      : rank === 2
+                      ? 'border-t-2 border-t-slate-400 dark:border-t-slate-400/75'
+                      : rank === 3
+                      ? 'border-t-2 border-t-orange-400 dark:border-t-orange-400/75'
+                      : '';
+
+                  return (
+                    <div
+                      key={dept.department}
+                      data-testid={`dept-card-${dept.department}`}
+                      data-rank={rank ?? ''}
+                      onClick={() => setSelectedDept(isSelected ? 'all' : dept.department)}
+                      className={cn(
+                        'p-3.5 bg-surface border rounded-xl shadow-xs cursor-pointer transition-all flex flex-col justify-between',
+                        topAccentClass,
+                        isSelected
+                          ? 'border-accent ring-1 ring-accent bg-accent-soft/50'
+                          : 'border-border hover:border-border-strong hover:bg-hover'
+                      )}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-fg truncate">
+                            {dept.department}
+                          </span>
+                          {rank != null && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold font-numeric tabular-nums border shrink-0',
+                                getDeptRankBadgeClass(rank)
+                              )}
+                            >
+                              {rank === 1 && (
+                                <Crown
+                                  size={10}
+                                  className="text-amber-600 dark:text-amber-300"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {rank <= 3 ? formatRankOrdinal(rank) : `#${rank}`}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-fg-muted">
+                          {dept.people} people · {dept.days_present} present days
+                        </span>
+                      </div>
+
+                      <div className="my-2.5">
+                        <div className="flex items-baseline justify-between mb-1">
+                          <span className="text-xl font-bold font-numeric tabular-nums text-fg">
+                            {formatPercentage(dept.coverage_pct, 0)}
+                          </span>
+                          <span className="text-[11px] text-fg-muted font-numeric tabular-nums">
+                            {formatMinutes(dept.avg_logged_per_day)} logged/day
+                          </span>
+                        </div>
+                        <Progress value={dept.coverage_pct ?? 0} className="h-1.5" />
+                      </div>
+
+                      <div className="text-[10px] text-fg-muted truncate font-numeric tabular-nums">
+                        {formatMinutes(dept.logged)} of {formatMinutes(dept.worked)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -929,7 +1120,7 @@ export const ComplianceRemindersSection: React.FC<ComplianceRemindersSectionProp
                         key={row.user_id}
                         clickable
                         className="h-auto"
-                        onClick={() => setDrawerMember(row)}
+                        onClick={() => setSelectedMember(row)}
                       >
                         <TD className="align-middle py-2 min-w-0">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1019,23 +1210,6 @@ export const ComplianceRemindersSection: React.FC<ComplianceRemindersSectionProp
           </TableCard>
         </>
       )}
-
-      {/* Drill-down Drawer */}
-      <EmployeeComplianceDrawer
-        isOpen={Boolean(drawerMember)}
-        onClose={() => setDrawerMember(null)}
-        member={drawerMember}
-        startDate={startDate}
-        endDate={endDate}
-        rangeLabel={rangeSubtitle}
-        onSendReminder={onSendReminder}
-        isSendingReminder={
-          typeof isSendingReminder === 'boolean'
-            ? isSendingReminder
-            : Boolean(drawerMember && isSendingReminder?.[drawerMember.user_id])
-        }
-        canRemind={Boolean(onSendReminder)}
-      />
 
       </div>
 

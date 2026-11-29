@@ -6,6 +6,7 @@ Canonical unit is integer minutes.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -1313,6 +1314,150 @@ async def compute_log_variance(
     }
 
 
+async def _get_employee_leaderboard_ranks(
+    *,
+    current_user: Dict[str, Any],
+    target_user_id: str,
+    s_clean: str,
+    e_clean: str,
+    today: str,
+    db: Any,
+) -> Optional[Dict[str, Any]]:
+    """
+    Compute the target employee's company-wide Leaderboard ranks for:
+      - Shift logged % (`shift_completion`)
+      - Logged hours (`logged_hours`)
+      - Log accuracy % (`accuracy`)
+    Uses leaderboard_service.get_leaderboard directly for 1-to-1 parity.
+    """
+    from app.services.leaderboard_service import MAX_RANGE_DAYS, get_leaderboard
+
+    if s_clean > today:
+        return {
+            "available": False,
+            "reason": "Future date range has no leaderboard rankings yet.",
+            "from_date": s_clean,
+            "to_date": e_clean,
+            "total_people": 0,
+            "streak": 0,
+            "shift_logged": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+            "logged_hours": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+            "log_accuracy": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+        }
+
+    lb_end = min(e_clean, today)
+    s_d = parse_iso_date(s_clean)
+    e_d = parse_iso_date(lb_end)
+    if not s_d or not e_d or s_d > e_d:
+        return None
+
+    span_days = (e_d - s_d).days + 1
+    if span_days > MAX_RANGE_DAYS:
+        return {
+            "available": False,
+            "reason": f"Date range exceeds {MAX_RANGE_DAYS}-day leaderboard limit.",
+            "from_date": s_clean,
+            "to_date": lb_end,
+            "total_people": 0,
+            "streak": 0,
+            "shift_logged": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+            "logged_hours": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+            "log_accuracy": {"rank": None, "total_people": 0, "value": None, "trend": 0, "over_logged_hours": 0.0, "available": False},
+        }
+
+    today_d = parse_iso_date(today)
+    try:
+        lb_shift, lb_logged, lb_acc = await asyncio.gather(
+            get_leaderboard(
+                current_user=current_user,
+                period="custom",
+                from_date=s_clean,
+                to_date=lb_end,
+                metric="shift_completion",
+                db=db,
+                today_override=today_d,
+            ),
+            get_leaderboard(
+                current_user=current_user,
+                period="custom",
+                from_date=s_clean,
+                to_date=lb_end,
+                metric="logged_hours",
+                db=db,
+                today_override=today_d,
+            ),
+            get_leaderboard(
+                current_user=current_user,
+                period="custom",
+                from_date=s_clean,
+                to_date=lb_end,
+                metric="accuracy",
+                db=db,
+                today_override=today_d,
+            ),
+        )
+    except Exception as exc:
+        logger.warning("Failed to compute leaderboard ranks for %s: %s", target_user_id, exc)
+        return None
+
+    def _find_row(resp: Any) -> Optional[Any]:
+        for row in getattr(resp, "rows", []) or []:
+            if str(getattr(row, "user_id", "")) == str(target_user_id):
+                return row
+        return None
+
+    total_people = len(getattr(lb_shift, "rows", []) or [])
+    shift_row = _find_row(lb_shift)
+    logged_row = _find_row(lb_logged) if getattr(lb_logged, "metric", None) == "logged_hours" else None
+    acc_row = _find_row(lb_acc)
+
+    streak = int(
+        getattr(shift_row, "streak", 0)
+        or getattr(acc_row, "streak", 0)
+        or getattr(logged_row, "streak", 0)
+        or 0
+    )
+
+    logged_hours_available = getattr(lb_logged, "metric", None) == "logged_hours"
+
+    return {
+        "available": True,
+        "reason": None,
+        "from_date": s_clean,
+        "to_date": lb_end,
+        "total_people": total_people,
+        "streak": streak,
+        "shift_logged": {
+            "rank": int(shift_row.rank) if shift_row is not None else None,
+            "total_people": total_people,
+            "value": float(shift_row.shift_completion_pct) if shift_row is not None else None,
+            "trend": int(shift_row.trend) if shift_row is not None else 0,
+            "over_logged_hours": 0.0,
+            "available": True,
+        },
+        "logged_hours": {
+            "rank": int(logged_row.rank) if (logged_hours_available and logged_row is not None) else None,
+            "total_people": len(getattr(lb_logged, "rows", []) or []) if logged_hours_available else 0,
+            "value": (
+                float(logged_row.logged_hours)
+                if (logged_hours_available and logged_row is not None and logged_row.logged_hours is not None)
+                else None
+            ),
+            "trend": int(logged_row.trend) if (logged_hours_available and logged_row is not None) else 0,
+            "over_logged_hours": 0.0,
+            "available": logged_hours_available,
+        },
+        "log_accuracy": {
+            "rank": int(acc_row.rank) if acc_row is not None else None,
+            "total_people": len(getattr(lb_acc, "rows", []) or []),
+            "value": float(acc_row.accuracy_pct) if acc_row is not None else None,
+            "trend": int(acc_row.trend) if acc_row is not None else 0,
+            "over_logged_hours": float(acc_row.over_logged_hours) if acc_row is not None else 0.0,
+            "available": True,
+        },
+    }
+
+
 async def get_employee_variance(
     current_user: Dict[str, Any],
     target_user_id: str,
@@ -1320,7 +1465,7 @@ async def get_employee_variance(
     end_date: Optional[str] = None,
     db: Any = None,
 ) -> Dict[str, Any]:
-    """Employee breakdown endpoint for drawer drilldown."""
+    """Employee breakdown endpoint for full-screen drilldown."""
     if db is None:
         db = get_database()
         if db is None:
@@ -1347,13 +1492,23 @@ async def get_employee_variance(
     cutoff = deactivation_cutoff(target_user)
     is_inactive = (target_user.get("is_active") is False) or (cutoff is not None)
 
-    person_data = await _compute_person_days(
-        db=db,
-        users=[target_user],
-        s_clean=s_clean,
-        e_clean=e_clean,
-        today=today,
-        viewer_user=current_user,
+    person_data, leaderboard_ranks = await asyncio.gather(
+        _compute_person_days(
+            db=db,
+            users=[target_user],
+            s_clean=s_clean,
+            e_clean=e_clean,
+            today=today,
+            viewer_user=current_user,
+        ),
+        _get_employee_leaderboard_ranks(
+            current_user=current_user,
+            target_user_id=uid,
+            s_clean=s_clean,
+            e_clean=e_clean,
+            today=today,
+            db=db,
+        ),
     )
     pdata = person_data[uid]
 
@@ -1377,6 +1532,7 @@ async def get_employee_variance(
             "today_included": today_included,
             "today": today,
         },
+        "leaderboard_ranks": leaderboard_ranks,
     }
 
 

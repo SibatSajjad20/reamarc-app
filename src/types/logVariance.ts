@@ -137,11 +137,33 @@ export interface EmployeeDetailUser {
   deactivation_date?: string | null;
 }
 
+export interface LeaderboardMetricRank {
+  rank: number | null;
+  total_people: number;
+  value: number | null;
+  trend: number;
+  over_logged_hours: number;
+  available: boolean;
+}
+
+export interface EmployeeLeaderboardRanks {
+  available: boolean;
+  reason?: string | null;
+  from_date: string;
+  to_date: string;
+  total_people: number;
+  streak: number;
+  shift_logged: LeaderboardMetricRank;
+  logged_hours: LeaderboardMetricRank;
+  log_accuracy: LeaderboardMetricRank;
+}
+
 export interface EmployeeDetailResponse {
   user: EmployeeDetailUser;
   summary: LogVarianceAggregates;
   days: LogVarianceDay[];
   range?: DateRangeInfo;
+  leaderboard_ranks?: EmployeeLeaderboardRanks | null;
 }
 
 export interface ExceptionItem {

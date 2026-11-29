@@ -120,11 +120,33 @@ class EmployeeDetailUser(BaseModel):
     deactivation_date: Optional[str] = None
 
 
+class LeaderboardMetricRank(BaseModel):
+    rank: Optional[int] = None
+    total_people: int = 0
+    value: Optional[float] = None
+    trend: int = 0
+    over_logged_hours: float = 0.0
+    available: bool = True
+
+
+class EmployeeLeaderboardRanks(BaseModel):
+    available: bool = True
+    reason: Optional[str] = None
+    from_date: str = ""
+    to_date: str = ""
+    total_people: int = 0
+    streak: int = 0
+    shift_logged: LeaderboardMetricRank = Field(default_factory=LeaderboardMetricRank)
+    logged_hours: LeaderboardMetricRank = Field(default_factory=LeaderboardMetricRank)
+    log_accuracy: LeaderboardMetricRank = Field(default_factory=LeaderboardMetricRank)
+
+
 class EmployeeDetailResponse(BaseModel):
     user: EmployeeDetailUser
     summary: LogVarianceAggregates
     days: List[LogVarianceDay] = Field(default_factory=list)
     range: Optional[DateRangeInfo] = None
+    leaderboard_ranks: Optional[EmployeeLeaderboardRanks] = None
 
 
 class ExceptionItem(BaseModel):

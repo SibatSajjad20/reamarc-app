@@ -422,7 +422,7 @@ export const EmployeeComplianceDrawer: React.FC<EmployeeComplianceDrawerProps> =
                                       onClick={() => hasTasks && toggleDayExpanded(day.date)}
                                       className={cn(
                                         'inline-flex items-center gap-1 hover:underline cursor-pointer',
-                                        hasTasks && 'text-accent-fg font-semibold'
+                                        hasTasks && 'text-accent-text font-semibold'
                                       )}
                                     >
                                       {formatMinutes(day.logged)}

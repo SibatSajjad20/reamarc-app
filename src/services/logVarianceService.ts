@@ -78,4 +78,18 @@ export const logVarianceService = {
 
     return apiClient.getBlob(`/log-variance/export?${q.toString()}`);
   },
+
+  async exportEmployeeExcel(
+    userId: string,
+    startDate: string,
+    endDate?: string
+  ): Promise<Blob> {
+    const q = new URLSearchParams();
+    q.set('start_date', startDate);
+    if (endDate) q.set('end_date', endDate);
+
+    return apiClient.getBlob(
+      `/log-variance/employee/${encodeURIComponent(userId)}/export?${q.toString()}`
+    );
+  },
 };
