@@ -554,6 +554,20 @@ class AttendanceService {
   }
 
   /**
+   * Remove a specific effective-dated shift period from a user's shift history (HR / Admin only)
+   */
+  public async deleteShiftHistoryPeriod(
+    userId: string,
+    effectiveFrom: string,
+  ): Promise<ShiftAssignment> {
+    const res = await apiClient.delete<ShiftAssignment>(
+      `/shifts/assignments/${encodeURIComponent(userId)}/history/${encodeURIComponent(effectiveFrom)}`,
+    );
+    emitInvalidation(['attendance', 'settings', 'dashboard']);
+    return res;
+  }
+
+  /**
    * Create a new shift template (HR / Admin)
    */
   public async createShift(shift: Partial<ShiftTemplate>): Promise<ShiftTemplate> {

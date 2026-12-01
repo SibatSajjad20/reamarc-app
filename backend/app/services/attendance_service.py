@@ -92,6 +92,7 @@ from app.services.attendance_security import (
 from app.services.shift_assignment import (
     build_updated_shift_history,
     collect_assignment_shift_ids,
+    remove_shift_history_period,
     resolve_shift_assignment_for_date,
 )
 from app.services.overtime_gate import (
@@ -1435,6 +1436,55 @@ async def assign_user_shift(assignment: ShiftAssignmentRequest, current_user: di
     saved = await db.user_shift_assignments.find_one({"user_id": assignment.user_id}, {"_id": 0})
     return {
         "message": f"Shift '{new_shift_name}' assigned to user '{assignment.user_id}' effective {effective_from}",
+        **(saved or doc),
+    }
+
+
+async def delete_user_shift_history_period(
+    user_id: str,
+    effective_from: str,
+    current_user: dict,
+) -> dict:
+    """Removes a single effective-dated period from a user's shift history."""
+    db = get_database()
+    if db is None:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    from app.services.attendance_permissions import can_change_attendance
+    can_change_attendance(current_user, user_id)
+
+    eff = (effective_from or "").strip()
+    try:
+        datetime.strptime(eff, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="effective_from must be in YYYY-MM-DD format")
+
+    existing = await db.user_shift_assignments.find_one({"user_id": user_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Shift assignment not found for user")
+
+    updated_state = remove_shift_history_period(existing, eff, today_str=get_current_date_str())
+    if updated_state is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot remove this period (at least one shift period must remain, or period not found).",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "shift_id": updated_state["shift_id"],
+        "shift_name": updated_state["shift_name"],
+        "effective_from": updated_state["effective_from"],
+        "history": updated_state["history"],
+        "updated_at": now_iso,
+    }
+    if "weekday_rules" in updated_state:
+        doc["weekday_rules"] = updated_state["weekday_rules"]
+
+    await db.user_shift_assignments.update_one({"user_id": user_id}, {"$set": doc})
+    saved = await db.user_shift_assignments.find_one({"user_id": user_id}, {"_id": 0})
+    return {
+        "message": f"Removed shift period starting {eff}",
         **(saved or doc),
     }
 

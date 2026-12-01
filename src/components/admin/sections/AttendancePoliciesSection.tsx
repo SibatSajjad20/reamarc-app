@@ -1899,9 +1899,41 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                           className="flex items-center justify-between gap-2 rounded-lg bg-subtle border border-border px-3 py-2 text-xs"
                         >
                           <span className="font-medium text-fg truncate">{label}</span>
-                          <span className="font-numeric text-[11px] text-fg-muted whitespace-nowrap">
-                            {p.effective_from} → {p.effective_to || 'Present'}
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-numeric text-[11px] text-fg-muted whitespace-nowrap">
+                              {p.effective_from} → {p.effective_to || 'Present'}
+                            </span>
+                            {periods.length > 1 && (
+                              <button
+                                type="button"
+                                disabled={isAssigning[historyMember.id]}
+                                title={`Remove period starting ${p.effective_from}`}
+                                onClick={async () => {
+                                  try {
+                                    setIsAssigning((prev) => ({ ...prev, [historyMember.id]: true }));
+                                    const saved = await attendanceService.deleteShiftHistoryPeriod(
+                                      historyMember.id,
+                                      p.effective_from
+                                    );
+                                    const activeShiftId = saved.shift_id || memberDefaultShiftId(historyMember);
+                                    setShiftAssignments((prev) => ({ ...prev, [historyMember.id]: activeShiftId }));
+                                    setAssignmentDocs((prev) => ({
+                                      ...prev,
+                                      [historyMember.id]: { ...saved, user_id: historyMember.id, shift_id: activeShiftId },
+                                    }));
+                                    addToast('Period removed', `Removed shift period starting ${p.effective_from}.`, 'success');
+                                  } catch (err: any) {
+                                    addToast('Remove failed', err?.message || 'Could not remove shift period.', 'error');
+                                  } finally {
+                                    setIsAssigning((prev) => ({ ...prev, [historyMember.id]: false }));
+                                  }
+                                }}
+                                className="text-fg-muted hover:text-danger-fg p-1 rounded hover:bg-danger-soft/40 disabled:opacity-50 cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}

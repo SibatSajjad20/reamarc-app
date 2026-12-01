@@ -186,6 +186,53 @@ def build_updated_shift_history(
     return result
 
 
+def remove_shift_history_period(
+    existing_assign: Optional[Dict[str, Any]],
+    effective_from: str,
+    today_str: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Remove a single period by its effective_from date, recompute effective_to boundaries,
+    and return the updated top-level snapshot. Returns None if fewer than 2 periods exist
+    or the target period is not found.
+    """
+    if not isinstance(existing_assign, dict):
+        return None
+    raw_history = existing_assign.get("history")
+    if not isinstance(raw_history, list) or len(raw_history) <= 1:
+        return None
+
+    remaining = [
+        dict(item)
+        for item in raw_history
+        if isinstance(item, dict) and str(item.get("effective_from") or "").strip() != effective_from
+    ]
+    if len(remaining) == len(raw_history) or not remaining:
+        return None
+
+    remaining.sort(key=lambda p: str(p.get("effective_from") or ""))
+    history: List[Dict[str, Any]] = []
+    for idx, entry in enumerate(remaining):
+        if idx + 1 < len(remaining):
+            next_from = str(remaining[idx + 1].get("effective_from") or "").strip()
+            entry["effective_to"] = _prev_day_iso(next_from) if _is_iso_date(next_from) else None
+        else:
+            entry["effective_to"] = None
+        history.append(entry)
+
+    ref_date = today_str or history[-1]["effective_from"]
+    active = _find_history_period_for_date(history, ref_date) or history[0]
+    result: Dict[str, Any] = {
+        "shift_id": active["shift_id"],
+        "shift_name": active.get("shift_name") or active["shift_id"],
+        "effective_from": active["effective_from"],
+        "history": history,
+    }
+    if "weekday_rules" in active:
+        result["weekday_rules"] = active["weekday_rules"]
+    return result
+
+
 def resolve_shift_assignment_for_date(
     assignment: Optional[Dict[str, Any]],
     date_str: str,

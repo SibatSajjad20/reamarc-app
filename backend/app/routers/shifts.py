@@ -67,6 +67,16 @@ async def assign_shift_to_user(
     return await attendance_service.assign_user_shift(assignment, current_user)
 
 
+@router.delete("/assignments/{user_id}/history/{effective_from}", response_model=dict)
+async def delete_shift_history_period(
+    user_id: str,
+    effective_from: str,
+    current_user: dict = Depends(require_hr_or_admin),
+):
+    """Remove a specific effective-dated period from a user's shift history (HR / Admin only)."""
+    return await attendance_service.delete_user_shift_history_period(user_id, effective_from, current_user)
+
+
 @router.get("/{id}", response_model=ShiftResponse)
 async def get_shift_details(
     id: str,
