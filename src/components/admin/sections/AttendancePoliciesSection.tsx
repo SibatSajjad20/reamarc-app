@@ -127,6 +127,9 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
   const [shiftAssignments, setShiftAssignments] = useState<Record<string, string>>({});
   const [assignmentDocs, setAssignmentDocs] = useState<Record<string, ShiftAssignment>>({});
   const [patternMember, setPatternMember] = useState<AdminMember | null>(null);
+  const [historyMember, setHistoryMember] = useState<AdminMember | null>(null);
+  const [historyShiftId, setHistoryShiftId] = useState<string>('');
+  const [historyEffectiveFrom, setHistoryEffectiveFrom] = useState<string>(todayIsoLocal());
   const [searchMemberQuery, setSearchMemberQuery] = useState('');
   const [isAssigning, setIsAssigning] = useState<Record<string, boolean>>({});
   const [pendingShiftChange, setPendingShiftChange] = useState<{
@@ -1040,6 +1043,11 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                                 ? `${todayShift.start_time} — ${todayShift.end_time}`
                                 : '09:30 — 18:30'}
                             </div>
+                            {assignmentDocs[member.id]?.effective_from && (
+                              <div className="text-[10px] text-fg-muted font-numeric mt-0.5">
+                                Effective {assignmentDocs[member.id]?.effective_from}
+                              </div>
+                            )}
                             {todayResolved.auto_wfh && (
                               <div className="text-[10px] font-medium text-info-fg">Auto WFH</div>
                             )}
@@ -1054,7 +1062,7 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                                 ? `${upShift.start_time} — ${upShift.end_time}`
                                 : upcoming.shift_name || upcoming.shift_id;
                               return (
-                                <div className="text-[10px] font-medium text-fg-muted mt-0.5">
+                                <div className="text-[10px] font-medium text-accent mt-0.5">
                                   From {upcoming.effective_from}: {label}
                                 </div>
                               );
@@ -1062,14 +1070,29 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                           </td>
                           <td className="py-2 px-4 whitespace-nowrap">
                             {canEditThisRow ? (
-                              <button
-                                type="button"
-                                disabled={isAssigning[member.id]}
-                                onClick={() => setPatternMember(member)}
-                                className="px-2.5 py-1 rounded-md text-xs font-medium border border-border text-fg-2 hover:bg-hover disabled:opacity-50 cursor-pointer transition-colors"
-                              >
-                                {patterned ? 'Edit pattern' : 'Set pattern'}
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isAssigning[member.id]}
+                                  onClick={() => setPatternMember(member)}
+                                  className="px-2.5 py-1 rounded-md text-xs font-medium border border-border text-fg-2 hover:bg-hover disabled:opacity-50 cursor-pointer transition-colors"
+                                >
+                                  {patterned ? 'Edit pattern' : 'Set pattern'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isAssigning[member.id]}
+                                  onClick={() => {
+                                    setHistoryMember(member);
+                                    setHistoryShiftId(currentShiftId);
+                                    setHistoryEffectiveFrom(todayIsoLocal());
+                                  }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-medium border border-border text-fg-2 hover:bg-hover disabled:opacity-50 cursor-pointer transition-colors"
+                                  title="View or set effective-dated shift periods (e.g. different shift per month)"
+                                >
+                                  History
+                                </button>
+                              </div>
                             ) : (
                               <span
                                 className="text-fg-muted text-xs"
@@ -1826,6 +1849,151 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
           onSave={(payload) => handleSavePattern(patternMember, payload)}
         />
       )}
+
+      {/* ─── Shift History & Effective Dates Modal ─── */}
+      {historyMember && (() => {
+        const doc = assignmentDocs[historyMember.id];
+        const periods =
+          doc?.history && doc.history.length > 0
+            ? [...doc.history].sort((a, b) => a.effective_from.localeCompare(b.effective_from))
+            : doc?.shift_id
+              ? [{
+                  shift_id: doc.shift_id,
+                  shift_name: doc.shift_name,
+                  effective_from: doc.effective_from || '—',
+                  effective_to: null,
+                }]
+              : [];
+
+        return (
+          <div className="fixed inset-0 z-50 bg-overlay flex items-center justify-center p-4">
+            <div className="bg-surface rounded-xl border border-border w-full max-w-md p-6 shadow-lg space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-border">
+                <h3 className="text-sm font-semibold text-accent flex items-center gap-2">
+                  <Calendar className="w-4 h-4" />
+                  Shift History — {historyMember.full_name || (historyMember as any).name}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setHistoryMember(null)}
+                  className="text-fg-muted hover:text-fg p-1 rounded-md cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-fg">Assigned Periods</div>
+                {periods.length === 0 ? (
+                  <p className="text-xs text-fg-muted">Using department default shift.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                    {periods.map((p) => {
+                      const s = shifts.find((x) => x.id === p.shift_id);
+                      const label = s
+                        ? `${s.name} (${s.start_time} – ${s.end_time})`
+                        : p.shift_name || p.shift_id;
+                      return (
+                        <div
+                          key={`${p.effective_from}-${p.shift_id}`}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-subtle border border-border px-3 py-2 text-xs"
+                        >
+                          <span className="font-medium text-fg truncate">{label}</span>
+                          <span className="font-numeric text-[11px] text-fg-muted whitespace-nowrap">
+                            {p.effective_from} → {p.effective_to || 'Present'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5 pt-3 border-t border-border">
+                <div className="text-xs font-medium text-fg">Add / Update Shift Period</div>
+                <div className="space-y-2">
+                  <CustomSelect
+                    size="sm"
+                    value={historyShiftId}
+                    onChange={setHistoryShiftId}
+                    options={shifts.map((s) => ({
+                      value: s.id,
+                      label: `${s.name} (${s.start_time} - ${s.end_time})`,
+                    }))}
+                  />
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs text-fg-muted">Effective From</label>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+                            setHistoryEffectiveFrom(iso);
+                          }}
+                          className="text-accent hover:underline cursor-pointer"
+                        >
+                          1st of Month
+                        </button>
+                        <span className="text-fg-faint">·</span>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryEffectiveFrom(todayIsoLocal())}
+                          className="text-accent hover:underline cursor-pointer"
+                        >
+                          Today
+                        </button>
+                        <span className="text-fg-faint">·</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                            const iso = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`;
+                            setHistoryEffectiveFrom(iso);
+                          }}
+                          className="text-accent hover:underline cursor-pointer"
+                        >
+                          1st of Next Month
+                        </button>
+                      </div>
+                    </div>
+                    <CustomDatePicker
+                      value={historyEffectiveFrom}
+                      onChange={(val) => setHistoryEffectiveFrom(val || todayIsoLocal())}
+                      placeholder="Effective from date"
+                    />
+                  </div>
+                  <p className="text-[11px] text-fg-muted leading-snug">
+                    Set a past date (e.g. 2026-11-01) to restore a previous month&apos;s shift, or a future date to schedule next month&apos;s shift in advance.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setHistoryMember(null)}
+                  className="px-3.5 py-1.5 rounded-md text-xs font-medium text-fg-2 hover:bg-hover border border-border cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={!historyShiftId || !historyEffectiveFrom || isAssigning[historyMember.id]}
+                  onClick={async () => {
+                    await handleAssignUserShift(historyMember.id, historyShiftId, historyEffectiveFrom);
+                  }}
+                  className="px-3.5 py-1.5 rounded-md text-xs font-medium bg-accent hover:bg-accent-hover text-white disabled:opacity-50 cursor-pointer"
+                >
+                  {isAssigning[historyMember.id] ? 'Saving…' : 'Save Period'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ─── Shift Change Confirmation Modal ─── */}
       {pendingShiftChange && (
