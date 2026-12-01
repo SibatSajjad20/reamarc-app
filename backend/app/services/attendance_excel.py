@@ -261,19 +261,41 @@ async def generate_multi_tab_attendance_workbook(
             if a.get("user_id"):
                 assignments_by_user[a["user_id"]] = a
 
+        loaded_ids = {s.get("id") for s in all_shifts_raw if s.get("id")}
+        extra_ids: Set[str] = set()
+        for a in raw_assignments:
+            for sid in attendance_service.collect_assignment_shift_ids(a):
+                if sid not in loaded_ids:
+                    extra_ids.add(sid)
+        for recs in records_by_user.values():
+            for r in recs:
+                sid = r.get("shift_id")
+                if sid and sid not in loaded_ids:
+                    extra_ids.add(sid)
+        if extra_ids:
+            extra_shifts = await db.shifts.find({"id": {"$in": list(extra_ids)}}, {"_id": 0}).to_list(200)
+            all_shifts_raw.extend(extra_shifts)
+
     shifts_by_id = {s["id"]: ShiftResponse(**s) for s in all_shifts_raw if s.get("id")}
     std_shift_raw, hr_shift_raw = attendance_service.resolve_fallback_shifts(all_shifts_raw)
     default_std_shift = ShiftResponse(**std_shift_raw) if std_shift_raw else ShiftResponse(id="shift_std", name="Standard Shift", start_time="09:30", end_time="18:30", expected_hours=8.0)
     default_hr_shift = ShiftResponse(**hr_shift_raw) if hr_shift_raw else default_std_shift
 
-    def resolve_user_shift_fast(u_id: str, u_dept: Optional[str] = None, d_str: Optional[str] = None) -> ShiftResponse:
-        t_date = d_str or f"{year}-{month:02d}-01"
+    def resolve_user_shift_fast(
+        u_id: str,
+        u_dept: Optional[str] = None,
+        d_str: Optional[str] = None,
+        stored_shift_id: Optional[str] = None,
+    ) -> ShiftResponse:
+        t_date = d_str or f"{year}-{month:02d}-{num_days:02d}"
         assignment = assignments_by_user.get(u_id)
         if assignment:
             resolved = attendance_service.resolve_shift_assignment_for_date(assignment, t_date)
             shift_id = resolved.get("shift_id")
             if shift_id and shift_id in shifts_by_id:
                 return shifts_by_id[shift_id]
+        if stored_shift_id and stored_shift_id in shifts_by_id:
+            return shifts_by_id[stored_shift_id]
         if u_dept and str(u_dept).upper() == "HR":
             return default_hr_shift
         return default_std_shift
@@ -385,7 +407,9 @@ async def generate_multi_tab_attendance_workbook(
             rec_shift = shift
             if rec_date:
                 if rec_date not in shift_by_date:
-                    shift_by_date[rec_date] = resolve_user_shift_fast(u_id, u_dept, rec_date)
+                    shift_by_date[rec_date] = resolve_user_shift_fast(
+                        u_id, u_dept, rec_date, stored_shift_id=r.get("shift_id")
+                    )
                 rec_shift = shift_by_date[rec_date]
             cin = r.get("check_in") or r.get("punch_in")
             if cin:

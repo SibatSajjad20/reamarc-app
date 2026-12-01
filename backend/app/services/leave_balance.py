@@ -295,14 +295,14 @@ async def _in_app_usage(user_id: str, year: int) -> tuple[float, float, float, f
         resolve_fallback_shifts,
         resolve_shift_doc_for_date,
         apply_daily_calc_fields,
+        collect_assignment_shift_ids,
     )
     assignment = await db.user_shift_assignments.find_one({"user_id": user_id}, {"_id": 0})
-    override_ids = [
-        ov.get("shift_id")
-        for ov in ((assignment or {}).get("date_overrides") or [])
-        if ov.get("shift_id")
-    ]
-    shift_q = {"$or": [{"is_active": True}, {"id": {"$in": override_ids}}]} if override_ids else {"is_active": True}
+    referenced_ids = set(collect_assignment_shift_ids(assignment))
+    for r in att_docs:
+        if r.get("shift_id"):
+            referenced_ids.add(r["shift_id"])
+    shift_q = {"$or": [{"is_active": True}, {"id": {"$in": list(referenced_ids)}}]} if referenced_ids else {"is_active": True}
     all_shifts = await db.shifts.find(shift_q, {"_id": 0}).to_list(200)
     shifts_by_id = {s["id"]: s for s in all_shifts}
     std_shift, hr_shift = resolve_fallback_shifts(all_shifts)

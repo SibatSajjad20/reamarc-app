@@ -89,7 +89,11 @@ from app.services.attendance_security import (
     resolve_effective_client_ip,
     PunchSecurityResult,
 )
-from app.services.shift_assignment import resolve_shift_assignment_for_date
+from app.services.shift_assignment import (
+    build_updated_shift_history,
+    collect_assignment_shift_ids,
+    resolve_shift_assignment_for_date,
+)
 from app.services.overtime_gate import (
     checkout_gate_payload,
     classify_checkout_gate,
@@ -1381,19 +1385,40 @@ async def assign_user_shift(assignment: ShiftAssignmentRequest, current_user: di
 
     shift = found_by_id.get(assignment.shift_id)
     now_iso = datetime.now(timezone.utc).isoformat()
+    today_str = get_current_date_str()
+    effective_from = (assignment.effective_from or "").strip() or today_str
+    try:
+        datetime.strptime(effective_from, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="effective_from must be in YYYY-MM-DD format")
+
+    existing_assign = await db.user_shift_assignments.find_one({"user_id": assignment.user_id}, {"_id": 0})
+    new_shift_name = (shift or {}).get("name") or assignment.shift_id
+    new_weekday_rules = (
+        {str(key): rule.model_dump() for key, rule in assignment.weekday_rules.items()}
+        if assignment.weekday_rules is not None
+        else None
+    )
+    history_state = build_updated_shift_history(
+        existing_assign=existing_assign,
+        new_shift_id=assignment.shift_id,
+        new_shift_name=new_shift_name,
+        new_effective_from=effective_from,
+        new_weekday_rules=new_weekday_rules,
+        today_str=today_str,
+    )
+
     doc = {
         "user_id": assignment.user_id,
-        "shift_id": assignment.shift_id,
-        "shift_name": (shift or {}).get("name") or assignment.shift_id,
-        "effective_from": assignment.effective_from or get_current_date_str(),
+        "shift_id": history_state["shift_id"],
+        "shift_name": history_state["shift_name"],
+        "effective_from": history_state["effective_from"],
+        "history": history_state["history"],
         "updated_at": now_iso,
     }
-    if assignment.weekday_rules is not None:
-        doc["weekday_rules"] = {
-            str(key): rule.model_dump() for key, rule in assignment.weekday_rules.items()
-        }
+    if "weekday_rules" in history_state:
+        doc["weekday_rules"] = history_state["weekday_rules"]
     if assignment.date_overrides is not None:
-        existing_assign = await db.user_shift_assignments.find_one({"user_id": assignment.user_id}, {"_id": 0})
         preserved_sc = [
             ov for ov in (existing_assign.get("date_overrides") or [])
             if ov.get("source") == "shift_change"
@@ -1409,7 +1434,7 @@ async def assign_user_shift(assignment: ShiftAssignmentRequest, current_user: di
     )
     saved = await db.user_shift_assignments.find_one({"user_id": assignment.user_id}, {"_id": 0})
     return {
-        "message": f"Shift '{doc['shift_name']}' assigned to user '{assignment.user_id}'",
+        "message": f"Shift '{new_shift_name}' assigned to user '{assignment.user_id}' effective {effective_from}",
         **(saved or doc),
     }
 
@@ -1888,7 +1913,6 @@ async def is_wfh_approved_for_date(
         return True
     if assignment is not None:
         try:
-            from app.services.shift_assignment import resolve_shift_assignment_for_date
             if bool(resolve_shift_assignment_for_date(assignment, date_str).get("auto_wfh")):
                 return True
         except Exception:
@@ -2962,12 +2986,12 @@ async def get_my_timesheet(
         min_date = get_effective_start_date()
         employee_start = get_employee_attendance_start(user)
         assignment = await db.user_shift_assignments.find_one({"user_id": user_id}, {"_id": 0})
-        override_ids = [
-            ov.get("shift_id")
-            for ov in ((assignment or {}).get("date_overrides") or [])
-            if ov.get("shift_id")
-        ]
-        shift_q = {"$or": [{"is_active": True}, {"id": {"$in": override_ids}}]} if override_ids else {"is_active": True}
+        referenced_shift_ids = collect_assignment_shift_ids(assignment)
+        shift_q = (
+            {"$or": [{"is_active": True}, {"id": {"$in": referenced_shift_ids}}]}
+            if referenced_shift_ids
+            else {"is_active": True}
+        )
         for raw in await db.shifts.find(shift_q, {"_id": 0}).to_list(200):
             try:
                 parsed = ShiftResponse(**raw)
@@ -3432,9 +3456,8 @@ async def get_daily_matrix(
 
     needed_shift_ids = set()
     for a in all_assignments:
-        for ov in (a.get("date_overrides") or []):
-            if ov.get("date") == target_date and ov.get("shift_id"):
-                needed_shift_ids.add(ov["shift_id"])
+        for sid in collect_assignment_shift_ids(a):
+            needed_shift_ids.add(sid)
     for r in records_list:
         if r.get("shift_id"):
             needed_shift_ids.add(r["shift_id"])
@@ -3951,6 +3974,21 @@ async def get_monthly_punctuality_summary(
         if uid:
             records_by_user.setdefault(uid, []).append(r)
 
+    needed_shift_ids = set()
+    for a in all_assignments:
+        for sid in collect_assignment_shift_ids(a):
+            if sid not in shifts_by_id:
+                needed_shift_ids.add(sid)
+    for r in all_monthly_records:
+        sid = r.get("shift_id")
+        if sid and sid not in shifts_by_id:
+            needed_shift_ids.add(sid)
+    if needed_shift_ids:
+        extra_shifts = await db.shifts.find({"id": {"$in": list(needed_shift_ids)}}, {"_id": 0}).to_list(200)
+        for es in extra_shifts:
+            if es.get("id"):
+                shifts_by_id[es["id"]] = es
+
     # Batch-load company calendar events once for this month (eliminates N+1 queries in user loop)
     holidays_set = set()
     working_saturdays_set = set()
@@ -3984,21 +4022,26 @@ async def get_monthly_punctuality_summary(
         if total_working_days <= 0:
             continue
 
-        assignment = user_assignment_map.get(u_id)
-        assigned_shift_id = (assignment or {}).get("shift_id")
-        raw_shift = shifts_by_id.get(assigned_shift_id) if assigned_shift_id else None
-        if not raw_shift:
-            if str(u_dept).upper() == "HR":
-                raw_shift = hr_shift
-            else:
-                raw_shift = std_shift
-        shift_name = raw_shift.get("name", "Standard Shift") if raw_shift else "Standard Shift"
-
         records = [
             r for r in records_by_user.get(u_id, [])
             if str(r.get("date") or "") >= employee_start
             and (employee_end is None or str(r.get("date") or "") < employee_end)
         ]
+
+        assignment = user_assignment_map.get(u_id)
+        dept_fallback = hr_shift if str(u_dept).upper() == "HR" else std_shift
+        last_rec_shift_id = next(
+            (r.get("shift_id") for r in reversed(records) if r.get("shift_id")),
+            None,
+        )
+        raw_shift = resolve_shift_doc_for_date(
+            assignment,
+            end_date,
+            shifts_by_id,
+            stored_shift_id=last_rec_shift_id,
+            fallback=dept_fallback,
+        )
+        shift_name = raw_shift.get("name", "Standard Shift") if raw_shift else "Standard Shift"
 
         daily_dicts = []
         for r in records:

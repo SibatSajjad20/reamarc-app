@@ -30,9 +30,38 @@ export function resolveAssignmentForDate(
 ): { shift_id?: string; auto_wfh: boolean } {
   if (!assignment) return { auto_wfh: false };
 
-  let shiftId = assignment.shift_id;
+  let shiftId: string | undefined;
+  let weekdayRules: Record<string, WeekdayShiftRule> | undefined;
+
+  const history = assignment.history;
+  if (Array.isArray(history) && history.length > 0) {
+    let matched: (typeof history)[number] | undefined;
+    let matchedFrom = '';
+    for (const entry of history) {
+      if (!entry) continue;
+      const effFrom = (entry.effective_from || '').trim();
+      const effTo = (entry.effective_to || '').trim() || null;
+      if (effFrom && dateStr < effFrom) continue;
+      if (effTo && dateStr > effTo) continue;
+      if (!matched || effFrom >= matchedFrom) {
+        matched = entry;
+        matchedFrom = effFrom;
+      }
+    }
+    if (matched) {
+      shiftId = matched.shift_id;
+      weekdayRules = matched.weekday_rules;
+    }
+  } else {
+    const effFrom = (assignment.effective_from || '').trim();
+    if (!(effFrom && /^\d{4}-\d{2}-\d{2}$/.test(effFrom) && dateStr < effFrom)) {
+      shiftId = assignment.shift_id;
+      weekdayRules = assignment.weekday_rules;
+    }
+  }
+
   let autoWfh = false;
-  const rule = assignment.weekday_rules?.[weekdayKeyFromIso(dateStr)];
+  const rule = weekdayRules?.[weekdayKeyFromIso(dateStr)];
   if (rule?.shift_id) shiftId = rule.shift_id;
   if (typeof rule?.auto_wfh === 'boolean') autoWfh = rule.auto_wfh;
 

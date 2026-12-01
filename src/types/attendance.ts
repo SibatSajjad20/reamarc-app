@@ -565,6 +565,14 @@ export interface DateShiftOverride {
   custom_end?: string;
 }
 
+export interface ShiftAssignmentPeriod {
+  shift_id: string;
+  shift_name?: string;
+  effective_from: string;
+  effective_to?: string | null;
+  weekday_rules?: Record<string, WeekdayShiftRule>;
+}
+
 export interface ShiftAssignment {
   user_id: string;
   shift_id: string;
@@ -572,6 +580,7 @@ export interface ShiftAssignment {
   effective_from?: string;
   weekday_rules?: Record<string, WeekdayShiftRule>;
   date_overrides?: DateShiftOverride[];
+  history?: ShiftAssignmentPeriod[];
 }
 
 export interface MissedPunchInquiry {

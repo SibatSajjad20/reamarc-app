@@ -134,6 +134,7 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
     newShiftId: string;
     newShiftName: string;
     currentShiftName: string;
+    effectiveFrom: string;
   } | null>(null);
   const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState(true);
@@ -330,20 +331,26 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
     }
   };
 
-  const handleAssignUserShift = async (userId: string, shiftId: string) => {
+  const handleAssignUserShift = async (userId: string, shiftId: string, effectiveFrom?: string) => {
     try {
       setIsAssigning((prev) => ({ ...prev, [userId]: true }));
-      setShiftAssignments((prev) => ({ ...prev, [userId]: shiftId }));
 
-      const saved = await attendanceService.assignShift({ user_id: userId, shift_id: shiftId });
+      const saved = await attendanceService.assignShift({
+        user_id: userId,
+        shift_id: shiftId,
+        effective_from: effectiveFrom || todayIsoLocal(),
+      });
+      const activeShiftId = saved.shift_id || shiftId;
+      setShiftAssignments((prev) => ({ ...prev, [userId]: activeShiftId }));
       setAssignmentDocs((prev) => ({
         ...prev,
-        [userId]: { ...prev[userId], ...saved, user_id: userId, shift_id: shiftId },
+        [userId]: { ...prev[userId], ...saved, user_id: userId, shift_id: activeShiftId },
       }));
       const targetShift = shifts.find((s) => s.id === shiftId);
+      const effLabel = effectiveFrom ? ` effective ${effectiveFrom}` : '';
       addToast(
         'Shift assigned',
-        `Assigned ${targetShift?.name || 'shift'} to employee successfully.`,
+        `Assigned ${targetShift?.name || 'shift'}${effLabel} successfully.`,
         'success'
       );
     } catch (err: any) {
@@ -371,14 +378,15 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
       newShiftId,
       newShiftName: newShiftObj ? `${newShiftObj.name} (${newShiftObj.start_time} - ${newShiftObj.end_time})` : newShiftId,
       currentShiftName: currentShiftObj ? `${currentShiftObj.name} (${currentShiftObj.start_time} - ${currentShiftObj.end_time})` : 'Department Default',
+      effectiveFrom: todayIsoLocal(),
     });
   };
 
   const handleConfirmShiftChange = async () => {
     if (!pendingShiftChange) return;
-    const { member, newShiftId } = pendingShiftChange;
+    const { member, newShiftId, effectiveFrom } = pendingShiftChange;
     setPendingShiftChange(null);
-    await handleAssignUserShift(member.id, newShiftId);
+    await handleAssignUserShift(member.id, newShiftId, effectiveFrom);
   };
 
   const memberDefaultShiftId = (member: AdminMember) => {
@@ -1035,6 +1043,22 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                             {todayResolved.auto_wfh && (
                               <div className="text-[10px] font-medium text-info-fg">Auto WFH</div>
                             )}
+                            {(() => {
+                              const today = todayIsoLocal();
+                              const upcoming = (assignmentDocs[member.id]?.history || [])
+                                .filter((p) => p.effective_from > today)
+                                .sort((a, b) => a.effective_from.localeCompare(b.effective_from))[0];
+                              if (!upcoming) return null;
+                              const upShift = shifts.find((s) => s.id === upcoming.shift_id);
+                              const label = upShift
+                                ? `${upShift.start_time} — ${upShift.end_time}`
+                                : upcoming.shift_name || upcoming.shift_id;
+                              return (
+                                <div className="text-[10px] font-medium text-fg-muted mt-0.5">
+                                  From {upcoming.effective_from}: {label}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="py-2 px-4 whitespace-nowrap">
                             {canEditThisRow ? (
@@ -1832,6 +1856,52 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
               <div className="text-accent font-medium">
                 New Shift: <span>{pendingShiftChange.newShiftName}</span>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-fg">Effective From</label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingShiftChange((prev) =>
+                        prev ? { ...prev, effectiveFrom: todayIsoLocal() } : prev
+                      )
+                    }
+                    className="text-accent hover:underline cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <span className="text-fg-faint">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                      const iso = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`;
+                      setPendingShiftChange((prev) =>
+                        prev ? { ...prev, effectiveFrom: iso } : prev
+                      );
+                    }}
+                    className="text-accent hover:underline cursor-pointer"
+                  >
+                    1st of Next Month
+                  </button>
+                </div>
+              </div>
+              <CustomDatePicker
+                value={pendingShiftChange.effectiveFrom}
+                onChange={(val) =>
+                  setPendingShiftChange((prev) =>
+                    prev ? { ...prev, effectiveFrom: val || todayIsoLocal() } : prev
+                  )
+                }
+                placeholder="Effective from date"
+              />
+              <p className="text-[11px] text-fg-muted leading-snug">
+                Past attendance before this date will keep the previous shift and will not be recalculated.
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-border">
