@@ -47,3 +47,12 @@ export function isCompanyModuleEnabled(user: ModuleUser, key: CompanyModuleKey |
 export function showWonDealClientWorkspaceCta(user: ModuleUser): boolean {
   return isCompanyModuleEnabled(user, 'sales') && isCompanyModuleEnabled(user, 'active_clients');
 }
+
+export function canLoadCompanyWorkspaces(user: ModuleUser): boolean {
+  return (
+    isCompanyModuleEnabled(user, 'active_clients') ||
+    isCompanyModuleEnabled(user, 'content_calendar') ||
+    isCompanyModuleEnabled(user, 'website') ||
+    isCompanyModuleEnabled(user, 'ads')
+  );
+}

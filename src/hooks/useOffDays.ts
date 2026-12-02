@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { attendanceService } from '../services/attendanceService';
+import { useAuth } from '../context/AuthContext';
+import { isCompanyModuleEnabled } from '../utils/companyModules';
 import {
   classifyOffDay,
   nearestPastWorkdayIso,
@@ -8,9 +10,21 @@ import {
 } from '../utils/offDays';
 import { registerCacheClearer } from '../utils/cacheBus';
 
+function useOptionalAuth() {
+  try {
+    return useAuth();
+  } catch {
+    return null;
+  }
+}
+
 interface MonthKey {
   year: number;
   month: number;
+}
+
+export interface UseOffDaysOptions {
+  enabled?: boolean;
 }
 
 interface OffDaysCacheValue {
@@ -23,13 +37,18 @@ interface OffDaysCacheValue {
 const offDaysCache = new Map<string, OffDaysCacheValue>();
 registerCacheClearer(() => offDaysCache.clear());
 
-export function useOffDays(extraMonths?: MonthKey[], companyId = 'unknown') {
-  const cacheKey = `${companyId}:${(extraMonths || []).map((m) => `${m.year}-${m.month}`).join(',')}`;
-  const cached = offDaysCache.get(cacheKey);
+export function useOffDays(extraMonths?: MonthKey[], companyId?: string, options?: UseOffDaysOptions) {
+  const auth = useOptionalAuth();
+  const resolvedCompanyId = companyId ?? auth?.user?.company_id ?? 'unknown';
+  const attendanceModuleEnabled = auth?.user ? isCompanyModuleEnabled(auth.user, 'attendance') : true;
+  const shouldFetch = (options?.enabled ?? true) && attendanceModuleEnabled;
+
+  const cacheKey = `${resolvedCompanyId}:${(extraMonths || []).map((m) => `${m.year}-${m.month}`).join(',')}`;
+  const cached = shouldFetch ? offDaysCache.get(cacheKey) : undefined;
   const [holidays, setHolidays] = useState<Set<string>>(() => new Set(cached?.holidays || []));
   const [workingSaturdays, setWorkingSaturdays] = useState<Set<string>>(() => new Set(cached?.workingSaturdays || []));
   const [holidayTitles, setHolidayTitles] = useState<Record<string, string>>(() => cached?.holidayTitles || {});
-  const [ready, setReady] = useState(Boolean(cached));
+  const [ready, setReady] = useState(Boolean(cached) || !shouldFetch);
 
   const years = useMemo(() => {
     const currentYear = new Date().getFullYear();
@@ -39,6 +58,13 @@ export function useOffDays(extraMonths?: MonthKey[], companyId = 'unknown') {
   }, [extraMonths]);
 
   useEffect(() => {
+    if (!shouldFetch) {
+      setHolidays(new Set());
+      setWorkingSaturdays(new Set());
+      setHolidayTitles({});
+      setReady(true);
+      return;
+    }
     const warm = offDaysCache.get(cacheKey);
     if (warm && Date.now() - warm.fetchedAt < 60_000) {
       setHolidays(new Set(warm.holidays));
@@ -101,7 +127,7 @@ export function useOffDays(extraMonths?: MonthKey[], companyId = 'unknown') {
     return () => {
       cancelled = true;
     };
-  }, [years, cacheKey]);
+  }, [years, cacheKey, shouldFetch]);
 
   const getOffDay = useCallback(
     (iso?: string | null): OffDayInfo => {

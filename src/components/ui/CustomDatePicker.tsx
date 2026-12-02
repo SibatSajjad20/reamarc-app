@@ -95,7 +95,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   const generatedId = useId();
   const pickerId = id || (label || error ? generatedId : undefined);
   const errorId = error && pickerId ? `${pickerId}-error` : undefined;
-  const { getOffDay } = useOffDays();
+  const { getOffDay } = useOffDays(undefined, undefined, { enabled: offDayMode !== 'none' });
   const [isOpen, setIsOpen] = useState(false);
 
   // Month navigation view state

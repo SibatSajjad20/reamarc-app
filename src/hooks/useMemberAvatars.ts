@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { adminService } from '../services/adminService';
 import { crmService } from '../services/crmService';
 import { useAuth } from '../context/AuthContext';
+import { isCompanyModuleEnabled } from '../utils/companyModules';
 import type { AdminMember } from '../types/admin';
 import type { CrmAssignee } from '../types/crm';
 
@@ -11,6 +12,7 @@ let inFlightAssigneeFetch: Promise<CrmAssignee[]> | null = null;
 export function useMemberAvatars() {
   const { user } = useAuth();
   const isAdminOrHr = user?.role === 'admin' || user?.role === 'hr';
+  const salesModuleEnabled = isCompanyModuleEnabled(user, 'sales');
 
   const [members, setMembers] = useState<AdminMember[]>(() => {
     return isAdminOrHr ? adminService.getCachedMembers()?.data || [] : [];
@@ -44,7 +46,7 @@ export function useMemberAvatars() {
         .finally(() => {
           inFlightAdminFetch = null;
         });
-    } else {
+    } else if (salesModuleEnabled) {
       const cached = crmService.getCachedAssignees()?.data;
       if (cached && cached.length > 0) {
         setAssignees(cached);
@@ -68,7 +70,7 @@ export function useMemberAvatars() {
           inFlightAssigneeFetch = null;
         });
     }
-  }, [isAdminOrHr]);
+  }, [isAdminOrHr, salesModuleEnabled]);
 
   const getAvatarUrl = useCallback(
     (userId?: string | null, name?: string | null): string | null => {

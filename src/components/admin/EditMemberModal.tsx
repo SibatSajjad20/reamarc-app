@@ -20,6 +20,7 @@ import type { AdminMember, EmploymentType, UpdateMemberPayload } from '../../typ
 import type { Workspace } from '../../types';
 import { workspaceService } from '../../services/workspaceService';
 import { useAuth } from '../../context/AuthContext';
+import { canLoadCompanyWorkspaces } from '../../utils/companyModules';
 import { looksLikeEmail, normalizePhoneForSave, phoneForInput } from '../../utils/phone';
 import { focusFirstError } from '../../utils/formFocus';
 import { cn } from '../../lib/utils';
@@ -122,7 +123,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   }, [isOpen, member]);
 
   useEffect(() => {
-    if (!isOpen || role !== 'client') return;
+    if (!isOpen || role !== 'client' || !canLoadCompanyWorkspaces(user)) return;
     let cancelled = false;
     workspaceService
       .getWorkspaces()
@@ -135,7 +136,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, role]);
+  }, [isOpen, role, user]);
 
   const handleCopyPassword = () => {
     if (!password) return;

@@ -103,12 +103,13 @@ describe('App company modules', () => {
     window.history.pushState({}, '', '/dashboard');
   });
 
-  it('does not mount TaskChatWidget for DataViz and redirects off dashboard', async () => {
+  it('does not mount TaskChatWidget or DashboardView for DataViz when dashboard/tasks are disabled', async () => {
     render(<App />);
     expect(screen.queryByTestId('task-chat-widget')).toBeNull();
+    expect(screen.queryByText('dashboard')).toBeNull();
   });
 
-  it('mounts TaskChatWidget for Reamarc', () => {
+  it('mounts TaskChatWidget and DashboardView for Reamarc', () => {
     authState.user = {
       id: 'cm_test_rm_admin',
       role: 'admin',
@@ -117,6 +118,7 @@ describe('App company modules', () => {
     };
     render(<App />);
     expect(screen.getByTestId('task-chat-widget')).toBeTruthy();
+    expect(screen.getByText('dashboard')).toBeTruthy();
   });
 
   it.each([

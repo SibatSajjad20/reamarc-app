@@ -302,9 +302,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (currentView === 'portal') setIsPortalExpanded(true);
   }, [currentView]);
 
+  const dailyLogCompanyEnabled = isCompanyModuleEnabled(user, 'daily_log');
+  const dailyLogPermDisabled = user?.permissions?.modules?.daily_log === false;
+
   const fetchBadge = useCallback(() => {
     const role = user?.role;
-    if (!role || !['team_member', 'team_lead', 'hr'].includes(role) || user?.permissions?.modules?.daily_log === false) {
+    if (
+      !role ||
+      !['team_member', 'team_lead', 'hr'].includes(role) ||
+      !dailyLogCompanyEnabled ||
+      dailyLogPermDisabled
+    ) {
       setRequestCount(0);
       return;
     }
@@ -316,7 +324,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       .catch(() => {
         setRequestCount(0);
       });
-  }, [user?.role]);
+  }, [user?.role, dailyLogCompanyEnabled, dailyLogPermDisabled]);
 
   useEffect(() => {
     fetchBadge();

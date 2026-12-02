@@ -244,6 +244,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
   const [requestModalTab, setRequestModalTab] = useState<'leave' | 'short_leave' | 'wfh' | 'regularization'>('leave');
 
   // Weekly Leaderboard position badge (non-admin members when Leaderboard module is enabled)
+  const attendanceModuleOn = isCompanyModuleEnabled(user, 'attendance');
+  const dailyLogModuleOn = isCompanyModuleEnabled(user, 'daily_log');
+  const salesModuleOn = isCompanyModuleEnabled(user, 'sales');
   const leaderboardEnabled = isCompanyModuleEnabled(user, 'leaderboard') && !isAdmin;
   const [myLeaderboardRank, setMyLeaderboardRank] = useState<LeaderboardMyRank | null>(null);
 
@@ -362,7 +365,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
   // 1. Load Today Attendance & Timesheet (Non-admin)
   const loadAttendance = useCallback(async () => {
     const effAttendance = isAdmin || (user?.effective_access ? !!user.effective_access.attendance : perms.canAccessAttendance);
-    if (isAdmin || !effAttendance || !perms.isAttendanceTracked) {
+    if (isAdmin || !attendanceModuleOn || !effAttendance || !perms.isAttendanceTracked) {
       return;
     }
     setIsLoadingAttendance(true);
@@ -383,11 +386,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
     } finally {
       setIsLoadingAttendance(false);
     }
-  }, [isAdmin, perms.canAccessAttendance, perms.isAttendanceTracked, currentYear, currentMonth]);
+  }, [isAdmin, attendanceModuleOn, perms.canAccessAttendance, perms.isAttendanceTracked, currentYear, currentMonth]);
 
   // 2. Load Matrix Data (Admin & HR only)
   const loadMatrix = useCallback(async () => {
-    if (!isAdmin && !isHR) {
+    if ((!isAdmin && !isHR) || !attendanceModuleOn) {
       setIsLoadingTeamMatrix(false);
       return;
     }
@@ -400,7 +403,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
     } finally {
       setIsLoadingTeamMatrix(false);
     }
-  }, [isAdmin, isHR, todayIso, matrixData]);
+  }, [isAdmin, isHR, attendanceModuleOn, todayIso, matrixData]);
 
   // 3. Load Management Inboxes & Approvals (Admin, Ops, HR)
   const loadManagementData = useCallback(async () => {
@@ -408,10 +411,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
 
     try {
       const promises: Promise<any>[] = [
-        attendanceService.getPendingRequests().catch(() => []),
-        attendanceService.getMissedPunchInquiries({ status: 'pending' }).catch(() => []),
+        attendanceModuleOn ? attendanceService.getPendingRequests().catch(() => []) : Promise.resolve([]),
+        attendanceModuleOn ? attendanceService.getMissedPunchInquiries({ status: 'pending' }).catch(() => []) : Promise.resolve([]),
       ];
-      if (isAdmin) {
+      if (isAdmin && dailyLogModuleOn) {
         promises.push(logExceptionService.getSnapshot(undefined, 'week').catch(() => null));
       }
 
@@ -422,21 +425,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
         setWeekSnapshot(snap);
       }
     } catch {}
-  }, [isAdmin, isOps, isHR]);
+  }, [isAdmin, isOps, isHR, attendanceModuleOn, dailyLogModuleOn]);
 
   // 4. Load Non-Management Needs Attention items
   const loadLoggerNeedsAttention = useCallback(async () => {
     if (isAdmin) return;
 
-    const canSelfTrackAttendance = perms.canAccessAttendance && perms.isAttendanceTracked;
-    const canSelfTrackLogs = isLogger && perms.canAccessDailyLog && perms.isDailyLogTracked;
+    const canSelfTrackAttendance = attendanceModuleOn && perms.canAccessAttendance && perms.isAttendanceTracked;
+    const canSelfTrackLogs = dailyLogModuleOn && isLogger && perms.canAccessDailyLog && perms.isDailyLogTracked;
 
     try {
       const promises: Promise<any>[] = [
         canSelfTrackAttendance
           ? attendanceService.getMyPendingMissedPunchInquiries().catch(() => [])
           : Promise.resolve([]),
-        (isHR || isLead) ? logExceptionService.getInbox().catch(() => []) : Promise.resolve([]),
+        dailyLogModuleOn && (isHR || isLead) ? logExceptionService.getInbox().catch(() => []) : Promise.resolve([]),
         canSelfTrackLogs
           ? Promise.all([
               dailyLogService.getMyLogActivity(7).catch(() => null),
@@ -447,7 +450,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
 
       const [inquiries, inbox, [act, dt]] = await Promise.all(promises);
       setMyPendingInquiries(inquiries || []);
-      if (isHR || isLead) {
+      if (dailyLogModuleOn && (isHR || isLead)) {
         setLogExceptionsInboxCount(inbox?.length || 0);
       }
       if (canSelfTrackLogs) {
@@ -455,12 +458,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
         setDayTarget(dt);
       }
     } catch {}
-  }, [isAdmin, isHR, isLead, isLogger, perms.canAccessAttendance, perms.isAttendanceTracked, perms.canAccessDailyLog, perms.isDailyLogTracked, todayIso]);
+  }, [isAdmin, isHR, isLead, isLogger, attendanceModuleOn, dailyLogModuleOn, perms.canAccessAttendance, perms.isAttendanceTracked, perms.canAccessDailyLog, perms.isDailyLogTracked, todayIso]);
 
   // 5. Load Weekly Stat Strips (Logged)
   const loadWeeklyStats = useCallback(async () => {
     const effDailyLog = isAdmin || (user?.effective_access ? !!user.effective_access.daily_log : perms.canAccessDailyLog);
-    if (isAdmin || !isLogger || !user?.id || !effDailyLog || !perms.isDailyLogTracked) return;
+    if (isAdmin || !dailyLogModuleOn || !isLogger || !user?.id || !effDailyLog || !perms.isDailyLogTracked) return;
 
     const startIso = weekDates[0]?.date;
     const endIso = todayIso;
@@ -507,7 +510,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
       setWeeklyLoggedDays(stripDays);
       setPastDaysLoggedCount(pastLoggedCount);
     } catch {}
-  }, [isAdmin, isLogger, user?.id, weekDates, todayIso, todayAttendance?.shift?.expected_hours, stableIsDateOff, perms.canAccessDailyLog, perms.isDailyLogTracked]);
+  }, [isAdmin, dailyLogModuleOn, isLogger, user?.id, weekDates, todayIso, todayAttendance?.shift?.expected_hours, stableIsDateOff, perms.canAccessDailyLog, perms.isDailyLogTracked]);
 
   // Operations: derive worked timesheet records from timesheetData
   useEffect(() => {
@@ -590,7 +593,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
 
   // 7. Team Hours (Team lead only, §3b)
   const loadTeamHours = useCallback(async () => {
-    if (!isLead) return;
+    if (!isLead || !dailyLogModuleOn) return;
     setIsLoadingTeamHours(true);
 
     const daysCount = teamHoursRange === '7D' ? 7 : teamHoursRange === '14D' ? 14 : 30;
@@ -610,7 +613,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
     } finally {
       setIsLoadingTeamHours(false);
     }
-  }, [isLead, teamHoursRange, today, todayIso]);
+  }, [isLead, dailyLogModuleOn, teamHoursRange, today, todayIso]);
 
   // 8. My Hours Chart (HR, Members, or Leads with no team, §3c)
   const loadMyHours = useCallback(async () => {
@@ -630,8 +633,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
     const startIso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
 
     try {
-      const effAttendance = isAdmin || (user?.effective_access ? !!user.effective_access.attendance : perms.canAccessAttendance);
-      const effDailyLog = isAdmin || (user?.effective_access ? !!user.effective_access.daily_log : perms.canAccessDailyLog);
+      const effAttendance = attendanceModuleOn && (isAdmin || (user?.effective_access ? !!user.effective_access.attendance : perms.canAccessAttendance));
+      const effDailyLog = dailyLogModuleOn && (isAdmin || (user?.effective_access ? !!user.effective_access.daily_log : perms.canAccessDailyLog));
       if (!effAttendance && !effDailyLog) return;
 
       // 1. Worked hours from timesheet (query months touched)
@@ -698,7 +701,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
     } catch {} finally {
       setIsLoadingMyHours(false);
     }
-  }, [isAdmin, isOps, isLead, myHoursRange, today, todayIso, user?.id, stableIsDateOff]);
+  }, [isAdmin, isOps, isLead, attendanceModuleOn, dailyLogModuleOn, myHoursRange, today, todayIso, user?.id, stableIsDateOff]);
 
   // 9. Load Pipeline Stage Cards & Pipeline Needs Attention items via /dashboard/summary
   const loadPipelineStageCards = useCallback(async (force = false) => {
@@ -837,10 +840,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
       return;
     }
 
+    let cancelled = false;
+    let idleHandle: number | null = null;
+    let timeoutHandle: number | null = null;
+    const ric = window.requestIdleCallback?.bind(window);
+
     async function init() {
       await loadBootstrap();
-      const ric = window.requestIdleCallback?.bind(window);
+      if (cancelled) return;
       const loadSecondary = () => {
+        if (cancelled) return;
         void Promise.allSettled([
           loadPipelineStageCards(),
           loadMatrix(),
@@ -852,19 +861,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
         ]);
       };
       if (typeof ric === 'function') {
-        ric(loadSecondary, { timeout: 2500 });
+        idleHandle = ric(loadSecondary, { timeout: 2500 });
       } else {
-        window.setTimeout(loadSecondary, 1500);
+        timeoutHandle = window.setTimeout(loadSecondary, 1500);
       }
     }
 
     void init();
+    return () => {
+      cancelled = true;
+      if (idleHandle !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== null) {
+        window.clearTimeout(timeoutHandle);
+      }
+    };
   // Only re-run if the active user or role changes, NEVER on internal state updates
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, role]);
 
   useEffect(() => {
-    if (!perms.canApproveWonDeal) {
+    if (!perms.canApproveWonDeal || !salesModuleOn) {
       setPendingWonDealsCount(0);
       return;
     }
@@ -883,7 +901,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [perms.canApproveWonDeal, user?.id]);
+  }, [perms.canApproveWonDeal, salesModuleOn, user?.id]);
 
   // 2. Range change for Team Hours (§3b)
   const isFirstMountTeamRange = useRef(true);

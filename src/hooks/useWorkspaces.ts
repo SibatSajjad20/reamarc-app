@@ -4,8 +4,20 @@ import { workspaceService, type WorkspaceCreatePayload, type WorkspaceUpdatePayl
 import { useAsync } from './useAsync';
 import { apiClient } from '../services/apiClient';
 import { useCacheInvalidation } from '../utils/cacheBus';
+import { useAuth } from '../context/AuthContext';
+import { canLoadCompanyWorkspaces } from '../utils/companyModules';
+
+function useOptionalAuth() {
+  try {
+    return useAuth();
+  } catch {
+    return null;
+  }
+}
 
 export function useWorkspaces(enabled: boolean = true) {
+  const auth = useOptionalAuth();
+  const effectiveEnabled = enabled && (!auth?.user || canLoadCompanyWorkspaces(auth.user));
   const cachedWorkspaces = workspaceService.getCachedWorkspaces();
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => {
     if (cachedWorkspaces?.data) {
@@ -23,7 +35,7 @@ export function useWorkspaces(enabled: boolean = true) {
     return null;
   });
 
-  const fetchFn = useCallback(() => (enabled ? workspaceService.getWorkspaces() : Promise.resolve([])), [enabled]);
+  const fetchFn = useCallback(() => (effectiveEnabled ? workspaceService.getWorkspaces() : Promise.resolve([])), [effectiveEnabled]);
   const { isLoading, error, execute } = useAsync(fetchFn);
 
   const setSelectedWorkspace = useCallback((ws: Workspace | null) => {
@@ -39,7 +51,7 @@ export function useWorkspaces(enabled: boolean = true) {
   }, []);
 
   const fetchWorkspaces = useCallback(async () => {
-    if (!enabled) return;
+    if (!effectiveEnabled) return;
     const data = await execute();
     if (data) {
       const sorted = [...data].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
@@ -55,7 +67,7 @@ export function useWorkspaces(enabled: boolean = true) {
     } else {
       setWorkspaces([]);
     }
-  }, [enabled, execute]);
+  }, [effectiveEnabled, execute]);
 
   useEffect(() => {
     fetchWorkspaces();

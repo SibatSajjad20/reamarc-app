@@ -301,6 +301,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.removeItem('reamarc_impersonation_token');
         localStorage.removeItem('reamarc_active_view');
         localStorage.removeItem('reamarc_last_brand');
+        delete (window as any).__reamarc_module_disabled_toast;
         // Do NOT clear reamarc-theme — browser theme must survive sign-out for login/loader.
         // One navigation to this host's login AFTER the logout response (cookies cleared).
         const loginUrl = `${window.location.origin}/login`;
@@ -333,6 +334,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearAllAppCaches();
 
       if (typeof window !== 'undefined') {
+        delete (window as any).__reamarc_module_disabled_toast;
         try {
           const toRemove: string[] = [];
           for (let i = 0; i < localStorage.length; i++) {

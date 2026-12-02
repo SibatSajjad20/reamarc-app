@@ -18,7 +18,7 @@ import { useWorkspaces } from './hooks/useWorkspaces';
 import { usePermissions } from './hooks/usePermissions';
 import { viewFromNotificationPath } from './utils/notificationRoute';
 import { setTaskCountsEnabled, useTaskCounts } from './hooks/useTaskCounts';
-import { isCompanyModuleEnabled } from './utils/companyModules';
+import { canLoadCompanyWorkspaces, isCompanyModuleEnabled } from './utils/companyModules';
 import { TaskChatWidget } from './components/task-manager/TaskChatWidget';
 import { showDesktopPopup } from './services/webPushService';
 import { useAdAccounts } from './hooks/useAdAccounts';
@@ -755,14 +755,7 @@ function AppInner() {
 
   const {
     workspaces,
-  } = useWorkspaces(
-    Boolean(user) && (
-      isCompanyModuleEnabled(user, 'active_clients')
-      || isCompanyModuleEnabled(user, 'content_calendar')
-      || isCompanyModuleEnabled(user, 'website')
-      || isCompanyModuleEnabled(user, 'ads')
-    ),
-  );
+  } = useWorkspaces(Boolean(user) && canLoadCompanyWorkspaces(user));
 
   const {
     adAccounts,
@@ -1098,7 +1091,7 @@ function AppInner() {
               </div>
             }
           >
-          {currentView === 'dashboard' && !isClient && (
+          {currentView === 'dashboard' && !isClient && canSeeDashboard && (
             <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden view-enter">
               <DashboardView
                 onNavigateView={handleSelectView}
