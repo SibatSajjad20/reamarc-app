@@ -20,9 +20,14 @@ class LeaderboardRow(BaseModel):
     shift_completion_pct: float = 0.0
     accuracy_pct: float = 0.0
     over_logged_hours: float = 0.0
+    under_logged_hours: Optional[float] = 0.0
     streak: int = 0
     trend: int = 0
     missing_checkout_days: int = 0
+    settled_days: int = 0
+    counted_days: int = 0
+    pending_days: int = 0
+    missed_days: int = 0
     is_current_user: bool = False
 
 
@@ -32,6 +37,28 @@ class LeaderboardNoActivityMember(BaseModel):
     avatar_url: Optional[str] = None
     role: str
     department: str
+    pending_days: int = 0
+    missing_checkout_days: int = 0
+
+
+class LeaderboardNotEnoughDaysMember(BaseModel):
+    user_id: str
+    name: str
+    avatar_url: Optional[str] = None
+    role: str
+    department: str
+    settled_days: int = 0
+    min_settled_days: int = 0
+    pending_days: int = 0
+    missing_checkout_days: int = 0
+
+
+class LeaderboardMyStatus(BaseModel):
+    state: Literal["ranked", "not_enough_days", "no_activity", "excluded"]
+    settled_days: int = 0
+    min_settled_days: int = 0
+    pending_days: int = 0
+    missing_checkout_days: int = 0
 
 
 class LeaderboardTopDepartment(BaseModel):
@@ -56,6 +83,7 @@ class LeaderboardMyRank(BaseModel):
     gap_hours: Optional[float] = None
     gap_value: Optional[float] = None
     progress_pct: float = Field(default=100.0, ge=0.0, le=100.0)
+    tied_on_metric: bool = False
 
 
 class LeaderboardResponse(BaseModel):
@@ -68,7 +96,11 @@ class LeaderboardResponse(BaseModel):
     department: Optional[str] = None
     departments: List[str] = Field(default_factory=list)
     rows: List[LeaderboardRow] = Field(default_factory=list)
+    not_enough_days: List[LeaderboardNotEnoughDaysMember] = Field(default_factory=list)
     no_activity: List[LeaderboardNoActivityMember] = Field(default_factory=list)
     summary: LeaderboardSummary
     me: Optional[LeaderboardMyRank] = None
+    my_status: Optional[LeaderboardMyStatus] = None
+    min_settled_days: int = 0
+    provisional: bool = False
     show_raw_hours: bool = True

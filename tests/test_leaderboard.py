@@ -249,7 +249,8 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
     caller = {"id": "u_bob", "company_id": "comp_a", "role": "admin", "company_modules": ["leaderboard"]}
 
     with patch("app.services.workdays.get_database", return_value=tdb):
-        # 1. Logged hours: Alice (24h, #1), Bob (18h, #2), Carol (18h, #2 — tied, alphabetical)
+        # 1. Logged hours: Alice (24h, #1); Bob & Carol tie on 18h -> tie-break on shift %:
+        #    Carol 16/16 = 100% (Wed is today & not checked out -> PENDING, excluded) beats Bob 18/24 = 75%.
         res = await get_leaderboard(
             current_user=caller,
             period="week",
@@ -257,23 +258,29 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
             db=tdb,
             today_override=date(2026, 11, 25),
         )
-        assert [r.user_id for r in res.rows] == ["u_alice", "u_bob", "u_carol"]
-        assert [r.rank for r in res.rows] == [1, 2, 2]
-        # Trend: Alice moved from #2 -> #1 (+1); Bob moved from #1 -> #2 (-1); Carol moved #3 -> #2 (+1)
-        assert [r.trend for r in res.rows] == [1, -1, 1]
+        assert [r.user_id for r in res.rows] == ["u_alice", "u_carol", "u_bob"]
+        assert [r.rank for r in res.rows] == [1, 2, 3]
+        # Trend: previous window Fri 11-20..Sun 11-22 has 2 company workdays (Fri + working Sat) so its
+        # minimum is 2 settled days; everyone has only Fri -> nobody eligible in prev -> trend 0.
+        assert [r.trend for r in res.rows] == [0, 0, 0]
         # No-checkout day on Carol counted as 0 (16h, NOT 25.5h) and flagged
         carol = next(r for r in res.rows if r.user_id == "u_carol")
         assert carol.time_at_work == 16.0
-        assert carol.missing_checkout_days == 1
+        # Wed 11-25 is *today* with no checkout -> PENDING (not yet a missing checkout)
+        assert carol.missing_checkout_days == 0
+        assert carol.pending_days == 1
+        assert carol.settled_days == 2
         # Symmetric accuracy penalizes Carol's +2h over-log (18h logged vs 16h at_work -> 87.5%)
         assert carol.accuracy_pct == 87.5
         assert carol.over_logged_hours == 2.0
         # Caller sticky rank info
         assert res.me is not None
         assert res.me.row.user_id == "u_bob"
-        assert res.me.next_rank == 1
-        assert res.me.next_rank_name == "Alice Khan"
-        assert res.me.gap_hours == 6.0
+        # Bob is #3, tied with #2 Carol on hours (lost on the shift-% tie-break) -> 0h gap
+        assert res.me.row.rank == 3
+        assert res.me.next_rank == 2
+        assert res.me.next_rank_name == "Carol Malik"
+        assert res.me.gap_hours == 0.0
         # No sensitive fields in serialized payload
         dumped = res.model_dump()
         for row in dumped["rows"]:
@@ -468,8 +475,13 @@ async def test_excluded_members_and_no_activity_and_department_all():
     ranked_ids = [r.user_id for r in res.rows]
     assert "u_alice" not in ranked_ids
     assert "u_idle" not in ranked_ids
-    assert ranked_ids == ["u_bob", "u_carol"]
+    # Bob & Carol tie on 18h; Carol wins the shift-% tie-break (100% vs 75%)
+    assert ranked_ids == ["u_carol", "u_bob"]
     assert res.me is None
+    # Excluded Alice must not leak into any bucket
+    assert "u_alice" not in [m.user_id for m in res.not_enough_days]
+    assert "u_alice" not in [m.user_id for m in res.no_activity]
+    assert res.my_status is not None and res.my_status.state == "excluded"
 
     # Excluded Alice's 24h must NOT be in team_total_hours (Bob 18h + Carol 18h = 36h)
     assert res.summary.team_total_hours == 36.0
@@ -612,6 +624,10 @@ async def test_admins_never_included_and_access_leaderboard_switch_controls_memb
     assert "u_carol" not in ids
     assert ids == ["u_alice", "u_bob"]
     assert res.me is None
+    # Admin / default-off operations / access-off Carol must not appear in ANY bucket
+    other_ids = [m.user_id for m in res.not_enough_days] + [m.user_id for m in res.no_activity]
+    for hidden in ("u_admin_boss", "u_ops_user", "u_carol"):
+        assert hidden not in other_ids
 
     # Explicitly enabling operations user via Settings -> Access includes them
     invalidate_leaderboard_cache()
@@ -624,8 +640,15 @@ async def test_admins_never_included_and_access_leaderboard_switch_controls_memb
             db=tdb,
             today_override=date(2026, 11, 25),
         )
-    assert "u_ops_user" in [r.user_id for r in res2.rows]
-    assert "u_admin_boss" not in [r.user_id for r in res2.rows]
+    # Ops user has 1 settled day (Mon) < week minimum 2 (W=3) -> listed under "not enough days yet"
+    assert "u_ops_user" in [m.user_id for m in res2.not_enough_days]
+    assert "u_ops_user" not in [r.user_id for r in res2.rows]
+    all_ids2 = (
+        [r.user_id for r in res2.rows]
+        + [m.user_id for m in res2.not_enough_days]
+        + [m.user_id for m in res2.no_activity]
+    )
+    assert "u_admin_boss" not in all_ids2
 
 
 @pytest.mark.anyio
@@ -760,20 +783,16 @@ async def test_department_aware_raw_hours_privacy_and_overlog_breaks_streak():
         "primary_department": "Engineering",
         "is_active": True,
     })
-    raw_db._db.attendance_records.insert_one({
-        "company_id": "comp_a",
-        "user_id": "u_eng2",
-        "date": "2026-11-23",
-        "check_in": "09:30",
-        "check_out": "18:30",
-        "work_hours": 8.0,
-    })
-    raw_db._db.daily_log_entries.insert_one({
-        "company_id": "comp_a",
-        "user_id": "u_eng2",
-        "date": "2026-11-23",
-        "hours_utilized": 8.0,
-    })
+    # Two settled days (Mon + Tue) so u_eng2 meets the week minimum (2) and is ranked.
+    raw_db._db.attendance_records.insert_many([
+        {"company_id": "comp_a", "user_id": "u_eng2", "date": d,
+         "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0}
+        for d in ("2026-11-23", "2026-11-24")
+    ])
+    raw_db._db.daily_log_entries.insert_many([
+        {"company_id": "comp_a", "user_id": "u_eng2", "date": d, "hours_utilized": 4.0}
+        for d in ("2026-11-23", "2026-11-24")
+    ])
     # Add an extreme over-log (+3h on 8h day) for Alice on Nov 25 -> breaks her streak
     raw_db._db.daily_log_entries.update_one(
         {"user_id": "u_alice", "date": "2026-11-25"},
@@ -807,11 +826,14 @@ async def test_department_aware_raw_hours_privacy_and_overlog_breaks_streak():
     # Other-department colleague Alice's raw hours are redacted, and her +3h over-log broke her streak
     assert alice.logged_hours is None
     assert alice.time_at_work is None
+    assert alice.expected_hours is None
+    assert alice.under_logged_hours is None
     assert alice.streak == 0
     assert alice.over_logged_hours == 3.0
     # Same-department colleague Danish Eng's raw hours ARE visible
     assert eng2.logged_hours == 8.0
-    assert eng2.time_at_work == 8.0
+    assert eng2.time_at_work == 16.0
+    assert eng2.under_logged_hours == 8.0
     # Caller Bob sees his own hours
     assert bob.logged_hours == 18.0
     assert res.me is not None

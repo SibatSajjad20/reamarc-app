@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { LeaderboardView } from './LeaderboardView';
 import type { LeaderboardResponse } from '@/types/leaderboard';
 
@@ -205,12 +205,40 @@ describe('LeaderboardView', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('shows over-logged label, hides streak at 0, shows warning only for missing checkout, and omits no-activity section', async () => {
+  it('shows over-logged label alongside accuracy %, hides streak at 0, shows warning for missing checkout, and renders no-activity/not-enough-days sections', async () => {
+    getLeaderboardMock.mockResolvedValue({
+      ...sampleResponse,
+      min_settled_days: 2,
+      not_enough_days: [
+        {
+          user_id: 'u7',
+          name: 'Gohar Partial',
+          role: 'team_member',
+          department: 'Engineering',
+          settled_days: 1,
+          min_settled_days: 2,
+          pending_days: 1,
+          missing_checkout_days: 0,
+        },
+      ],
+      no_activity: [
+        {
+          user_id: 'u6',
+          name: 'Farhan Idle',
+          role: 'team_member',
+          department: 'SEO',
+          pending_days: 1,
+          missing_checkout_days: 0,
+        },
+      ],
+    });
     render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
 
-    // Over-logged label for u4 (26h logged vs 24h at work -> Over-logged +2.0h)
+    // Over-logged label AND accuracy number both visible for u4
+    const u4Row = screen.getByTestId('leaderboard-row-u4');
     expect(screen.getByTestId('over-logged-u4').textContent).toContain('Over-logged +2.0h');
+    expect(u4Row.textContent).toContain('100.0%');
 
     // Streak hidden at 0 (u2 on podium, u4 in table); shown when >= 1 (u1, u5)
     expect(screen.queryByTestId('podium-streak-u2')).toBeNull();
@@ -223,9 +251,17 @@ describe('LeaderboardView', () => {
     const warn = screen.getByTestId('missing-checkout-u5');
     expect(warn.getAttribute('title')).toBe('Includes 2 day(s) without checkout');
 
-    // No-activity section is removed from the UI
-    expect(screen.queryByTestId('no-activity-section')).toBeNull();
-    expect(screen.queryByText(/No activity this period/i)).toBeNull();
+    // Both unranked sections render with expected text (no hours leaked)
+    const nedSection = screen.getByTestId('not-enough-days-section');
+    expect(nedSection.textContent).toContain('Not enough days yet (need 2)');
+    expect(nedSection.textContent).toContain('Gohar Partial');
+    expect(nedSection.textContent).toContain('1 of 2 days counted');
+    expect(nedSection.textContent).toContain('1 pending');
+
+    const naSection = screen.getByTestId('no-activity-section');
+    expect(naSection.textContent).toContain('No finished days this period');
+    expect(naSection.textContent).toContain('Farhan Idle');
+    expect(naSection.textContent).toContain('1 day(s) pending');
   });
 
   it('disables confetti when prefers-reduced-motion is enabled and removes confetti node after animation otherwise', async () => {
@@ -322,9 +358,117 @@ describe('LeaderboardView', () => {
     await waitFor(() => expect(screen.getByTestId('leaderboard-podium')).toBeTruthy());
 
     expect(screen.queryByRole('radio', { name: 'Logged hours' })).toBeNull();
-    // Own row (u4) still shows raw hours in table; other-department row (u5) shows "—"
-    expect(screen.getByTestId('leaderboard-row-u4').textContent).toContain('26.0h');
+    // Own row (u4) still shows raw hours in table (formatHoursHm); other-department row (u5) shows "—"
+    expect(screen.getByTestId('leaderboard-row-u4').textContent).toContain('26h 00m');
     expect(screen.getByTestId('leaderboard-row-u5').textContent).toContain('—');
-    expect(screen.getByTestId('your-rank-bar').textContent).toContain('26.0h');
+    expect(screen.getByTestId('your-rank-bar').textContent).toContain('26h 00m');
+  });
+
+  it('shows Ranked by label, updates first metric column on tab switch, and renders provisional chip', async () => {
+    const accResp: LeaderboardResponse = {
+      ...sampleResponse,
+      metric: 'accuracy',
+      provisional: true,
+      min_settled_days: 1,
+    };
+    getLeaderboardMock
+      .mockResolvedValueOnce({ ...sampleResponse, provisional: true, min_settled_days: 1 })
+      .mockResolvedValueOnce(accResp);
+
+    render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('ranked-by-label')).toBeTruthy());
+
+    expect(screen.getByTestId('provisional-chip').textContent).toContain('Provisional');
+    expect(screen.getByTestId('ranked-by-label').textContent).toContain('Ranked by: Shift logged %');
+
+    const getMetricHeaders = () =>
+      Array.from(document.querySelectorAll('th[data-metric-header]')).map((el) =>
+        el.getAttribute('data-metric-header'),
+      );
+    expect(getMetricHeaders()[0]).toBe('shift_completion');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Log accuracy %' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ranked-by-label').textContent).toContain(
+        'Ranked by: Log accuracy %',
+      );
+    });
+    expect(getMetricHeaders()[0]).toBe('accuracy');
+  });
+
+  it('renders "No one is ranked yet" with unranked sections when rows is empty but unranked lists are non-empty', async () => {
+    getLeaderboardMock.mockResolvedValue({
+      ...sampleResponse,
+      rows: [],
+      min_settled_days: 2,
+      not_enough_days: [
+        {
+          user_id: 'u7',
+          name: 'Partial Member',
+          role: 'team_member',
+          department: 'Engineering',
+          settled_days: 1,
+          min_settled_days: 2,
+          pending_days: 1,
+          missing_checkout_days: 0,
+        },
+      ],
+      no_activity: [
+        {
+          user_id: 'u6',
+          name: 'Pending Member',
+          role: 'team_member',
+          department: 'SEO',
+          pending_days: 1,
+          missing_checkout_days: 0,
+        },
+      ],
+      summary: { ...sampleResponse.summary, total_people: 0, top_department: null },
+      me: null,
+      my_status: {
+        state: 'not_enough_days',
+        settled_days: 1,
+        min_settled_days: 2,
+        pending_days: 1,
+        missing_checkout_days: 0,
+      },
+    });
+
+    render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('No one is ranked yet')).toBeTruthy());
+    expect(screen.getByTestId('not-enough-days-section')).toBeTruthy();
+    expect(screen.getByTestId('no-activity-section')).toBeTruthy();
+    expect(screen.getByTestId('your-rank-bar').textContent).toContain(
+      'You need 1 more finished day(s) to be ranked',
+    );
+  });
+
+  it('hides YourRankBar for excluded callers and never polls on a timer', async () => {
+    setReducedMotion(true);
+    vi.useFakeTimers();
+    getLeaderboardMock.mockResolvedValue({
+      ...sampleResponse,
+      me: null,
+      my_status: {
+        state: 'excluded',
+        settled_days: 0,
+        min_settled_days: 2,
+        pending_days: 0,
+        missing_checkout_days: 0,
+      },
+    });
+
+    render(<LeaderboardView onNavigateToDailyLog={vi.fn()} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('leaderboard-podium')).toBeTruthy();
+    expect(screen.queryByTestId('your-rank-bar')).toBeNull();
+    expect(getLeaderboardMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    });
+    expect(getLeaderboardMock).toHaveBeenCalledTimes(1);
   });
 });

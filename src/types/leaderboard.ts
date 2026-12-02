@@ -14,9 +14,14 @@ export interface LeaderboardRow {
   shift_completion_pct?: number;
   accuracy_pct: number;
   over_logged_hours?: number;
+  under_logged_hours?: number | null;
   streak: number;
   trend: number;
   missing_checkout_days: number;
+  settled_days?: number;
+  counted_days?: number;
+  pending_days?: number;
+  missed_days?: number;
   is_current_user: boolean;
 }
 
@@ -26,6 +31,34 @@ export interface LeaderboardNoActivityMember {
   avatar_url?: string | null;
   role: string;
   department: string;
+  pending_days?: number;
+  missing_checkout_days?: number;
+}
+
+export interface LeaderboardNotEnoughDaysMember {
+  user_id: string;
+  name: string;
+  avatar_url?: string | null;
+  role: string;
+  department: string;
+  settled_days: number;
+  min_settled_days: number;
+  pending_days: number;
+  missing_checkout_days: number;
+}
+
+export type LeaderboardMyStatusState =
+  | 'ranked'
+  | 'not_enough_days'
+  | 'no_activity'
+  | 'excluded';
+
+export interface LeaderboardMyStatus {
+  state: LeaderboardMyStatusState;
+  settled_days: number;
+  min_settled_days: number;
+  pending_days: number;
+  missing_checkout_days: number;
 }
 
 export interface LeaderboardTopDepartment {
@@ -50,6 +83,7 @@ export interface LeaderboardMyRank {
   gap_hours: number | null;
   gap_value: number | null;
   progress_pct: number;
+  tied_on_metric?: boolean;
 }
 
 export interface LeaderboardResponse {
@@ -62,9 +96,13 @@ export interface LeaderboardResponse {
   department: string | null;
   departments: string[];
   rows: LeaderboardRow[];
+  not_enough_days?: LeaderboardNotEnoughDaysMember[];
   no_activity?: LeaderboardNoActivityMember[];
   summary: LeaderboardSummary;
   me: LeaderboardMyRank | null;
+  my_status?: LeaderboardMyStatus | null;
+  min_settled_days?: number;
+  provisional?: boolean;
   show_raw_hours?: boolean;
 }
 
