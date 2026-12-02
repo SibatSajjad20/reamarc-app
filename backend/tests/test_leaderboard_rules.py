@@ -608,17 +608,21 @@ def test_t11_eligibility_thresholds_and_provisional():
     """T11: Verify week/month/custom effective_min and provisional flags (W excludes today)."""
     off_idx = _MonFriOffIndex()
 
-    # Week, today Thu 2026-12-03 (Mon-Wed = 3 workdays) -> min 2, not provisional
+    # Week, today Thu 2026-12-03 (Mon-Wed = 3 workdays) -> min 1, not provisional
     eff, prov, w = compute_min_settled_days("week", date(2026, 11, 30), date(2026, 12, 3), date(2026, 12, 3), off_idx)
-    assert (eff, prov, w) == (2, False, 3)
+    assert (eff, prov, w) == (1, False, 3)
 
-    # Week, today Tue 2026-12-01 (Mon only = 1 workday) -> effective_min 1, provisional True
+    # Week, today Wed 2026-12-02 (Mon+Tue = 2 workdays) -> min 1, not provisional
+    eff, prov, w = compute_min_settled_days("week", date(2026, 11, 30), date(2026, 12, 2), date(2026, 12, 2), off_idx)
+    assert (eff, prov, w) == (1, False, 2)
+
+    # Week, today Tue 2026-12-01 (Mon only = 1 workday) -> min 1, not provisional
     eff, prov, w = compute_min_settled_days("week", date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 1), off_idx)
-    assert (eff, prov, w) == (1, True, 1)
+    assert (eff, prov, w) == (1, False, 1)
 
-    # Week, today Mon 2026-11-30 (W=0) -> effective_min 1, provisional True (same-day checkout can still rank)
+    # Week, today Mon 2026-11-30 (W=0) -> min 1, not provisional (same-day checkout can still rank)
     eff, prov, w = compute_min_settled_days("week", date(2026, 11, 30), date(2026, 11, 30), date(2026, 11, 30), off_idx)
-    assert (eff, prov, w) == (1, True, 0)
+    assert (eff, prov, w) == (1, False, 0)
 
     # Month, today 2026-12-09 (Dec 1-8 workdays: 1,2,3,4,7,8 -> 6 workdays) -> min 5, not provisional
     eff, prov, w = compute_min_settled_days("month", date(2026, 12, 1), date(2026, 12, 9), date(2026, 12, 9), off_idx)
@@ -647,7 +651,7 @@ def test_t11_eligibility_thresholds_and_provisional():
 
 @pytest.mark.anyio
 async def test_t11_tuesday_monday_settled_ranks():
-    """T11: On Tuesday (today 2026-12-01), W=1 -> effective_min=1 (provisional), so 1 Monday SETTLED ranks."""
+    """T11: On Tuesday (today 2026-12-01), W=1 -> effective_min=1 (provisional False), so 1 Monday SETTLED ranks."""
     db = _mock_db()
     today_tue = date(2026, 12, 1)
     u1 = _make_user("u1", "Monday Settled")
@@ -666,16 +670,54 @@ async def test_t11_tuesday_monday_settled_ranks():
         )
 
     assert res.min_settled_days == 1
-    assert res.provisional is True
+    assert res.provisional is False
     assert [r.user_id for r in res.rows] == ["u1"]
     assert res.not_enough_days == []
 
 
 @pytest.mark.anyio
-async def test_t11_t12_buckets_and_my_status():
-    """T11 + T12: Ranked vs not_enough_days vs no_activity buckets and my_status per caller."""
+async def test_t11_wednesday_monday_settled_tue_in_grace_today_pending_ranks():
+    """Intisab case: Wednesday with Mon SETTLED (6/6), Tue IN_GRACE, Wed PENDING ranks on week (min=1)."""
     db = _mock_db()
-    today_thu = date(2026, 12, 3)  # W=3 -> min_settled_days=2
+    u_intisab = _make_user("u_intisab", "Intisab")
+    await db.attendance_records.insert_many([
+        _punch_doc("u_intisab", "2026-11-30", working_hours_minutes=360),
+        _punch_doc("u_intisab", "2026-12-01", check_in="09:00", check_out=None, working_hours_minutes=None),
+        _punch_doc("u_intisab", "2026-12-02", check_in="09:00", check_out=None, working_hours_minutes=None),
+    ])
+    await db.daily_log_entries.insert_one(_log_doc("u_intisab", "2026-11-30", 6.0))
+
+    caller = _make_user("adm", "Admin User", role="admin")
+    p1, p2, p3, p4 = _patch_env(db=db, members=[u_intisab], shift_hours={"u_intisab": 6})
+    with p1, p2, p3, p4:
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="shift_completion",
+            db=db,
+            today_override=TODAY_WED,
+        )
+
+    assert [r.user_id for r in res.rows] == ["u_intisab"]
+    assert "u_intisab" not in [m.user_id for m in res.not_enough_days]
+    assert "u_intisab" not in [m.user_id for m in res.no_activity]
+    assert res.min_settled_days == 1
+    assert res.provisional is False
+
+    row = res.rows[0]
+    assert row.settled_days == 1
+    assert row.pending_days == 2
+    assert row.missing_checkout_days == 1
+    assert row.shift_completion_pct == 100.0
+    assert row.expected_hours == 6.0
+    assert row.logged_hours == 6.0
+
+
+@pytest.mark.anyio
+async def test_t11_t12_buckets_and_my_status():
+    """T11 + T12: Week (min=1) ranks 1+ settled days, leaves not_enough_days empty, keeps 0-settled in no_activity."""
+    db = _mock_db()
+    today_thu = date(2026, 12, 3)  # W=3 -> min_settled_days=1
     u_ranked = _make_user("u_ranked", "Member Ranked")
     u_short = _make_user("u_short", "Member Short")
     u_pending = _make_user("u_pending", "Member Pending")
@@ -684,7 +726,7 @@ async def test_t11_t12_buckets_and_my_status():
         # u_ranked: Mon & Tue settled
         _punch_doc("u_ranked", "2026-11-30", working_hours_minutes=360),
         _punch_doc("u_ranked", "2026-12-01", working_hours_minutes=360),
-        # u_short: Mon settled only (1 of 2)
+        # u_short: Mon settled only (1 >= min 1 -> ranked)
         _punch_doc("u_short", "2026-11-30", working_hours_minutes=360),
         # u_pending: only today checked in (not out)
         _punch_doc("u_pending", "2026-12-03", check_in="09:00", check_out=None, working_hours_minutes=None),
@@ -699,21 +741,18 @@ async def test_t11_t12_buckets_and_my_status():
     members = [u_ranked, u_short, u_pending]
     shift_hrs = {"u_ranked": 6, "u_short": 6, "u_pending": 6}
 
-    # Check as u_ranked
+    # Check per caller
     p1, p2, p3, p4 = _patch_env(db=db, members=members, shift_hours=shift_hrs)
     with p1, p2, p3, p4:
         res_r = await get_leaderboard(current_user=u_ranked, period="week", db=db, today_override=today_thu)
         res_s = await get_leaderboard(current_user=u_short, period="week", db=db, today_override=today_thu)
         res_p = await get_leaderboard(current_user=u_pending, period="week", db=db, today_override=today_thu)
 
-    assert res_r.min_settled_days == 2
+    assert res_r.min_settled_days == 1
     assert res_r.provisional is False
-    assert [r.user_id for r in res_r.rows] == ["u_ranked"]
-    assert res_r.summary.total_people == 1
-    assert len(res_r.not_enough_days) == 1
-    assert res_r.not_enough_days[0].user_id == "u_short"
-    assert res_r.not_enough_days[0].settled_days == 1
-    assert res_r.not_enough_days[0].min_settled_days == 2
+    assert [r.user_id for r in res_r.rows] == ["u_ranked", "u_short"]
+    assert res_r.summary.total_people == 2
+    assert res_r.not_enough_days == []
     assert len(res_r.no_activity) == 1
     assert res_r.no_activity[0].user_id == "u_pending"
     assert res_r.no_activity[0].pending_days == 1
@@ -722,11 +761,67 @@ async def test_t11_t12_buckets_and_my_status():
     assert res_r.me is not None
     assert res_r.my_status is not None and res_r.my_status.state == "ranked"
 
+    assert res_s.me is not None
+    assert res_s.my_status is not None
+    assert res_s.my_status.state == "ranked"
+    assert res_s.my_status.settled_days == 1
+    assert res_s.my_status.min_settled_days == 1
+
+    assert res_p.me is None
+    assert res_p.my_status is not None
+    assert res_p.my_status.state == "no_activity"
+    assert res_p.my_status.pending_days == 1
+
+
+@pytest.mark.anyio
+async def test_t11_t12_month_not_enough_days_and_no_activity_buckets():
+    """T11 + T12 (month): W=6 -> min=5, provisional=False; 1 settled -> not_enough_days, 0 settled -> no_activity."""
+    db = _mock_db()
+    today_dec9 = date(2026, 12, 9)  # Dec 1-8 workdays = 6 -> min_settled_days=5, provisional=False
+    u_ranked = _make_user("u_ranked", "Month Ranked")
+    u_short = _make_user("u_short", "Month Short")
+    u_pending = _make_user("u_pending", "Month Pending")
+
+    settled_days = ("2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07")
+    await db.attendance_records.insert_many(
+        [_punch_doc("u_ranked", d, working_hours_minutes=360) for d in settled_days]
+        + [
+            _punch_doc("u_short", "2026-12-01", working_hours_minutes=360),
+            _punch_doc("u_pending", "2026-12-09", check_in="09:00", check_out=None, working_hours_minutes=None),
+        ]
+    )
+    await db.daily_log_entries.insert_many(
+        [_log_doc("u_ranked", d, 6.0) for d in settled_days]
+        + [
+            _log_doc("u_short", "2026-12-01", 6.0),
+            _log_doc("u_pending", "2026-12-09", 2.0),
+        ]
+    )
+
+    members = [u_ranked, u_short, u_pending]
+    shift_hrs = {"u_ranked": 6, "u_short": 6, "u_pending": 6}
+    p1, p2, p3, p4 = _patch_env(db=db, members=members, shift_hours=shift_hrs)
+    with p1, p2, p3, p4:
+        res_r = await get_leaderboard(current_user=u_ranked, period="month", db=db, today_override=today_dec9)
+        res_s = await get_leaderboard(current_user=u_short, period="month", db=db, today_override=today_dec9)
+        res_p = await get_leaderboard(current_user=u_pending, period="month", db=db, today_override=today_dec9)
+
+    assert res_r.min_settled_days == 5
+    assert res_r.provisional is False
+    assert [r.user_id for r in res_r.rows] == ["u_ranked"]
+    assert len(res_r.not_enough_days) == 1
+    assert res_r.not_enough_days[0].user_id == "u_short"
+    assert res_r.not_enough_days[0].settled_days == 1
+    assert res_r.not_enough_days[0].min_settled_days == 5
+    assert len(res_r.no_activity) == 1
+    assert res_r.no_activity[0].user_id == "u_pending"
+    assert res_r.no_activity[0].pending_days == 1
+
     assert res_s.me is None
     assert res_s.my_status is not None
     assert res_s.my_status.state == "not_enough_days"
     assert res_s.my_status.settled_days == 1
-    assert res_s.my_status.min_settled_days == 2
+    assert res_s.my_status.min_settled_days == 5
 
     assert res_p.me is None
     assert res_p.my_status is not None
@@ -743,14 +838,13 @@ async def test_t11_t12_buckets_and_my_status():
 async def test_t14_trend_uses_same_rules_and_prev_eligibility():
     """
     T14:
-    - Custom 5-day period current = Mon 2026-11-30..Fri 2026-12-04 (today = Fri 2026-12-04).
-    - Prev period = Wed 2026-11-25..Sun 2026-11-29 (3 workdays: Wed 25, Thu 26, Fri 27; min=2).
-    - u1 in prev: Wed 25 missing checkout (elapsed 7 > 2 -> MISSED), Thu 26 8/8, Fri 27 8/8 -> prev expected 24h, logged 16h -> 66.7% (rank 2).
+    - Week period current = Mon 2026-11-30..Fri 2026-12-04 (today = Fri 2026-12-04).
+    - Prev period = Wed 2026-11-25..Sun 2026-11-29 (3 workdays: Wed 25, Thu 26, Fri 27; min=1).
     - u2 in prev: Wed 25 6/8, Thu 26 6/8, Fri 27 6/8 -> prev expected 24h, logged 18h -> 75.0% (rank 1).
-    - u3 in prev: only Fri 27 8/8 (1 settled day < 2) -> ineligible in prev -> trend must be 0.
-    - In current week: u1 has 100%, u2 has 80%, u3 has 90% -> cur ranks: u1=#1, u3=#2, u2=#3.
-    - Expected trends: u1 = 2 - 1 = +1, u2 = 1 - 3 = -2, u3 = 0 (ineligible in prev).
-    Also tests prev period with personal working override on Sat 11-28 (which old expected-hours ignored).
+    - u1 in prev: Wed 25 missing checkout (elapsed 7 > 2 -> MISSED), Thu 26 8/8, Fri 27 8/8 -> prev expected 24h, logged 16h -> 66.7% (rank 2).
+    - u3 in prev: Wed 25 & Thu 26 ABSENT (16h expected), Fri 27 8/8 (1 settled day >= 1) -> prev expected 24h, logged 8h -> 33.3% (rank 3).
+    - In current week: u1 has 100%, u3 has 87.5%, u2 has 75% -> cur ranks: u1=#1, u3=#2, u2=#3.
+    - Expected trends: u1 = 2 - 1 = +1, u3 = 3 - 2 = +1 (now prev-ranked), u2 = 1 - 3 = -2.
     """
     db = _mock_db()
     today_fri = date(2026, 12, 4)
@@ -818,7 +912,7 @@ async def test_t14_trend_uses_same_rules_and_prev_eligibility():
 
     by_id = {r.user_id: r for r in res.rows}
     assert by_id["u1"].rank == 1 and by_id["u1"].trend == 1
-    assert by_id["u3"].rank == 2 and by_id["u3"].trend == 0
+    assert by_id["u3"].rank == 2 and by_id["u3"].trend == 1
     assert by_id["u2"].rank == 3 and by_id["u2"].trend == -2
 
 
@@ -1167,11 +1261,11 @@ class _MonFriPlusSatOffIndex(_MonFriOffIndex):
 async def test_prev_period_summary_totals_include_below_min_members_without_ranking_them():
     """
     Week with today = Wed 2026-12-02:
-    - Current period: Mon 11-30 .. Wed 12-02 (W excluding today = 2 -> cur_min_settled = 2).
-    - Prev period: Fri 11-27 .. Sun 11-29; Sat 11-28 is a company workday -> prev_min_settled = 2.
-    - u_prev2: 2 settled days in prev (Fri 8h + Sat 8h = 16h -> prev rank #1); cur Mon 6h + Tue 6h = 12h (#3).
-    - u_prev1: 1 settled day in prev (Fri 7h -> below prev_min_settled=2, NOT prev ranked -> trend 0);
-               cur Mon 8h + Tue 8h = 16h (#1).
+    - Current period: Mon 11-30 .. Wed 12-02 (W excluding today = 2 -> cur_min_settled = 1).
+    - Prev period: Fri 11-27 .. Sun 11-29; Sat 11-28 is a company workday -> prev_min_settled = 1.
+    - u_prev2: 2 settled days in prev (Fri 8h + Sat 8h = 16h, 100% -> prev rank #1); cur Mon 6h + Tue 6h = 12h (#3).
+    - u_prev1: 1 settled day in prev (Fri 7h, 87.5% -> meets prev_min_settled=1 -> prev rank #2);
+               cur Mon 8h + Tue 8h = 16h (#1) -> trend == 1.
     - u_prev0: 0 settled days in prev (excluded from prev totals & count); cur Mon 7h + Tue 7h = 14h (#2).
     """
     db = _mock_db()
@@ -1227,8 +1321,8 @@ async def test_prev_period_summary_totals_include_below_min_members_without_rank
     by_id = {r.user_id: r for r in res.rows}
     # Current order: u_prev1 (100% #1), u_prev0 (87.5% #2), u_prev2 (75% #3)
     assert [r.user_id for r in res.rows] == ["u_prev1", "u_prev0", "u_prev2"]
-    # u_prev1 had only 1 settled day in prev (< prev_min_settled=2) -> NOT in prev ranks -> trend == 0
-    assert by_id["u_prev1"].trend == 0
+    # u_prev1 had 1 settled day in prev (meets prev_min_settled=1 -> prev #2, cur #1 -> trend == 1)
+    assert by_id["u_prev1"].trend == 1
     # u_prev0 had 0 settled days in prev -> trend == 0
     assert by_id["u_prev0"].trend == 0
     # u_prev2 was #1 in prev and #3 now -> trend == -2

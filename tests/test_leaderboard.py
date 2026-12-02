@@ -260,9 +260,9 @@ async def test_ranking_metrics_ties_no_checkout_and_department_filter():
         )
         assert [r.user_id for r in res.rows] == ["u_alice", "u_carol", "u_bob"]
         assert [r.rank for r in res.rows] == [1, 2, 3]
-        # Trend: previous window Fri 11-20..Sun 11-22 has 2 company workdays (Fri + working Sat) so its
-        # minimum is 2 settled days; everyone has only Fri -> nobody eligible in prev -> trend 0.
-        assert [r.trend for r in res.rows] == [0, 0, 0]
+        # Trend: previous window Fri 11-20..Sun 11-22 has week minimum 1 settled day; everyone has Fri 11-20
+        # settled (Bob 20h #1, Alice 10h #2, Carol 5h #3) -> cur (#1 Alice, #2 Carol, #3 Bob) => [+1, +1, -2].
+        assert [r.trend for r in res.rows] == [1, 1, -2]
         # No-checkout day on Carol counted as 0 (16h, NOT 25.5h) and flagged
         carol = next(r for r in res.rows if r.user_id == "u_carol")
         assert carol.time_at_work == 16.0
@@ -640,9 +640,9 @@ async def test_admins_never_included_and_access_leaderboard_switch_controls_memb
             db=tdb,
             today_override=date(2026, 11, 25),
         )
-    # Ops user has 1 settled day (Mon) < week minimum 2 (W=3) -> listed under "not enough days yet"
-    assert "u_ops_user" in [m.user_id for m in res2.not_enough_days]
-    assert "u_ops_user" not in [r.user_id for r in res2.rows]
+    # Ops user has 1 settled day (Mon) and week minimum is 1 -> ranked
+    assert "u_ops_user" in [r.user_id for r in res2.rows]
+    assert "u_ops_user" not in [m.user_id for m in res2.not_enough_days]
     all_ids2 = (
         [r.user_id for r in res2.rows]
         + [m.user_id for m in res2.not_enough_days]
@@ -783,7 +783,7 @@ async def test_department_aware_raw_hours_privacy_and_overlog_breaks_streak():
         "primary_department": "Engineering",
         "is_active": True,
     })
-    # Two settled days (Mon + Tue) so u_eng2 meets the week minimum (2) and is ranked.
+    # Two settled days (Mon + Tue) so u_eng2 meets the week minimum (1) and is ranked.
     raw_db._db.attendance_records.insert_many([
         {"company_id": "comp_a", "user_id": "u_eng2", "date": d,
          "check_in": "09:30", "check_out": "18:30", "work_hours": 8.0}
