@@ -1,0 +1,78 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'mobile/**'
+      - 'docs/**'
+      - 'openspec/**'
+      - 'artifacts/**'
+      - 'demo-video/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force full reinstall + rebuild + restart even if nothing changed'
+        type: boolean
+        default: false
+
+# One deploy at a time, never cancel a running one (deploy.sh also holds a flock on the VPS).
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Configure SSH (pinned host key, no TOFU)
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Run deploy.sh on the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'force' || 'deploy' }}
+        run: |
+          set -euo pipefail
+          # The key is locked to command="/srv/worklane/deploy.sh" on the VPS; the word below
+          # only reaches deploy.sh as SSH_ORIGINAL_COMMAND (allowed: deploy | force).
+          ssh -i ~/.ssh/deploy_key \
+              -p "${VPS_PORT:-22}" \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -o ServerAliveInterval=30 \
+              -o ConnectTimeout=20 \
+              "$VPS_USER@$VPS_HOST" "$FORCE"
+
+      - name: Public health check
+        run: |
+          set -euo pipefail
+          for _ in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 https://api.oneworklane.com/health | grep -q '"healthy"'; then
+              echo "api.oneworklane.com healthy"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::api.oneworklane.com/health not healthy after deploy"; exit 1
+
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
