@@ -185,17 +185,74 @@ function AppInner() {
   ]
     .filter(Boolean)
     .join(',');
+  // Deferred prefetch: wait until the window `load` event, then until the open module
+  // has finished loading (module load gate + no lazy route chunk still showing), then
+  // until the browser is idle. Before, prefetching started within 2.5 s of sign-in and
+  // competed with the open module's chunk and its data requests.
+  const moduleClicksBlockedRef = useRef(moduleClicksBlocked);
+  useEffect(() => {
+    moduleClicksBlockedRef.current = moduleClicksBlocked;
+  }, [moduleClicksBlocked]);
   useEffect(() => {
     if (!user || isAuthLoading || !prefetchKey) return;
+    if (moduleClicksBlocked) return;
     const views = prefetchKey.split(',') as ViewType[];
+    let idleId: number | undefined;
+    let timerId: number | undefined;
+    let observer: MutationObserver | undefined;
     const ric = window.requestIdleCallback?.bind(window);
-    if (typeof ric === 'function') {
-      const id = ric(() => prefetchPrimaryViews(views), { timeout: 2500 });
-      return () => window.cancelIdleCallback?.(id);
+
+    const scheduleWhenIdle = () => {
+      const run = () => {
+        // Re-check at fire time: a module may have started loading since scheduling.
+        if (moduleClicksBlockedRef.current) return;
+        if (document.querySelector('[data-testid="route-chunk-fallback"]')) {
+          scheduleAfterChunk();
+          return;
+        }
+        prefetchPrimaryViews(views);
+      };
+      if (typeof ric === 'function') {
+        idleId = ric(run, { timeout: 3000 });
+      } else {
+        timerId = window.setTimeout(run, 400);
+      }
+    };
+
+    // A lazy module chunk still downloading shows the route-chunk fallback. Its data
+    // load (and gate lock) only starts after the chunk mounts, so wait for it too.
+    const scheduleAfterChunk = () => {
+      if (!document.querySelector('[data-testid="route-chunk-fallback"]')) {
+        scheduleWhenIdle();
+        return;
+      }
+      observer = new MutationObserver(() => {
+        if (document.querySelector('[data-testid="route-chunk-fallback"]')) return;
+        observer?.disconnect();
+        observer = undefined;
+        // Next task: lets the mounted module's effects acquire the load gate first.
+        // If they do, this effect re-runs and the cleanup cancels this timer.
+        timerId = window.setTimeout(scheduleAfterChunk, 0);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    };
+
+    const onWindowLoad = () => scheduleAfterChunk();
+    if (document.readyState === 'complete') {
+      scheduleAfterChunk();
+    } else {
+      window.addEventListener('load', onWindowLoad, { once: true });
     }
-    const t = window.setTimeout(() => prefetchPrimaryViews(views), 400);
-    return () => window.clearTimeout(t);
-  }, [user, isAuthLoading, prefetchKey]);
+
+    return () => {
+      window.removeEventListener('load', onWindowLoad);
+      observer?.disconnect();
+      if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [user, isAuthLoading, prefetchKey, moduleClicksBlocked]);
   // Touch sizing (44px targets on coarse pointers, see index.css) for the screens
   // clients use: the sign-in screen and the client portal. Staff screens keep their density.
   const touchUi = !user || isClient;

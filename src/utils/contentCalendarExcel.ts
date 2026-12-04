@@ -2,7 +2,7 @@
  * Excel export and template generator for Content Calendar.
  * Client-side SheetJS + xlsx-js-style so Excel keeps bold headers and colored group labels.
  */
-import XLSXStyle from 'xlsx-js-style';
+import { getXlsxLib, loadXlsxLib } from './dailyLogExcelExport';
 import type { ContentCalendarItem, ContentCalendarConstants } from '../types/contentCalendar';
 import { PIPELINE_STAGES } from '../types/contentCalendar';
 import { excelSafeCell } from './safeHttpUrl';
@@ -110,7 +110,7 @@ function setupFont(label: string) {
 }
 
 function encodeCell(r: number, c: number) {
-  return XLSXStyle.utils.encode_cell({ r, c });
+  return getXlsxLib().utils.encode_cell({ r, c });
 }
 
 function setStyledCell(ws: any, r: number, c: number, value: string | number, style: Record<string, unknown>) {
@@ -160,7 +160,7 @@ export function styleContentCalendarSheet(ws: any, sheetData: string[][], dataRo
   ];
   ws['!views'] = [{ state: 'frozen', ySplit: 3, topLeftCell: 'A4', activePane: 'bottomLeft' }];
   ws['!autofilter'] = {
-    ref: XLSXStyle.utils.encode_range({
+    ref: getXlsxLib().utils.encode_range({
       s: { r: headerRow, c: 0 },
       e: { r: Math.max(lastData, headerRow), c: lastCol },
     }),
@@ -258,7 +258,7 @@ export function buildContentCalendarWorkbook(
   const headerRow = EXCEL_COLUMNS.map((c) => c.header);
   const dataRows = items.map((item) => EXCEL_COLUMNS.map((col) => cellForExport(item, col.key)));
   const sheetData = [[title, ...Array(EXCEL_COLUMNS.length - 1).fill('')], groupRow, headerRow, ...dataRows];
-  const ws = XLSXStyle.utils.aoa_to_sheet(sheetData);
+  const ws = getXlsxLib().utils.aoa_to_sheet(sheetData);
   ws['!cols'] = EXCEL_COLUMNS.map((col, idx) => {
     let maxLen = col.header.length;
     dataRows.forEach((r) => {
@@ -267,8 +267,8 @@ export function buildContentCalendarWorkbook(
     return { wch: Math.max(col.width, maxLen + 2) };
   });
   styleContentCalendarSheet(ws, sheetData, dataRows.length);
-  const wb = XLSXStyle.utils.book_new();
-  XLSXStyle.utils.book_append_sheet(wb, ws, 'Production & Approval');
+  const wb = getXlsxLib().utils.book_new();
+  getXlsxLib().utils.book_append_sheet(wb, ws, 'Production & Approval');
 
   const dateStr = new Date().toISOString().split('T')[0];
   let filename = '';
@@ -281,12 +281,13 @@ export function buildContentCalendarWorkbook(
   return { filename, sheetData, workbook: wb };
 }
 
-export function exportFilteredContentCalendarToExcel(
+export async function exportFilteredContentCalendarToExcel(
   items: ContentCalendarItem[],
   clientNameFilter?: string,
-): void {
+): Promise<void> {
+  await loadXlsxLib();
   const { filename, workbook } = buildContentCalendarWorkbook(items, { clientNameFilter });
-  XLSXStyle.writeFile(workbook, filename);
+  getXlsxLib().writeFile(workbook, filename);
 }
 
 function referenceRows(constants?: ContentCalendarConstants | null): string[][] {
@@ -353,7 +354,8 @@ function referenceRows(constants?: ContentCalendarConstants | null): string[][] 
   return refRows;
 }
 
-export function downloadContentCalendarTemplate(constants?: ContentCalendarConstants | null): void {
+export async function downloadContentCalendarTemplate(constants?: ContentCalendarConstants | null): Promise<void> {
+  await loadXlsxLib();
   const sample = {
     serial: 'AC-SAMPLE-01',
     id: '',
@@ -383,7 +385,7 @@ export function downloadContentCalendarTemplate(constants?: ContentCalendarConst
 
   const { workbook } = buildContentCalendarWorkbook([sample], { titleSuffix: 'TEMPLATE' });
   const ref = referenceRows(constants);
-  const refSheet = XLSXStyle.utils.aoa_to_sheet(ref);
+  const refSheet = getXlsxLib().utils.aoa_to_sheet(ref);
   refSheet['!cols'] = [
     { wch: 38 },
     { wch: 18 },
@@ -393,6 +395,6 @@ export function downloadContentCalendarTemplate(constants?: ContentCalendarConst
     { wch: 18 },
   ];
   styleReferenceSheet(refSheet, 6, ref.length);
-  XLSXStyle.utils.book_append_sheet(workbook, refSheet, 'Allowed Values Reference');
-  XLSXStyle.writeFile(workbook, 'Content_Calendar_Import_Template.xlsx');
+  getXlsxLib().utils.book_append_sheet(workbook, refSheet, 'Allowed Values Reference');
+  getXlsxLib().writeFile(workbook, 'Content_Calendar_Import_Template.xlsx');
 }

@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { getXlsxLib, scheduleXlsxLibPreload } from './dailyLogExcelExport';
 import type { ContentCalendarItem } from '../types/contentCalendar';
 import { PIPELINE_STAGES } from '../types/contentCalendar';
 import { EXCEL_COLUMNS } from './contentCalendarExcel';
@@ -223,7 +223,7 @@ export interface ParsedSheet {
 }
 
 export function parseSpreadsheetBuffer(buffer: ArrayBuffer): ParsedSheet {
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = getXlsxLib().read(buffer, { type: 'array' });
   const sheetName = wb.SheetNames.includes('Production & Approval')
     ? 'Production & Approval'
     : wb.SheetNames[0];
@@ -231,7 +231,7 @@ export function parseSpreadsheetBuffer(buffer: ArrayBuffer): ParsedSheet {
   if (!ws) {
     throw new Error('Worksheet is empty or could not be found.');
   }
-  const grid: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const grid: unknown[][] = getXlsxLib().utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (grid.length < 2) {
     throw new Error('File does not contain enough data rows.');
   }
@@ -442,3 +442,7 @@ export function mappedRowsToCreatePayload(
   }));
   return prepareItems(raw, selectedClient, forceSelectedClient, activeClients);
 }
+
+// The Import modal calls parseSpreadsheetBuffer synchronously, so warm the spreadsheet
+// library in the background (after window load + idle) once this module is used.
+scheduleXlsxLibPreload();

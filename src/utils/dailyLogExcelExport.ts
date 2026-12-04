@@ -3,11 +3,91 @@
  * export strictly the currently visible/filtered rows client-side (SheetJS),
  * with formula-injection safety via excelSafeCell.
  */
-import * as XLSX from 'xlsx';
+import type XLSXStyle from 'xlsx-js-style';
 import type { DailyLogColumn, DailyLogEntry } from '../types/dailyLog';
 import { formatHours } from './logTimeChecks';
 import { excelSafeCell } from './safeHttpUrl';
 import { htmlToPlainText } from './taskDescriptionHtml';
+
+/**
+ * The spreadsheet library (xlsx-js-style, a superset of SheetJS that also writes
+ * cell styles) is loaded on demand with a dynamic import, so opening Daily Log
+ * does not download ~300 KB gzip of spreadsheet code. One shared copy is used by
+ * Daily Log, Tasks and Content Calendar exports.
+ */
+type XlsxLib = typeof XLSXStyle;
+let xlsxLib: XlsxLib | null = null;
+let xlsxLibPromise: Promise<XlsxLib> | null = null;
+
+function normalizeXlsxModule(mod: unknown): XlsxLib {
+  const m = mod as { default?: XlsxLib };
+  return m && m.default ? m.default : (mod as XlsxLib);
+}
+
+/** Vitest runs in Node (ESM, no `require`): load synchronously so sync builders keep working in tests. */
+function loadXlsxLibSyncForTests(): XlsxLib | null {
+  if (!import.meta.env.VITEST) return null;
+  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => { createRequire: (url: string) => (id: string) => unknown } } }).process;
+  if (!proc?.getBuiltinModule) return null;
+  const nodeRequire = proc.getBuiltinModule('module').createRequire(import.meta.url);
+  return normalizeXlsxModule(nodeRequire('xlsx-js-style'));
+}
+
+/** Loads the spreadsheet library once (dynamic import) and caches it. */
+export function loadXlsxLib(): Promise<XlsxLib> {
+  if (xlsxLib) return Promise.resolve(xlsxLib);
+  const fromTests = loadXlsxLibSyncForTests();
+  if (fromTests) {
+    xlsxLib = fromTests;
+    return Promise.resolve(xlsxLib);
+  }
+  if (!xlsxLibPromise) {
+    xlsxLibPromise = import('xlsx-js-style').then((mod) => {
+      xlsxLib = normalizeXlsxModule(mod);
+      return xlsxLib;
+    });
+  }
+  return xlsxLibPromise;
+}
+
+/**
+ * Warm the spreadsheet library in the background once the page has loaded and the
+ * browser is idle, so a later Export/Import click does not wait for the download.
+ * Scheduled once per page; skipped in tests.
+ */
+let xlsxPreloadScheduled = false;
+export function scheduleXlsxLibPreload(): void {
+  if (xlsxPreloadScheduled || xlsxLib || xlsxLibPromise) return;
+  if (typeof window === 'undefined' || import.meta.env.VITEST) return;
+  xlsxPreloadScheduled = true;
+  const whenIdle = () => {
+    const ric = window.requestIdleCallback?.bind(window);
+    const start = () => {
+      loadXlsxLib().catch(() => {
+        // Ignore: the Export/Import path retries the load and surfaces errors.
+      });
+    };
+    if (typeof ric === 'function') ric(start, { timeout: 5000 });
+    else window.setTimeout(start, 1500);
+  };
+  if (document.readyState === 'complete') whenIdle();
+  else window.addEventListener('load', whenIdle, { once: true });
+}
+
+/** Synchronous access for builders/parsers. Throws if the library has not been loaded yet. */
+export function getXlsxLib(): XlsxLib {
+  scheduleXlsxLibPreload();
+  if (!xlsxLib) {
+    const fromTests = loadXlsxLibSyncForTests();
+    if (fromTests) xlsxLib = fromTests;
+  }
+  if (!xlsxLib) {
+    // Start the download now so a retry a moment later succeeds.
+    loadXlsxLib().catch(() => {});
+    throw new Error('The spreadsheet reader is still loading. Please try again in a few seconds.');
+  }
+  return xlsxLib;
+}
 
 export interface DailyLogExportMeta {
   periodLabel: string;
@@ -94,7 +174,7 @@ export function buildDailyLogFilename(meta: DailyLogExportMeta): string {
 export interface DailyLogWorkbookBuild {
   filename: string;
   sheetData: (string | number)[][];
-  workbook: XLSX.WorkBook;
+  workbook: import('xlsx-js-style').WorkBook;
 }
 
 /**
@@ -181,7 +261,7 @@ export function buildDailyLogWorkbook(
   });
   sheetData.push(totals);
 
-  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  const ws = getXlsxLib().utils.aoa_to_sheet(sheetData);
   const lastCol = headers.length - 1;
 
   ws['!merges'] = [
@@ -199,19 +279,19 @@ export function buildDailyLogWorkbook(
     {
       state: 'frozen',
       ySplit: headerRowIndex + 1,
-      topLeftCell: XLSX.utils.encode_cell({ r: headerRowIndex + 1, c: 0 }),
+      topLeftCell: getXlsxLib().utils.encode_cell({ r: headerRowIndex + 1, c: 0 }),
       activePane: 'bottomLeft',
     },
   ];
   ws['!autofilter'] = {
-    ref: XLSX.utils.encode_range({
+    ref: getXlsxLib().utils.encode_range({
       s: { r: headerRowIndex, c: 0 },
       e: { r: headerRowIndex + sorted.length, c: lastCol },
     }),
   };
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Daily Log');
+  const wb = getXlsxLib().utils.book_new();
+  getXlsxLib().utils.book_append_sheet(wb, ws, 'Daily Log');
 
   return {
     filename: buildDailyLogFilename(meta),
@@ -224,11 +304,12 @@ export function buildDailyLogWorkbook(
  * Exports strictly the currently visible/filtered Daily Log rows to Excel.
  * Runs in-browser (same pattern as Content Calendar export).
  */
-export function exportDailyLogWorkbook(
+export async function exportDailyLogWorkbook(
   entries: DailyLogEntry[],
   columns: DailyLogColumn[],
   meta: DailyLogExportMeta,
-): string {
+): Promise<string> {
+  const XLSX = await loadXlsxLib();
   const { filename, workbook } = buildDailyLogWorkbook(entries, columns, meta);
   XLSX.writeFile(workbook, filename);
   return filename;

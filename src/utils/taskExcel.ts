@@ -3,8 +3,7 @@
  * Same client-side SheetJS approach as Content Calendar: filtered rows only + formula safety.
  * Styled with xlsx-js-style so Excel keeps bold headers and colored group labels.
  */
-import * as XLSX from 'xlsx';
-import XLSXStyle from 'xlsx-js-style';
+import { getXlsxLib, loadXlsxLib, scheduleXlsxLibPreload } from './dailyLogExcelExport';
 import type { Task, TaskPriority, TaskStatus } from '../types/task';
 import { excelSafeCell } from './safeHttpUrl';
 
@@ -192,7 +191,7 @@ function priorityFont(label: string) {
 }
 
 function encodeCell(r: number, c: number) {
-  return XLSXStyle.utils.encode_cell({ r, c });
+  return getXlsxLib().utils.encode_cell({ r, c });
 }
 
 function setStyledCell(ws: any, r: number, c: number, value: string | number, style: Record<string, unknown>) {
@@ -238,7 +237,7 @@ export function styleTaskSheet(ws: any, sheetData: string[][], dataRowCount: num
   ];
   ws['!views'] = [{ state: 'frozen', ySplit: 3, topLeftCell: 'A4', activePane: 'bottomLeft' }];
   ws['!autofilter'] = {
-    ref: XLSXStyle.utils.encode_range({
+    ref: getXlsxLib().utils.encode_range({
       s: { r: headerRow, c: 0 },
       e: { r: Math.max(lastData, headerRow), c: lastCol },
     }),
@@ -302,7 +301,7 @@ export function buildTaskWorkbook(tasks: Task[], titleSuffix?: string) {
   const headerRow = TASK_EXCEL_COLUMNS.map((c) => c.header);
   const dataRows = tasks.map((task) => TASK_EXCEL_COLUMNS.map((c) => cellForExport(task, c.key)));
   const sheetData = [[title, ...Array(TASK_EXCEL_COLUMNS.length - 1).fill('')], groupRow, headerRow, ...dataRows];
-  const ws = XLSXStyle.utils.aoa_to_sheet(sheetData);
+  const ws = getXlsxLib().utils.aoa_to_sheet(sheetData);
   ws['!cols'] = TASK_EXCEL_COLUMNS.map((col, idx) => {
     let maxLen = col.header.length;
     dataRows.forEach((r) => {
@@ -311,16 +310,17 @@ export function buildTaskWorkbook(tasks: Task[], titleSuffix?: string) {
     return { wch: Math.max(col.width, maxLen + 2) };
   });
   styleTaskSheet(ws, sheetData, dataRows.length);
-  const wb = XLSXStyle.utils.book_new();
-  XLSXStyle.utils.book_append_sheet(wb, ws, 'Tasks');
+  const wb = getXlsxLib().utils.book_new();
+  getXlsxLib().utils.book_append_sheet(wb, ws, 'Tasks');
   const dateStr = new Date().toISOString().split('T')[0];
   const filename = `Tasks_Export_${tasks.length}_items_${dateStr}.xlsx`;
   return { filename, sheetData, workbook: wb };
 }
 
-export function exportFilteredTasksToExcel(tasks: Task[]): string {
+export async function exportFilteredTasksToExcel(tasks: Task[]): Promise<string> {
+  await loadXlsxLib();
   const { filename, workbook } = buildTaskWorkbook(tasks);
-  XLSXStyle.writeFile(workbook, filename);
+  getXlsxLib().writeFile(workbook, filename);
   return filename;
 }
 
@@ -349,7 +349,8 @@ function styleReferenceSheet(ws: any, rows: number) {
   ws['!rows'] = [{ hpt: 22 }, ...Array.from({ length: rows - 1 }, () => ({ hpt: 20 }))];
 }
 
-export function downloadTaskTemplate(): string {
+export async function downloadTaskTemplate(): Promise<string> {
+  await loadXlsxLib();
   const sampleTask: Task = {
     id: 'sample',
     serial: '',
@@ -370,12 +371,12 @@ export function downloadTaskTemplate(): string {
     ['Completed', 'Urgent', ''],
     ['Cancelled', '', ''],
   ];
-  const refSheet = XLSXStyle.utils.aoa_to_sheet(ref);
+  const refSheet = getXlsxLib().utils.aoa_to_sheet(ref);
   refSheet['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 64 }];
   styleReferenceSheet(refSheet, ref.length);
-  XLSXStyle.utils.book_append_sheet(workbook, refSheet, 'Allowed Values Reference');
+  getXlsxLib().utils.book_append_sheet(workbook, refSheet, 'Allowed Values Reference');
   const filename = 'Tasks_Import_Template.xlsx';
-  XLSXStyle.writeFile(workbook, filename);
+  getXlsxLib().writeFile(workbook, filename);
   return filename;
 }
 
@@ -471,11 +472,11 @@ export function parseTaskSheet(rows: unknown[][]): ParsedTaskRow[] {
 }
 
 export function parseTaskWorkbook(buffer: ArrayBuffer): ParsedTaskRow[] {
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = getXlsxLib().read(buffer, { type: 'array' });
   const sheetName = wb.SheetNames.includes('Tasks') ? 'Tasks' : wb.SheetNames[0];
   const ws = wb.Sheets[sheetName];
   if (!ws) throw new Error('Worksheet is empty or could not be found.');
-  const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const rows: unknown[][] = getXlsxLib().utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (rows.length < 2) throw new Error('File does not contain enough data rows.');
   const parsed = parseTaskSheet(rows);
   if (parsed.length === 0) {
@@ -486,3 +487,7 @@ export function parseTaskWorkbook(buffer: ArrayBuffer): ParsedTaskRow[] {
   }
   return parsed;
 }
+
+// The Import modal calls parseTaskWorkbook synchronously, so warm the spreadsheet
+// library in the background (after window load + idle) once this module is used.
+scheduleXlsxLibPreload();
