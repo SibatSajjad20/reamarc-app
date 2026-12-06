@@ -32,6 +32,7 @@ import {
   type ParsedSheet,
   type UnmatchedPolicy,
 } from '../../utils/contentCalendarImport';
+import { loadXlsxLib } from '../../utils/dailyLogExcelExport';
 
 export { prepareItems };
 
@@ -166,6 +167,9 @@ export const ContentCalendarImportModal: React.FC<Props> = ({
     setIsParsing(true);
     try {
       const buffer = await selected.arrayBuffer();
+      // The spreadsheet library is loaded on demand; wait for it before parsing so a
+      // file picked right after page load still imports.
+      await loadXlsxLib();
       const sheet = parseSpreadsheetBuffer(buffer);
       if (sheet.rows.length > 1000) {
         throw new Error('This file has more than 1,000 data rows. Split it before importing.');

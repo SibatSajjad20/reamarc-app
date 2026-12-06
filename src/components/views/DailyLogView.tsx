@@ -945,7 +945,7 @@ export const DailyLogView: React.FC = () => {
     return result;
   }, [entries, searchQuery, isLead, selectedMember, isOwnEntry, columnFilters, columns]);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     // Match Content Calendar: export strictly the currently visible/filtered rows
     // (date range, department, member, search, column filters) — no extra refetch.
     if (!canExportLogs || isExporting) return;
@@ -968,7 +968,7 @@ export const DailyLogView: React.FC = () => {
         const colDef = columns.find((c) => c.key === colKey);
         filterBits.push(`${colDef?.label || colKey}: ${filterVal}`);
       });
-      exportDailyLogWorkbook(exportEntries, columns, {
+      await exportDailyLogWorkbook(exportEntries, columns, {
         ...period,
         companyName: brandNameOf(user?.company),
         department: selectedDept || 'All',

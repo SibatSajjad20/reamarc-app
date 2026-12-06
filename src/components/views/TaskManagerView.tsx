@@ -589,12 +589,19 @@ export const TaskManagerView: React.FC = () => {
                       addToast('Nothing to export', 'No tasks match the current filters.', 'info');
                       return;
                     }
-                    exportFilteredTasksToExcel(tasks);
-                    addToast(
-                      'Export complete',
-                      `Exported ${tasks.length} visible task ${tasks.length === 1 ? 'record' : 'records'} to Excel.`,
-                      'success',
-                    );
+                    void (async () => {
+                      try {
+                        await exportFilteredTasksToExcel(tasks);
+                        addToast(
+                          'Export complete',
+                          `Exported ${tasks.length} visible task ${tasks.length === 1 ? 'record' : 'records'} to Excel.`,
+                          'success',
+                        );
+                      } catch (err) {
+                        console.error('Tasks Excel export failed:', err);
+                        addToast('Export failed', 'Could not download the tasks Excel file. Please try again.', 'error');
+                      }
+                    })();
                   }}
                 >
                   <FileSpreadsheet className="w-4 h-4 text-accent shrink-0 mt-0.5" />
@@ -606,8 +613,15 @@ export const TaskManagerView: React.FC = () => {
                 <DropdownMenuItem
                   className="flex items-start gap-2.5 px-2.5 py-2 rounded-md cursor-pointer"
                   onSelect={() => {
-                    downloadTaskTemplate();
-                    addToast('Template downloaded', 'Tasks blank Excel template saved to downloads.', 'info');
+                    void (async () => {
+                      try {
+                        await downloadTaskTemplate();
+                        addToast('Template downloaded', 'Tasks blank Excel template saved to downloads.', 'info');
+                      } catch (err) {
+                        console.error('Tasks Excel template download failed:', err);
+                        addToast('Download failed', 'Could not download the tasks Excel template. Please try again.', 'error');
+                      }
+                    })();
                   }}
                 >
                   <Download className="w-4 h-4 text-accent shrink-0 mt-0.5" />

@@ -516,13 +516,19 @@ export const ContentCalendarView: React.FC = () => {
   };
 
   // Export visible view to Excel
-  const handleExportVisible = () => {
+  const handleExportVisible = async () => {
     const toExport = filteredItemsForExport.length > 0 ? filteredItemsForExport : displayItems;
     if (toExport.length === 0) {
       addToast('No items to export', 'There are no items currently visible in the active filter.', 'info');
       return;
     }
-    exportFilteredContentCalendarToExcel(toExport, filter.client_name);
+    try {
+      await exportFilteredContentCalendarToExcel(toExport, filter.client_name);
+    } catch (err) {
+      console.error('Content Calendar Excel export failed:', err);
+      addToast('Export failed', 'Could not download the Content Calendar Excel file. Please try again.', 'error');
+      return;
+    }
     addToast(
       'Export complete',
       `Exported ${toExport.length} visible campaign ${toExport.length === 1 ? 'record' : 'records'} to Excel.`,
@@ -531,8 +537,14 @@ export const ContentCalendarView: React.FC = () => {
   };
 
   // Download template
-  const handleDownloadTemplate = () => {
-    downloadContentCalendarTemplate(constants);
+  const handleDownloadTemplate = async () => {
+    try {
+      await downloadContentCalendarTemplate(constants);
+    } catch (err) {
+      console.error('Content Calendar Excel template download failed:', err);
+      addToast('Download failed', 'Could not download the Content Calendar Excel template. Please try again.', 'error');
+      return;
+    }
     addToast('Template downloaded', 'Content Calendar blank Excel template saved to downloads.', 'info');
   };
 
