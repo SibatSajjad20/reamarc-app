@@ -11,7 +11,7 @@ import { useToast } from '@/context/ToastContext';
 import { taskService } from '@/services/taskService';
 import type { TaskAssignableUser } from '@/types/task';
 import { parseTaskWorkbook, type ParsedTaskRow } from '@/utils/taskExcel';
-import { loadXlsxLib } from '@/utils/dailyLogExcelExport';
+import { loadXlsxReaderLib } from '@/utils/dailyLogExcelExport';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -116,7 +116,7 @@ export const TaskImportModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, p
       // The spreadsheet library is loaded on demand; wait for it before parsing so a
       // file picked right after page load still imports.
       const buffer = await selected.arrayBuffer();
-      await loadXlsxLib();
+      await loadXlsxReaderLib();
       const rows = parseTaskWorkbook(buffer);
       setParsedItems(prepareTaskImportItems(rows, people, clients));
     } catch (err: any) {

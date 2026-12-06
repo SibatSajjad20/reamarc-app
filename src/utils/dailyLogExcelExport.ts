@@ -4,16 +4,21 @@
  * with formula-injection safety via excelSafeCell.
  */
 import type XLSXStyle from 'xlsx-js-style';
+import type * as XLSXReader from 'xlsx';
 import type { DailyLogColumn, DailyLogEntry } from '../types/dailyLog';
 import { formatHours } from './logTimeChecks';
 import { excelSafeCell } from './safeHttpUrl';
 import { htmlToPlainText } from './taskDescriptionHtml';
 
 /**
- * The spreadsheet library (xlsx-js-style, a superset of SheetJS that also writes
- * cell styles) is loaded on demand with a dynamic import, so opening Daily Log
- * does not download ~300 KB gzip of spreadsheet code. One shared copy is used by
- * Daily Log, Tasks and Content Calendar exports.
+ * Styled exports use xlsx-js-style, loaded on demand with a dynamic import so
+ * opening Daily Log does not download ~300 KB gzip of spreadsheet code. One
+ * shared copy is used by Daily Log, Tasks and Content Calendar exports.
+ *
+ * Uploaded files are parsed with a separate lazily loaded copy of official
+ * SheetJS (`xlsx` 0.20.3). Do not parse uploads with xlsx-js-style: 1.2.0
+ * still bundles SheetJS 0.18.5, which is affected by CVE-2023-30533 and
+ * CVE-2024-22363 on read.
  */
 type XlsxLib = typeof XLSXStyle;
 let xlsxLib: XlsxLib | null = null;
@@ -87,6 +92,80 @@ export function getXlsxLib(): XlsxLib {
     throw new Error('The spreadsheet reader is still loading. Please try again in a few seconds.');
   }
   return xlsxLib;
+}
+
+type XlsxReaderLib = typeof XLSXReader;
+let xlsxReaderLib: XlsxReaderLib | null = null;
+let xlsxReaderLibPromise: Promise<XlsxReaderLib> | null = null;
+
+function normalizeXlsxReaderModule(mod: unknown): XlsxReaderLib {
+  const m = mod as { default?: XlsxReaderLib };
+  return m && m.default ? m.default : (mod as XlsxReaderLib);
+}
+
+/** Vitest runs in Node (ESM, no `require`): load synchronously so sync parsers keep working in tests. */
+function loadXlsxReaderLibSyncForTests(): XlsxReaderLib | null {
+  if (!import.meta.env.VITEST) return null;
+  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => { createRequire: (url: string) => (id: string) => unknown } } }).process;
+  if (!proc?.getBuiltinModule) return null;
+  const nodeRequire = proc.getBuiltinModule('module').createRequire(import.meta.url);
+  return normalizeXlsxReaderModule(nodeRequire('xlsx'));
+}
+
+/** Loads official SheetJS 0.20.3 once (dynamic import) and caches it. For parsing uploads only. */
+export function loadXlsxReaderLib(): Promise<XlsxReaderLib> {
+  if (xlsxReaderLib) return Promise.resolve(xlsxReaderLib);
+  const fromTests = loadXlsxReaderLibSyncForTests();
+  if (fromTests) {
+    xlsxReaderLib = fromTests;
+    return Promise.resolve(xlsxReaderLib);
+  }
+  if (!xlsxReaderLibPromise) {
+    xlsxReaderLibPromise = import('xlsx').then((mod) => {
+      xlsxReaderLib = normalizeXlsxReaderModule(mod);
+      return xlsxReaderLib;
+    });
+  }
+  return xlsxReaderLibPromise;
+}
+
+/**
+ * Warm the import parser in the background once the page has loaded and the
+ * browser is idle, so a later Import click does not wait for the download.
+ * Scheduled once per page; skipped in tests. Separate from the export-library preload.
+ */
+let xlsxReaderPreloadScheduled = false;
+export function scheduleXlsxReaderLibPreload(): void {
+  if (xlsxReaderPreloadScheduled || xlsxReaderLib || xlsxReaderLibPromise) return;
+  if (typeof window === 'undefined' || import.meta.env.VITEST) return;
+  xlsxReaderPreloadScheduled = true;
+  const whenIdle = () => {
+    const ric = window.requestIdleCallback?.bind(window);
+    const start = () => {
+      loadXlsxReaderLib().catch(() => {
+        // Ignore: the Import path retries the load and surfaces errors.
+      });
+    };
+    if (typeof ric === 'function') ric(start, { timeout: 5000 });
+    else window.setTimeout(start, 1500);
+  };
+  if (document.readyState === 'complete') whenIdle();
+  else window.addEventListener('load', whenIdle, { once: true });
+}
+
+/** Synchronous access for upload parsers. Throws if the reader has not been loaded yet. */
+export function getXlsxReaderLib(): XlsxReaderLib {
+  scheduleXlsxReaderLibPreload();
+  if (!xlsxReaderLib) {
+    const fromTests = loadXlsxReaderLibSyncForTests();
+    if (fromTests) xlsxReaderLib = fromTests;
+  }
+  if (!xlsxReaderLib) {
+    // Start the download now so a retry a moment later succeeds.
+    loadXlsxReaderLib().catch(() => {});
+    throw new Error('The spreadsheet reader is still loading. Please try again in a few seconds.');
+  }
+  return xlsxReaderLib;
 }
 
 export interface DailyLogExportMeta {

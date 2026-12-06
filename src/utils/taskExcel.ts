@@ -3,7 +3,7 @@
  * Same client-side SheetJS approach as Content Calendar: filtered rows only + formula safety.
  * Styled with xlsx-js-style so Excel keeps bold headers and colored group labels.
  */
-import { getXlsxLib, loadXlsxLib, scheduleXlsxLibPreload } from './dailyLogExcelExport';
+import { getXlsxLib, getXlsxReaderLib, loadXlsxLib, scheduleXlsxLibPreload, scheduleXlsxReaderLibPreload } from './dailyLogExcelExport';
 import type { Task, TaskPriority, TaskStatus } from '../types/task';
 import { excelSafeCell } from './safeHttpUrl';
 
@@ -472,11 +472,11 @@ export function parseTaskSheet(rows: unknown[][]): ParsedTaskRow[] {
 }
 
 export function parseTaskWorkbook(buffer: ArrayBuffer): ParsedTaskRow[] {
-  const wb = getXlsxLib().read(buffer, { type: 'array' });
+  const wb = getXlsxReaderLib().read(buffer, { type: 'array' });
   const sheetName = wb.SheetNames.includes('Tasks') ? 'Tasks' : wb.SheetNames[0];
   const ws = wb.Sheets[sheetName];
   if (!ws) throw new Error('Worksheet is empty or could not be found.');
-  const rows: unknown[][] = getXlsxLib().utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const rows: unknown[][] = getXlsxReaderLib().utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (rows.length < 2) throw new Error('File does not contain enough data rows.');
   const parsed = parseTaskSheet(rows);
   if (parsed.length === 0) {
@@ -488,6 +488,7 @@ export function parseTaskWorkbook(buffer: ArrayBuffer): ParsedTaskRow[] {
   return parsed;
 }
 
-// The Import modal calls parseTaskWorkbook synchronously, so warm the spreadsheet
-// library in the background (after window load + idle) once this module is used.
+// Warm the styled export library (xlsx-js-style) and the official SheetJS 0.20.3
+// import reader in the background (after window load + idle) once this module is used.
 scheduleXlsxLibPreload();
+scheduleXlsxReaderLibPreload();
