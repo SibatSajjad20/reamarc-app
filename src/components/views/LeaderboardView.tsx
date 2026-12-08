@@ -26,7 +26,6 @@ import { LeaderboardTable, getMetricLabel } from '@/components/leaderboard/Leade
 import { YourRankBar } from '@/components/leaderboard/YourRankBar';
 import { leaderboardService } from '@/services/leaderboardService';
 import type {
-  LeaderboardMetric,
   LeaderboardPeriod,
   LeaderboardResponse,
   LeaderboardRow,
