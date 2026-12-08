@@ -186,7 +186,7 @@ async def notify_leaderboard_rank_changes(
             today_override=today_override,
         )
 
-        period_key = f"week:{res.from_date}"
+        period_key = f"{company_id}:week:{res.from_date}"
         new_ranks = {r.user_id: r.rank for r in res.rows}
         prev_doc = await db.leaderboard_rank_snapshots.find_one({"period_key": period_key})
         prev_ranks = dict(prev_doc.get("ranks") or {}) if prev_doc else {}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { LeaderboardTable } from './LeaderboardTable';
 import type { LeaderboardRow } from '@/types/leaderboard';
 
@@ -29,36 +29,29 @@ const rows: LeaderboardRow[] = [
 ];
 
 describe('LeaderboardTable', () => {
-  it('places the active metric column first and highlights it for every tab', () => {
-    const tabs: Array<{ metric: 'shift_completion' | 'logged_hours' | 'accuracy'; label: string }> = [
-      { metric: 'shift_completion', label: 'Shift logged %' },
-      { metric: 'logged_hours', label: 'Logged hours' },
-      { metric: 'accuracy', label: 'Log accuracy %' },
-    ];
-
-    for (const tab of tabs) {
-      const { unmount } = render(<LeaderboardTable rows={rows} metric={tab.metric} showRawHours />);
-      const headers = Array.from(document.querySelectorAll('th[data-metric-header]'));
-      expect(headers[0].getAttribute('data-metric-header')).toBe(tab.metric);
-      expect(headers[0].getAttribute('data-active-metric')).toBe('true');
-      expect(headers[0].textContent).toBe(tab.label);
-
-      const activeCells = document.querySelectorAll(`td[data-metric-col="${tab.metric}"][data-active-metric="true"]`);
-      expect(activeCells.length).toBe(rows.length);
-      unmount();
-    }
-  });
-
-  it('displays one-decimal percentages, formatHoursHm, accuracy number with over/under chips, and Days column', () => {
-    render(<LeaderboardTable rows={rows} metric="accuracy" showRawHours />);
-
-    const rowEl = screen.getByTestId('leaderboard-row-u1');
-    expect(rowEl.textContent).toContain('33.3%');
-    expect(rowEl.textContent).not.toMatch(/\b33%/);
-    expect(rowEl.textContent).toContain('16h 00m');
-    expect(rowEl.textContent).toContain('75.0%');
-    expect(screen.getByTestId('over-logged-u1').textContent).toBe('Over-logged +2.0h');
-    expect(screen.getByTestId('under-logged-u1').textContent).toBe('Under 2.0h');
+  it('shows a single Shift logged coverage bar on the collapsed row', () => {
+    render(<LeaderboardTable rows={rows} showRawHours />);
+    const headers = Array.from(document.querySelectorAll('th[data-metric-header]'));
+    expect(headers.map((h) => h.getAttribute('data-metric-header'))).toEqual(['shift_completion']);
+    expect(screen.getByTestId('coverage-bar-u1')).toBeTruthy();
+    expect(screen.getByTestId('coverage-fill-u1').getAttribute('style')).toContain('33.3');
+    expect(screen.getByTestId('coverage-uncovered-u1')).toBeTruthy();
+    expect(screen.getByTestId('coverage-tick-u1')).toBeTruthy();
+    expect(screen.getByTestId('coverage-tick-u1').getAttribute('title')).toMatch(
+      /Punch-out \/ time at work/,
+    );
+    expect(screen.getByTestId('coverage-tick-u1').getAttribute('title')).toMatch(
+      /not uncovered shift/,
+    );
+    expect(screen.getByTestId('coverage-uncovered-u1').getAttribute('title')).toBe(
+      'Uncovered shift',
+    );
+    expect(screen.getByTestId('coverage-fill-u1').getAttribute('title')).toBe(
+      'Logged toward shift',
+    );
+    expect(screen.getByTestId('leaderboard-row-u1').textContent).toContain('33.3%');
+    expect(screen.getByTestId('leaderboard-row-u1').textContent).not.toContain('16h 00m');
+    expect(screen.queryByTestId('over-logged-u1')).toBeNull();
 
     const daysCell = screen.getByTestId('days-u1');
     expect(daysCell.textContent).toContain('2 counted · 1 pending');
@@ -69,20 +62,90 @@ describe('LeaderboardTable', () => {
     );
   });
 
-  it('renders "Under 4.0h" without a double negative sign while preserving Over-logged copy', () => {
-    const underRows: LeaderboardRow[] = [
+  it('shows logged, at work, expected, red accuracy pill, and over-logged delta on expand', () => {
+    render(<LeaderboardTable rows={rows} showRawHours />);
+    fireEvent.click(screen.getByTestId('leaderboard-row-u1'));
+    const strip = screen.getByTestId('breakdown-strip-u1');
+    expect(strip.textContent).toContain('Logged');
+    expect(strip.textContent).toContain('16h 00m');
+    expect(strip.textContent).toContain('Time at work');
+    expect(strip.textContent).toContain('Expected');
+    const pill = screen.getByTestId('accuracy-pill-u1');
+    expect(pill.textContent).toBe('Accuracy 75.0%');
+    expect(pill.className).toMatch(/warning/);
+    expect(screen.getByTestId('over-logged-u1').textContent).toBe('+2.0h');
+  });
+
+  it('colors the accuracy pill green, amber, or red by accuracy tier', () => {
+    const bad: LeaderboardRow[] = [
+      { ...rows[0], user_id: 'u_bad', accuracy_pct: 60, over_logged_hours: 0, under_logged_hours: 0 },
+    ];
+    const { unmount } = render(<LeaderboardTable rows={bad} showRawHours />);
+    fireEvent.click(screen.getByTestId('leaderboard-row-u_bad'));
+    expect(screen.getByTestId('accuracy-pill-u_bad').className).toMatch(/danger/);
+    unmount();
+  });
+
+  it('colors the accuracy pill green when log vs punches is inside the match band', () => {
+    const inBand: LeaderboardRow[] = [
       {
         ...rows[0],
-        user_id: 'u_under',
-        over_logged_hours: 2.0,
-        under_logged_hours: 4.0,
+        user_id: 'u_ok',
+        logged_hours: 8,
+        time_at_work: 8,
+        expected_hours: 8,
+        shift_completion_pct: 100,
+        accuracy_pct: 100,
+        over_logged_hours: 0,
+        under_logged_hours: 0,
       },
     ];
-    render(<LeaderboardTable rows={underRows} metric="accuracy" showRawHours />);
+    render(<LeaderboardTable rows={inBand} showRawHours />);
+    fireEvent.click(screen.getByTestId('leaderboard-row-u_ok'));
+    const pill = screen.getByTestId('accuracy-pill-u_ok');
+    expect(pill.textContent).toBe('Accuracy 100.0%');
+    expect(pill.className).toMatch(/success/);
+    expect(screen.queryByTestId('over-logged-u_ok')).toBeNull();
+  });
 
-    const underChip = screen.getByTestId('under-logged-u_under');
-    expect(underChip.textContent).toBe('Under 4.0h');
-    expect(underChip.textContent).not.toContain('Under -');
-    expect(screen.getByTestId('over-logged-u_under').textContent).toBe('Over-logged +2.0h');
+  it('expands a person row to show day-by-day calculation', () => {
+    const detailRows: LeaderboardRow[] = [
+      {
+        ...rows[0],
+        days: [
+          {
+            date: '2026-11-29',
+            state: 'SKIPPED',
+            label: 'Sunday',
+            expected_hours: 0,
+            logged_hours: 0,
+            at_work_hours: 0,
+            counts_toward_shift: false,
+            counts_toward_accuracy: false,
+          },
+          {
+            date: '2026-11-30',
+            state: 'SETTLED',
+            label: 'Finished day',
+            expected_hours: 8,
+            logged_hours: 8,
+            at_work_hours: 8,
+            counts_toward_shift: true,
+            counts_toward_accuracy: true,
+          },
+        ],
+      },
+    ];
+    render(<LeaderboardTable rows={detailRows} metric="shift_completion" showRawHours />);
+    expect(screen.queryByTestId('leaderboard-breakdown-u1')).toBeNull();
+    fireEvent.click(screen.getByTestId('leaderboard-row-u1'));
+    expect(screen.getByTestId('breakdown-strip-u1').textContent).toContain('Logged');
+    expect(screen.getByTestId('leaderboard-breakdown-u1').textContent).toContain('Finished day');
+    expect(screen.getByTestId('breakdown-day-u1-2026-11-29').textContent).toContain('Sunday');
+    expect(screen.getByTestId('breakdown-day-u1-2026-11-29').textContent).not.toContain('0h 00m');
+    expect(screen.getByTestId('breakdown-day-u1-2026-11-29').textContent).toContain('—');
+    expect(screen.getByTestId('breakdown-day-u1-2026-11-30').textContent).toContain('8h 00m');
+    expect(screen.getByTestId('breakdown-avg-row-u1').textContent).toContain('Average');
+    expect(screen.getByTestId('breakdown-avg-row-u1').textContent).toContain('8h 00m');
   });
 });

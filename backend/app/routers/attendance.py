@@ -61,6 +61,12 @@ from app.core.hot_cache import clear_matrix_cache
 
 def _bust_matrix_cache(user: dict) -> None:
     clear_matrix_cache(user.get("company_id"))
+    try:
+        from app.services.leaderboard_service import invalidate_leaderboard_cache
+
+        invalidate_leaderboard_cache(user.get("company_id"))
+    except Exception:
+        pass
 
 class ManualAttendanceEntryRequest(BaseModel):
     user_id: str = Field(..., description="Target user ID")

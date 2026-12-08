@@ -25,6 +25,7 @@ from app.services.leaderboard_service import (
     compute_min_settled_days,
     get_leaderboard,
     invalidate_leaderboard_cache,
+    resolve_period_bounds,
 )
 
 # Fixed calendar helpers: Mon-Fri company workdays, Sat-Sun off.
@@ -43,6 +44,19 @@ class _MonFriOffIndex:
         if d.isoformat() in self._holidays:
             return False
         return d.weekday() < 5
+
+    def classify(self, d: date):
+        from app.services.workdays import DayClassification, is_first_saturday, is_sunday
+
+        if d.isoformat() in self._holidays:
+            return DayClassification(True, "holiday", "Holiday", "Holiday")
+        if is_sunday(d):
+            return DayClassification(True, "sunday", "Sunday")
+        if is_first_saturday(d):
+            return DayClassification(True, "first_saturday", "1st Saturday")
+        if d.weekday() == 5:
+            return DayClassification(True, "saturday", "Saturday")
+        return DayClassification(False, "workday", "Working day")
 
 
 @pytest.fixture
@@ -232,7 +246,8 @@ async def test_t2_single_finished_day_custom_range():
     assert row.logged_hours == 6.0
     assert row.shift_completion_pct == 100.0
     assert row.settled_days == 1
-    assert res.provisional is True
+    assert res.provisional is False
+    assert res.min_settled_days == 0
 
 
 @pytest.mark.anyio
@@ -669,7 +684,7 @@ async def test_t11_tuesday_monday_settled_ranks():
             today_override=today_tue,
         )
 
-    assert res.min_settled_days == 1
+    assert res.min_settled_days == 0
     assert res.provisional is False
     assert [r.user_id for r in res.rows] == ["u1"]
     assert res.not_enough_days == []
@@ -699,9 +714,9 @@ async def test_t11_wednesday_monday_settled_tue_in_grace_today_pending_ranks():
         )
 
     assert [r.user_id for r in res.rows] == ["u_intisab"]
-    assert "u_intisab" not in [m.user_id for m in res.not_enough_days]
-    assert "u_intisab" not in [m.user_id for m in res.no_activity]
-    assert res.min_settled_days == 1
+    assert res.not_enough_days == []
+    assert res.no_activity == []
+    assert res.min_settled_days == 0
     assert res.provisional is False
 
     row = res.rows[0]
@@ -748,16 +763,13 @@ async def test_t11_t12_buckets_and_my_status():
         res_s = await get_leaderboard(current_user=u_short, period="week", db=db, today_override=today_thu)
         res_p = await get_leaderboard(current_user=u_pending, period="week", db=db, today_override=today_thu)
 
-    assert res_r.min_settled_days == 1
+    assert res_r.min_settled_days == 0
     assert res_r.provisional is False
-    assert [r.user_id for r in res_r.rows] == ["u_ranked", "u_short"]
-    assert res_r.summary.total_people == 2
+    assert {r.user_id for r in res_r.rows} == {"u_ranked", "u_short", "u_pending"}
+    assert res_r.summary.total_people == 3
     assert res_r.not_enough_days == []
-    assert len(res_r.no_activity) == 1
-    assert res_r.no_activity[0].user_id == "u_pending"
-    assert res_r.no_activity[0].pending_days == 1
+    assert res_r.no_activity == []
 
-    # my_status per caller
     assert res_r.me is not None
     assert res_r.my_status is not None and res_r.my_status.state == "ranked"
 
@@ -765,11 +777,10 @@ async def test_t11_t12_buckets_and_my_status():
     assert res_s.my_status is not None
     assert res_s.my_status.state == "ranked"
     assert res_s.my_status.settled_days == 1
-    assert res_s.my_status.min_settled_days == 1
 
-    assert res_p.me is None
+    assert res_p.me is not None
     assert res_p.my_status is not None
-    assert res_p.my_status.state == "no_activity"
+    assert res_p.my_status.state == "ranked"
     assert res_p.my_status.pending_days == 1
 
 
@@ -806,26 +817,20 @@ async def test_t11_t12_month_not_enough_days_and_no_activity_buckets():
         res_s = await get_leaderboard(current_user=u_short, period="month", db=db, today_override=today_dec9)
         res_p = await get_leaderboard(current_user=u_pending, period="month", db=db, today_override=today_dec9)
 
-    assert res_r.min_settled_days == 5
+    assert res_r.min_settled_days == 0
     assert res_r.provisional is False
-    assert [r.user_id for r in res_r.rows] == ["u_ranked"]
-    assert len(res_r.not_enough_days) == 1
-    assert res_r.not_enough_days[0].user_id == "u_short"
-    assert res_r.not_enough_days[0].settled_days == 1
-    assert res_r.not_enough_days[0].min_settled_days == 5
-    assert len(res_r.no_activity) == 1
-    assert res_r.no_activity[0].user_id == "u_pending"
-    assert res_r.no_activity[0].pending_days == 1
+    assert {r.user_id for r in res_r.rows} == {"u_ranked", "u_short", "u_pending"}
+    assert res_r.not_enough_days == []
+    assert res_r.no_activity == []
 
-    assert res_s.me is None
+    assert res_s.me is not None
     assert res_s.my_status is not None
-    assert res_s.my_status.state == "not_enough_days"
+    assert res_s.my_status.state == "ranked"
     assert res_s.my_status.settled_days == 1
-    assert res_s.my_status.min_settled_days == 5
 
-    assert res_p.me is None
+    assert res_p.me is not None
     assert res_p.my_status is not None
-    assert res_p.my_status.state == "no_activity"
+    assert res_p.my_status.state == "ranked"
     assert res_p.my_status.pending_days == 1
 
 
@@ -1258,29 +1263,23 @@ class _MonFriPlusSatOffIndex(_MonFriOffIndex):
 
 
 @pytest.mark.anyio
-async def test_prev_period_summary_totals_include_below_min_members_without_ranking_them():
+async def test_prev_period_uses_aligned_week_and_same_people_in_totals():
     """
-    Week with today = Wed 2026-12-02:
-    - Current period: Mon 11-30 .. Wed 12-02 (W excluding today = 2 -> cur_min_settled = 1).
-    - Prev period: Fri 11-27 .. Sun 11-29; Sat 11-28 is a company workday -> prev_min_settled = 1.
-    - u_prev2: 2 settled days in prev (Fri 8h + Sat 8h = 16h, 100% -> prev rank #1); cur Mon 6h + Tue 6h = 12h (#3).
-    - u_prev1: 1 settled day in prev (Fri 7h, 87.5% -> meets prev_min_settled=1 -> prev rank #2);
-               cur Mon 8h + Tue 8h = 16h (#1) -> trend == 1.
-    - u_prev0: 0 settled days in prev (excluded from prev totals & count); cur Mon 7h + Tue 7h = 14h (#2).
+    Week today = Wed 2026-12-02:
+    current = Mon 11-30 .. Wed 12-02
+    previous = Mon 11-23 .. Wed 11-25 (same weekdays last week)
+    Everyone is ranked. Totals use the same 3 people on both sides.
     """
     db = _mock_db()
-    off_idx = _MonFriPlusSatOffIndex(extra_workdays={date(2026, 11, 28)})
 
     u_prev2 = _make_user("u_prev2", "Prev Eligible")
     u_prev1 = _make_user("u_prev1", "Prev OneDay")
     u_prev0 = _make_user("u_prev0", "Prev Zero")
 
     await db.attendance_records.insert_many([
-        # Prev window (Fri 11-27, Sat 11-28)
-        _punch_doc("u_prev2", "2026-11-27", working_hours_minutes=480),
-        _punch_doc("u_prev2", "2026-11-28", working_hours_minutes=480),
-        _punch_doc("u_prev1", "2026-11-27", working_hours_minutes=480),
-        # Current window (Mon 11-30, Tue 12-01)
+        _punch_doc("u_prev2", "2026-11-24", working_hours_minutes=480),
+        _punch_doc("u_prev2", "2026-11-25", working_hours_minutes=480),
+        _punch_doc("u_prev1", "2026-11-24", working_hours_minutes=480),
         _punch_doc("u_prev2", "2026-11-30", working_hours_minutes=480),
         _punch_doc("u_prev2", "2026-12-01", working_hours_minutes=480),
         _punch_doc("u_prev1", "2026-11-30", working_hours_minutes=480),
@@ -1289,11 +1288,9 @@ async def test_prev_period_summary_totals_include_below_min_members_without_rank
         _punch_doc("u_prev0", "2026-12-01", working_hours_minutes=480),
     ])
     await db.daily_log_entries.insert_many([
-        # Prev window
-        _log_doc("u_prev2", "2026-11-27", 8.0),
-        _log_doc("u_prev2", "2026-11-28", 8.0),
-        _log_doc("u_prev1", "2026-11-27", 7.0),
-        # Current window
+        _log_doc("u_prev2", "2026-11-24", 8.0),
+        _log_doc("u_prev2", "2026-11-25", 8.0),
+        _log_doc("u_prev1", "2026-11-24", 7.0),
         _log_doc("u_prev2", "2026-11-30", 6.0),
         _log_doc("u_prev2", "2026-12-01", 6.0),
         _log_doc("u_prev1", "2026-11-30", 8.0),
@@ -1306,7 +1303,6 @@ async def test_prev_period_summary_totals_include_below_min_members_without_rank
     p1, p2, p3, p4 = _patch_env(
         db=db,
         members=[u_prev2, u_prev1, u_prev0],
-        off_idx=off_idx,
         shift_hours={"u_prev2": 8, "u_prev1": 8, "u_prev0": 8},
     )
     with p1, p2, p3, p4:
@@ -1319,21 +1315,17 @@ async def test_prev_period_summary_totals_include_below_min_members_without_rank
         )
 
     by_id = {r.user_id: r for r in res.rows}
-    # Current order: u_prev1 (100% #1), u_prev0 (87.5% #2), u_prev2 (75% #3)
     assert [r.user_id for r in res.rows] == ["u_prev1", "u_prev0", "u_prev2"]
-    # u_prev1 had 1 settled day in prev (meets prev_min_settled=1 -> prev #2, cur #1 -> trend == 1)
     assert by_id["u_prev1"].trend == 1
-    # u_prev0 had 0 settled days in prev -> trend == 0
-    assert by_id["u_prev0"].trend == 0
-    # u_prev2 was #1 in prev and #3 now -> trend == -2
+    assert by_id["u_prev0"].trend is None
     assert by_id["u_prev2"].trend == -2
-
-    # Current ranked total = 16 + 14 + 12 = 42.0h across 3 people (avg 14.0h)
-    # Prev >=1 settled total = 16 + 7 = 23.0h across 2 people (avg 11.5h); u_prev0 (0 settled) excluded
+    assert by_id["u_prev1"].days
     assert res.summary.team_total_hours == 42.0
+    assert res.summary.total_people == 3
     assert res.summary.team_total_hours_delta == 19.0
-    assert res.summary.avg_hours_per_person == 14.0
-    assert res.summary.avg_hours_per_person_delta == 2.5
+    assert res.from_date == "2026-11-30"
+    assert res.prev_from_date == "2026-11-23"
+    assert res.prev_to_date == "2026-11-25"
 
 
 # ---------------------------------------------------------------------------
@@ -1430,3 +1422,194 @@ async def test_my_rank_tied_on_metric_flag_on_tie_break_vs_real_gap():
     assert res_alice.me is not None
     assert res_alice.me.tied_on_metric is False
     assert res_alice.me.next_rank is None
+
+
+def test_resolve_period_bounds_aligns_week_and_month():
+    start_d, end_d, prev_start, prev_end = resolve_period_bounds(
+        "week", today_override=date(2026, 12, 2)
+    )
+    assert (start_d, end_d) == (date(2026, 11, 30), date(2026, 12, 2))
+    assert (prev_start, prev_end) == (date(2026, 11, 23), date(2026, 11, 25))
+
+    start_d, end_d, prev_start, prev_end = resolve_period_bounds(
+        "month", today_override=date(2026, 12, 8)
+    )
+    assert (start_d, end_d) == (date(2026, 12, 1), date(2026, 12, 8))
+    assert (prev_start, prev_end) == (date(2026, 11, 1), date(2026, 11, 8))
+
+
+def test_accuracy_deadband_ignores_legal_over_log():
+    off_idx = _MonFriOffIndex()
+    ledger = build_day_ledger(
+        member_ids=["u1"],
+        start_d=WEEK_MON,
+        end_d=date(2026, 12, 1),
+        today_d=TODAY_WED,
+        off_idx=off_idx,
+        logged_by_day={("u1", "2026-11-30"): 8.4, ("u1", "2026-12-01"): 8.0},
+        att_hours_by_day={("u1", "2026-11-30"): 8.0, ("u1", "2026-12-01"): 8.0},
+        att_rec_by_day={
+            ("u1", "2026-11-30"): {"check_in": "09:00", "check_out": "18:00"},
+            ("u1", "2026-12-01"): {"check_in": "09:00", "check_out": "18:00"},
+        },
+        leave_dates_by_user={},
+        wfh_dates_by_user={},
+        assign_map={},
+        expected_minutes=lambda _u, _d: 480,
+    )
+    agg = aggregate_period(ledger["u1"], WEEK_MON, date(2026, 12, 1), TODAY_WED)
+    assert agg["accuracy_pct"] == 100.0
+    assert agg["over_logged_hours"] == 0.0
+
+
+def test_wfh_unpunched_uses_logged_hours_not_invented_shift():
+    off_idx = _MonFriOffIndex()
+    ledger = build_day_ledger(
+        member_ids=["u1"],
+        start_d=WEEK_MON,
+        end_d=date(2026, 12, 1),
+        today_d=TODAY_WED,
+        off_idx=off_idx,
+        logged_by_day={("u1", "2026-11-30"): 6.0},
+        att_hours_by_day={},
+        att_rec_by_day={},
+        leave_dates_by_user={},
+        wfh_dates_by_user={"u1": {"2026-11-30"}},
+        assign_map={},
+        expected_minutes=lambda _u, _d: 480,
+    )
+    mon = ledger["u1"][date(2026, 11, 30)]
+    assert mon.state == DAY_STATE_SETTLED
+    assert mon.at_work_hours == 6.0
+    agg = aggregate_period(ledger["u1"], WEEK_MON, date(2026, 12, 1), TODAY_WED)
+    assert agg["accuracy_pct"] == 100.0
+    assert agg["shift_completion_pct"] == 37.5
+
+
+def test_short_leave_without_punch_is_not_absence():
+    off_idx = _MonFriOffIndex()
+    ledger = build_day_ledger(
+        member_ids=["u1"],
+        start_d=WEEK_MON,
+        end_d=date(2026, 12, 1),
+        today_d=TODAY_WED,
+        off_idx=off_idx,
+        logged_by_day={("u1", "2026-12-01"): 8.0},
+        att_hours_by_day={("u1", "2026-12-01"): 8.0},
+        att_rec_by_day={("u1", "2026-12-01"): {"check_in": "09:00", "check_out": "18:00"}},
+        leave_dates_by_user={},
+        wfh_dates_by_user={},
+        assign_map={},
+        expected_minutes=lambda _u, _d: 480,
+        short_leave_dates_by_user={"u1": {"2026-11-30"}},
+    )
+    assert ledger["u1"][date(2026, 11, 30)].state == DAY_STATE_SKIPPED
+    agg = aggregate_period(ledger["u1"], WEEK_MON, date(2026, 12, 1), TODAY_WED)
+    assert agg["missed_days"] == 0
+    assert agg["shift_completion_pct"] == 100.0
+    assert agg["settled_days"] == 1
+
+
+@pytest.mark.anyio
+async def test_zero_settled_member_is_still_ranked():
+    db = _mock_db()
+    u_idle = _make_user("u_idle", "Idle Member")
+    u_ok = _make_user("u_ok", "Active Member")
+    await db.attendance_records.insert_one(_punch_doc("u_ok", "2026-11-30", working_hours_minutes=360))
+    await db.daily_log_entries.insert_one(_log_doc("u_ok", "2026-11-30", 6.0))
+    caller = _make_user("adm", "Admin User", role="admin")
+    p1, p2, p3, p4 = _patch_env(db=db, members=[u_idle, u_ok], shift_hours={"u_idle": 6, "u_ok": 6})
+    with p1, p2, p3, p4:
+        res = await get_leaderboard(
+            current_user=caller,
+            period="week",
+            metric="shift_completion",
+            db=db,
+            today_override=TODAY_WED,
+        )
+    assert [r.user_id for r in res.rows] == ["u_ok", "u_idle"]
+    assert res.rows[1].shift_completion_pct == 0.0
+    assert res.no_activity == []
+    assert res.rows[0].days
+
+
+def test_breakdown_labels_sunday_first_saturday_leave_relaxed_and_no_checkout():
+    from app.services.relaxed_day import RelaxedDayPolicy
+    from app.services.workdays import OffDayIndex
+
+    off_idx = OffDayIndex()
+    today = date(2026, 11, 20)
+    ledger = build_day_ledger(
+        member_ids=["u1"],
+        start_d=date(2026, 11, 1),
+        end_d=today,
+        today_d=today,
+        off_idx=off_idx,
+        logged_by_day={
+            ("u1", "2026-11-02"): 7.0,
+            ("u1", "2026-11-04"): 6.5,
+        },
+        att_hours_by_day={
+            ("u1", "2026-11-02"): 8.0,
+            ("u1", "2026-11-04"): 7.0,
+        },
+        att_rec_by_day={
+            ("u1", "2026-11-02"): {"check_in": "09:00", "check_out": "18:00"},
+            ("u1", "2026-11-04"): {"check_in": "09:00", "check_out": "16:00"},
+            ("u1", "2026-11-10"): {"check_in": "09:00"},
+        },
+        leave_dates_by_user={"u1": {"2026-11-09"}},
+        wfh_dates_by_user={},
+        assign_map={},
+        expected_minutes=lambda _u, _d: 480,
+        relaxed_policies={
+            "2026-11-04": RelaxedDayPolicy(leave_from="16:00", exclude_user_ids=frozenset()),
+        },
+    )
+    labels = {
+        row["date"]: row["label"]
+        for row in aggregate_period(ledger["u1"], date(2026, 11, 1), today, today)["days"]
+    }
+    assert labels["2026-11-01"] == "Sunday"
+    assert labels["2026-11-02"] == "Finished day"
+    assert labels["2026-11-04"] == "Relaxed day"
+    assert labels["2026-11-07"] == "1st Saturday"
+    assert labels["2026-11-08"] == "Sunday"
+    assert labels["2026-11-09"] == "Leave"
+    assert labels["2026-11-10"] == "No checkout"
+    assert ledger["u1"][date(2026, 11, 10)].state == DAY_STATE_MISSED_CHECKOUT
+
+
+def test_pre_joining_days_are_not_counted_as_absence():
+    off_idx = _MonFriOffIndex()
+    today = date(2026, 11, 12)
+    ledger = build_day_ledger(
+        member_ids=["u1"],
+        start_d=date(2026, 11, 2),
+        end_d=today,
+        today_d=today,
+        off_idx=off_idx,
+        logged_by_day={("u1", "2026-11-10"): 8.0, ("u1", "2026-11-11"): 8.0},
+        att_hours_by_day={("u1", "2026-11-10"): 8.0, ("u1", "2026-11-11"): 8.0},
+        att_rec_by_day={
+            ("u1", "2026-11-10"): {"check_in": "09:00", "check_out": "18:00"},
+            ("u1", "2026-11-11"): {"check_in": "09:00", "check_out": "18:00"},
+        },
+        leave_dates_by_user={},
+        wfh_dates_by_user={},
+        assign_map={},
+        expected_minutes=lambda _u, _d: 480,
+        joining_dates_by_user={"u1": date(2026, 11, 9)},
+    )
+    assert ledger["u1"][date(2026, 11, 2)].state == DAY_STATE_SKIPPED
+    assert ledger["u1"][date(2026, 11, 2)].is_pre_join is True
+    assert ledger["u1"][date(2026, 11, 6)].state == DAY_STATE_SKIPPED
+    assert ledger["u1"][date(2026, 11, 9)].state == DAY_STATE_ABSENT
+    assert ledger["u1"][date(2026, 11, 10)].state == DAY_STATE_SETTLED
+    agg = aggregate_period(ledger["u1"], date(2026, 11, 2), today, today)
+    labels = {row["date"]: row["label"] for row in agg["days"]}
+    assert labels["2026-11-02"] == "Before joining"
+    assert labels["2026-11-09"] == "No punch"
+    assert agg["missed_days"] == 1
+    assert agg["expected_hours"] == 24.0
+    assert agg["shift_completion_pct"] == 66.7

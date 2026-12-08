@@ -7,6 +7,21 @@ LeaderboardMetric = Literal["shift_completion", "logged_hours", "time_at_work", 
 LeaderboardPeriod = Literal["week", "month", "custom"]
 
 
+class LeaderboardDayBreakdown(BaseModel):
+    date: str
+    state: str
+    label: str
+    scheduled: bool = False
+    on_leave: bool = False
+    expected_hours: Optional[float] = 0.0
+    logged_hours: Optional[float] = 0.0
+    at_work_hours: Optional[float] = 0.0
+    capped_logged_hours: Optional[float] = 0.0
+    gap_hours: Optional[float] = 0.0
+    counts_toward_shift: bool = False
+    counts_toward_accuracy: bool = False
+
+
 class LeaderboardRow(BaseModel):
     user_id: str
     rank: int
@@ -22,13 +37,14 @@ class LeaderboardRow(BaseModel):
     over_logged_hours: float = 0.0
     under_logged_hours: Optional[float] = 0.0
     streak: int = 0
-    trend: int = 0
+    trend: Optional[int] = None
     missing_checkout_days: int = 0
     settled_days: int = 0
     counted_days: int = 0
     pending_days: int = 0
     missed_days: int = 0
     is_current_user: bool = False
+    days: List[LeaderboardDayBreakdown] = Field(default_factory=list)
 
 
 class LeaderboardNoActivityMember(BaseModel):
