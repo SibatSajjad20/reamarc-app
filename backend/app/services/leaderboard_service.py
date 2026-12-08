@@ -1,8 +1,9 @@
 """
 Leaderboard calculation service.
 
-Ranks active members of the caller's current company by logged hours, time at work,
-or log accuracy % over a period (week, month, or custom range up to 93 days).
+Ranks every eligible company member on the data already recorded for the period
+(week, month, or custom range up to 93 days). People with no finished days stay
+on the board at 0% so the list is complete and comparable.
 """
 from __future__ import annotations
 
@@ -40,7 +41,8 @@ from app.services.log_compliance import (
     shift_doc_for_user,
 )
 from app.services.permissions import normalize_dept
-from app.services.workdays import load_off_day_index
+from app.services.relaxed_day import policies_from_events, policy_applies
+from app.services.workdays import is_first_saturday, is_sunday, load_off_day_index, parse_iso_date
 
 # Match Daily Log's exact tolerance constant (0.02h ~= 1.2m) and Log Variance OVER_LOGGED_MIN (30m = 0.5h).
 LOG_GAP_MATCH_HOURS = 0.02
@@ -71,8 +73,10 @@ _STREAK_SKIP_STATES = frozenset({DAY_STATE_SKIPPED, DAY_STATE_PENDING, DAY_STATE
 FULL_RAW_HOURS_ROLES = frozenset({"admin", "hr", "operations"})
 
 # Cache stores (monotonic_ts, shared_payload_dict) keyed by
-# (company_id, period, from, to, dept_norm, metric, today_iso).
-_CACHE: "OrderedDict[Tuple[str, str, str, str, str, str, str], Tuple[float, Dict[str, Any]]]" = OrderedDict()
+# (company_id, period, from, to, dept_norm, today_iso). Ranking metric is applied at read time.
+_CACHE: "OrderedDict[Tuple[str, str, str, str, str, str], Tuple[float, Dict[str, Any]]]" = OrderedDict()
+
+SHORT_LEAVE_TYPES = frozenset({"short_leave", "short", "half_day", "half-day", "half_day_leave"})
 
 
 def _round_pct(value: float) -> float:
@@ -81,6 +85,92 @@ def _round_pct(value: float) -> float:
 
 def _hours_key(hours: float) -> int:
     return int(round(float(hours or 0.0) * 60))
+
+
+def _tolerance_gap(logged: float, at_work: float) -> Tuple[float, float, float]:
+    """Return (abs_gap_for_accuracy, over_hours, under_hours) using Daily Log bands."""
+    raw = float(logged or 0.0) - float(at_work or 0.0)
+    if -LOG_GAP_MATCH_HOURS <= raw <= OVER_LOG_TOLERANCE_HOURS:
+        return 0.0, 0.0, 0.0
+    if raw > 0:
+        return abs(raw), raw, 0.0
+    return abs(raw), 0.0, -raw
+
+
+def _day_calendar_meta(off_idx: Any, d_date: date) -> Tuple[str, Optional[str]]:
+    classify = getattr(off_idx, "classify", None)
+    if callable(classify):
+        classified = classify(d_date)
+        kind = str(getattr(classified, "kind", "") or "workday")
+        title = getattr(classified, "holiday_title", None)
+        if not title and kind == "holiday":
+            title = getattr(classified, "label", None)
+        return kind, title
+    if off_idx.is_workday(d_date):
+        return "workday", None
+    if is_sunday(d_date):
+        return "sunday", None
+    if is_first_saturday(d_date):
+        return "first_saturday", None
+    if d_date.weekday() == 5:
+        return "saturday", None
+    return "holiday", None
+
+
+def _day_state_label(
+    state: str,
+    *,
+    is_wfh: bool = False,
+    is_short_leave: bool = False,
+    on_leave: bool = False,
+    calendar_kind: str = "workday",
+    is_relaxed: bool = False,
+    holiday_title: Optional[str] = None,
+    is_pre_join: bool = False,
+) -> str:
+    kind = (calendar_kind or "workday").strip().lower()
+
+    if is_pre_join:
+        return "Before joining"
+
+    if state in (DAY_STATE_MISSED_CHECKOUT, DAY_STATE_IN_GRACE):
+        return "No checkout"
+
+    if state == DAY_STATE_SKIPPED:
+        if kind == "sunday":
+            return "Sunday"
+        if kind == "first_saturday":
+            return "1st Saturday"
+        if kind == "saturday":
+            return "Saturday"
+        if kind == "holiday":
+            title = (holiday_title or "").strip()
+            if title and title.lower() not in {"public holiday", "holiday", "working day"}:
+                return title
+            return "Holiday"
+        if is_short_leave:
+            return "Short leave"
+        if on_leave:
+            return "Leave"
+        if is_relaxed:
+            return "Relaxed day"
+        return "Not counted"
+
+    if is_short_leave:
+        return "Short leave"
+    if on_leave:
+        return "Leave"
+    if is_relaxed:
+        return "Relaxed day"
+    if is_wfh and state == DAY_STATE_SETTLED:
+        return "WFH"
+    if state == DAY_STATE_SETTLED:
+        return "Finished day"
+    if state == DAY_STATE_PENDING:
+        return "In progress"
+    if state == DAY_STATE_ABSENT:
+        return "No punch"
+    return state
 
 
 @dataclass(frozen=True)
@@ -94,6 +184,12 @@ class DayLedgerEntry:
     scheduled: bool
     on_leave: bool
     missing_checkout: bool
+    is_wfh: bool = False
+    is_short_leave: bool = False
+    calendar_kind: str = "workday"
+    is_relaxed: bool = False
+    holiday_title: Optional[str] = None
+    is_pre_join: bool = False
 
 
 def invalidate_leaderboard_cache(company_id: Optional[str] = None) -> None:
@@ -162,8 +258,25 @@ def resolve_period_bounds(
             detail=f"Date range cannot exceed {MAX_RANGE_DAYS} days.",
         )
 
-    prev_end_d = start_d - timedelta(days=1)
-    prev_start_d = prev_end_d - timedelta(days=span_days - 1)
+    if period == "week":
+        prev_start_d = start_d - timedelta(days=7)
+        prev_end_d = end_d - timedelta(days=7)
+    elif period == "month":
+        if start_d.month == 1:
+            prev_month_start = start_d.replace(year=start_d.year - 1, month=12, day=1)
+        else:
+            prev_month_start = start_d.replace(month=start_d.month - 1, day=1)
+        prev_month_end = start_d - timedelta(days=1)
+        prev_start_d = prev_month_start
+        try:
+            prev_end_d = prev_month_start.replace(day=end_d.day)
+        except ValueError:
+            prev_end_d = prev_month_end
+        if prev_end_d > prev_month_end:
+            prev_end_d = prev_month_end
+    else:
+        prev_end_d = start_d - timedelta(days=1)
+        prev_start_d = prev_end_d - timedelta(days=span_days - 1)
     return start_d, end_d, prev_start_d, prev_end_d
 
 
@@ -174,7 +287,12 @@ def _resolve_company_id(current_user: Dict[str, Any]) -> str:
     cid = current_user.get("company_id")
     if not cid and isinstance(current_user.get("company"), dict):
         cid = current_user["company"].get("id")
-    return str(cid or "company_reamarc")
+    if not cid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Company context is required for the leaderboard.",
+        )
+    return str(cid)
 
 
 def _company_matches_user(user: Dict[str, Any], company_id: str) -> bool:
@@ -241,14 +359,10 @@ def _day_at_work_hours(rec: Optional[Dict[str, Any]], date_str: str) -> Tuple[fl
     if not has_checkout:
         return 0.0, has_checkin
 
-    pending_ot = int(rec.get("pending_overtime_minutes") or 0)
-    if pending_ot < 0:
-        pending_ot = 0
-
     stored_mins = rec.get("working_hours_minutes")
     if stored_mins is not None:
         try:
-            mins = max(0, int(stored_mins)) + pending_ot
+            mins = max(0, int(stored_mins))
             return round(mins / 60.0, 2), False
         except (TypeError, ValueError):
             pass
@@ -262,7 +376,7 @@ def _day_at_work_hours(rec: Optional[Dict[str, Any]], date_str: str) -> Tuple[fl
         has_checkout=True,
         is_wfh=bool(rec.get("is_wfh")),
         expected_hours=0.0,
-        pending_overtime_minutes=pending_ot,
+        pending_overtime_minutes=0,
     )
     return round(max(0.0, float(hours or 0.0)), 2), False
 
@@ -347,6 +461,9 @@ def build_day_ledger(
     wfh_dates_by_user: Dict[str, Set[str]],
     assign_map: Dict[str, Dict[str, Any]],
     expected_minutes: Callable[[str, str], int],
+    short_leave_dates_by_user: Optional[Dict[str, Set[str]]] = None,
+    relaxed_policies: Optional[Dict[str, Any]] = None,
+    joining_dates_by_user: Optional[Dict[str, date]] = None,
 ) -> Dict[str, Dict[date, DayLedgerEntry]]:
     """
     Pure day-ledger builder over [start_d .. min(end_d, today_d)] (days after today are never loaded).
@@ -376,7 +493,9 @@ def build_day_ledger(
     for uid in member_ids:
         u_leaves = leave_dates_by_user.get(uid, set())
         u_wfh = wfh_dates_by_user.get(uid, set())
+        u_short = (short_leave_dates_by_user or {}).get(uid, set())
         u_assign = assign_map.get(uid)
+        joined_on = (joining_dates_by_user or {}).get(uid)
         u_days: Dict[date, DayLedgerEntry] = {}
 
         for d_date in dates:
@@ -385,12 +504,35 @@ def build_day_ledger(
             has_in = bool(rec and (rec.get("check_in") or rec.get("punch_in")))
             has_out = bool(rec and (rec.get("check_out") or rec.get("punch_out")))
             is_wfh = bool(rec and rec.get("is_wfh")) or (iso in u_wfh)
-            scheduled = bool(off_idx.is_workday(d_date)) or _has_personal_working_override(
-                u_assign, iso
+            is_pre_join = joined_on is not None and d_date < joined_on
+            scheduled = (not is_pre_join) and (
+                bool(off_idx.is_workday(d_date))
+                or _has_personal_working_override(u_assign, iso)
             )
             on_leave = (iso in u_leaves) or attendance_is_full_leave(rec)
+            is_short_leave = iso in u_short
+            calendar_kind, holiday_title = _day_calendar_meta(off_idx, d_date)
+            relaxed_policy = (relaxed_policies or {}).get(iso)
+            is_relaxed = policy_applies(relaxed_policy, uid, is_wfh)
 
-            if scheduled and not on_leave:
+            if is_pre_join:
+                u_days[d_date] = DayLedgerEntry(
+                    day=d_date,
+                    iso=iso,
+                    state=DAY_STATE_SKIPPED,
+                    expected_hours=0.0,
+                    logged_hours=0.0,
+                    at_work_hours=0.0,
+                    scheduled=False,
+                    on_leave=False,
+                    missing_checkout=False,
+                    calendar_kind=calendar_kind,
+                    holiday_title=holiday_title,
+                    is_pre_join=True,
+                )
+                continue
+
+            if scheduled and not on_leave and not is_short_leave:
                 e_mins = max(0, int(expected_minutes(uid, iso) or 0))
                 e_hours = round(e_mins / 60.0, 2)
             else:
@@ -403,6 +545,8 @@ def build_day_ledger(
                     state = DAY_STATE_SETTLED
                     l_hours = max(0.0, float(logged_by_day.get((uid, iso), 0.0)))
                     w_hours = max(0.0, float(att_hours_by_day.get((uid, iso), 0.0)))
+                    if is_short_leave:
+                        e_hours = w_hours
                     missing_co = False
                 else:
                     state = DAY_STATE_PENDING
@@ -416,9 +560,10 @@ def build_day_ledger(
                     if has_out:
                         w_hours = max(0.0, float(att_hours_by_day.get((uid, iso), 0.0)))
                     else:
-                        # Approved WFH on a past scheduled workday without punch: own shift hours.
-                        wfh_mins = max(0, int(expected_minutes(uid, iso) or 0))
-                        w_hours = round(wfh_mins / 60.0, 2)
+                        # Unpunched WFH: do not invent a full shift. Rank on hours they actually logged.
+                        w_hours = max(0.0, float(logged_by_day.get((uid, iso), 0.0)))
+                    if is_short_leave:
+                        e_hours = w_hours
                     missing_co = False
                 elif has_in and not has_out:
                     elapsed = elapsed_after.get(d_date, 0)
@@ -448,8 +593,14 @@ def build_day_ledger(
                 logged_hours=l_hours,
                 at_work_hours=w_hours,
                 scheduled=scheduled,
-                on_leave=on_leave,
+                on_leave=on_leave or is_short_leave,
                 missing_checkout=missing_co,
+                is_wfh=is_wfh,
+                is_short_leave=is_short_leave,
+                calendar_kind=calendar_kind,
+                is_relaxed=is_relaxed,
+                holiday_title=holiday_title,
+                is_pre_join=is_pre_join,
             )
 
         ledger[uid] = u_days
@@ -492,13 +643,13 @@ def aggregate_period(
         if st == DAY_STATE_SETTLED:
             l_d = entry.logged_hours
             w_d = entry.at_work_hours
-            logged_sum += l_d
-            at_work_sum += w_d
-            abs_gap_sum += abs(l_d - w_d)
-            if l_d > w_d:
-                over_sum += l_d - w_d
-            elif w_d > l_d:
-                under_sum += w_d - l_d
+            gap_abs, over_d, under_d = _tolerance_gap(l_d, w_d)
+            if e_d > 0.0 or w_d > 0.0 or l_d > 0.0:
+                logged_sum += l_d
+                at_work_sum += w_d
+                abs_gap_sum += gap_abs
+                over_sum += over_d
+                under_sum += under_d
             if e_d > 0.0:
                 settled_days += 1
                 counted_days += 1
@@ -544,7 +695,58 @@ def aggregate_period(
         "accuracy_pct": accuracy_pct,
         "over_logged_hours": round(over_sum, 2),
         "under_logged_hours": round(under_sum, 2),
+        "days": _period_day_breakdown(user_ledger, period_start, cap_end),
     }
+
+
+def _period_day_breakdown(
+    user_ledger: Dict[date, DayLedgerEntry],
+    period_start: date,
+    cap_end: date,
+) -> List[Dict[str, Any]]:
+    days: List[Dict[str, Any]] = []
+    cur = period_start
+    while cur <= cap_end:
+        entry = user_ledger.get(cur)
+        cur += timedelta(days=1)
+        if entry is None:
+            continue
+        l_d = float(entry.logged_hours or 0.0)
+        w_d = float(entry.at_work_hours or 0.0)
+        e_d = float(entry.expected_hours or 0.0)
+        gap_abs, _, _ = _tolerance_gap(l_d, w_d)
+        counts_shift = entry.state in (
+            DAY_STATE_SETTLED,
+            DAY_STATE_MISSED_CHECKOUT,
+            DAY_STATE_ABSENT,
+        ) and e_d > 0.0
+        counts_acc = entry.state == DAY_STATE_SETTLED and (w_d > 0.0 or l_d > 0.0)
+        days.append(
+            {
+                "date": entry.iso,
+                "state": entry.state,
+                "label": _day_state_label(
+                    entry.state,
+                    is_wfh=entry.is_wfh,
+                    is_short_leave=entry.is_short_leave,
+                    on_leave=entry.on_leave,
+                    calendar_kind=entry.calendar_kind,
+                    is_relaxed=entry.is_relaxed,
+                    holiday_title=entry.holiday_title,
+                    is_pre_join=entry.is_pre_join,
+                ),
+                "scheduled": entry.scheduled,
+                "on_leave": entry.on_leave,
+                "expected_hours": round(e_d, 2),
+                "logged_hours": round(l_d, 2),
+                "at_work_hours": round(w_d, 2),
+                "capped_logged_hours": round(min(max(l_d, 0.0), e_d), 2) if counts_shift else 0.0,
+                "gap_hours": round(gap_abs, 2) if counts_acc else 0.0,
+                "counts_toward_shift": counts_shift,
+                "counts_toward_accuracy": counts_acc,
+            }
+        )
+    return days
 
 
 def _caller_department_norms(user: Dict[str, Any]) -> Set[str]:
@@ -585,14 +787,16 @@ def _has_personal_working_override(
 
 def _expand_leave_and_wfh_dates(
     leave_docs: List[Dict[str, Any]], start_iso: str, end_iso: str
-) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]], Dict[str, Set[str]]]:
     full_leave_by_user: Dict[str, Set[str]] = {}
     wfh_by_user: Dict[str, Set[str]] = {}
+    short_leave_by_user: Dict[str, Set[str]] = {}
     for doc in leave_docs:
         ltype = str(doc.get("leave_type") or "").strip().lower()
         is_full_leave = ltype in FULL_DAY_LEAVE_TYPES
         is_wfh = ltype == "wfh"
-        if not is_full_leave and not is_wfh:
+        is_short = ltype in SHORT_LEAVE_TYPES
+        if not is_full_leave and not is_wfh and not is_short:
             continue
         uid = str(doc.get("user_id") or "")
         if not uid:
@@ -606,13 +810,36 @@ def _expand_leave_and_wfh_dates(
             e_d = datetime.strptime(min(e_raw, end_iso), "%Y-%m-%d").date()
         except ValueError:
             continue
-        target_map = full_leave_by_user if is_full_leave else wfh_by_user
+        if is_full_leave:
+            target_map = full_leave_by_user
+        elif is_wfh:
+            target_map = wfh_by_user
+        else:
+            target_map = short_leave_by_user
         bucket = target_map.setdefault(uid, set())
         cur = s_d
         while cur <= e_d:
             bucket.add(cur.isoformat())
             cur += timedelta(days=1)
-    return full_leave_by_user, wfh_by_user
+    return full_leave_by_user, wfh_by_user, short_leave_by_user
+
+
+async def _load_relaxed_policies(start: date, end: date) -> Dict[str, Any]:
+    db = get_database()
+    if db is None or end < start:
+        return {}
+    try:
+        cursor = db.company_calendar.find(
+            {
+                "date": {"$gte": start.isoformat(), "$lte": end.isoformat()},
+                "event_type": "relaxed_day",
+            },
+            {"_id": 0},
+        )
+        docs = await cursor.to_list(length=400)
+    except Exception:
+        return {}
+    return policies_from_events(docs)
 
 
 def _compute_streak(
@@ -762,7 +989,7 @@ async def get_leaderboard(
         dept_clean = ""
     dept_norm = normalize_dept(dept_clean) if dept_clean else ""
 
-    cache_key = (company_id, period, start_iso, end_iso, dept_norm, metric, today_iso)
+    cache_key = (company_id, period, start_iso, end_iso, dept_norm, today_iso)
     now_mono = time.monotonic()
     cached = _CACHE.get(cache_key)
     if cached and (now_mono - cached[0] < CACHE_TTL_SECONDS) and today_override is None:
@@ -844,6 +1071,34 @@ async def get_leaderboard(
     )
 
 
+def _apply_metric_ranks(shared: Dict[str, Any], metric: LeaderboardMetric) -> List[Dict[str, Any]]:
+    prev = [dict(r) for r in shared.get("prev_rows", [])]
+    cur = [dict(r) for r in shared.get("cur_rows", shared.get("rows", []))]
+    prev_ranked = _assign_ranks(prev, metric) if prev else []
+    prev_map = {r["user_id"]: r for r in prev_ranked}
+    cur_ranked = _assign_ranks(cur, metric)
+    for row in cur_ranked:
+        prev_row = prev_map.get(row["user_id"])
+        if prev_row is None or int(prev_row.get("settled_days") or 0) == 0:
+            row["trend"] = None
+        else:
+            row["trend"] = int(prev_row.get("rank") or 0) - int(row.get("rank") or 0)
+    return cur_ranked
+
+
+def _redact_day_hours(days: List[Any]) -> List[Dict[str, Any]]:
+    redacted: List[Dict[str, Any]] = []
+    for raw in days or []:
+        d = raw.model_dump() if hasattr(raw, "model_dump") else dict(raw)
+        d["logged_hours"] = None
+        d["at_work_hours"] = None
+        d["expected_hours"] = None
+        d["capped_logged_hours"] = None
+        d["gap_hours"] = None
+        redacted.append(d)
+    return redacted
+
+
 def _materialize_response(
     shared: Dict[str, Any],
     caller_id: str,
@@ -852,11 +1107,12 @@ def _materialize_response(
     show_raw_hours: bool = True,
     caller_dept_norms: Optional[Set[str]] = None,
 ) -> LeaderboardResponse:
+    ranked = _apply_metric_ranks(shared, metric)
     full_rows = [
         LeaderboardRow(
             **{**r, "is_current_user": r["user_id"] == caller_id}
         )
-        for r in shared["rows"]
+        for r in ranked
     ]
     me = _build_my_rank(full_rows, caller_id, metric)
     dept_norms = caller_dept_norms or set()
@@ -870,6 +1126,7 @@ def _materialize_response(
                     "time_at_work": None,
                     "expected_hours": None,
                     "under_logged_hours": None,
+                    "days": _redact_day_hours(row.days),
                 }
             )
             for row in full_rows
@@ -926,7 +1183,7 @@ def _materialize_response(
 
     return LeaderboardResponse(
         period=shared["period"],
-        metric=shared["metric"],
+        metric=metric,
         from_date=shared["from_date"],
         to_date=shared["to_date"],
         prev_from_date=shared["prev_from_date"],
@@ -1010,7 +1267,8 @@ async def _compute_leaderboard_data(
             "prev_to_date": prev_end_iso,
             "department": dept_clean or None,
             "departments": departments,
-            "rows": [],
+            "cur_rows": [],
+            "prev_rows": [],
             "not_enough_days": [],
             "no_activity": [],
             "min_settled_days": 0,
@@ -1121,12 +1379,13 @@ async def _compute_leaderboard_data(
         },
     ]
     leave_docs = await db.leave_requests.aggregate(leave_pipeline).to_list(length=None)
-    leave_dates_by_user, wfh_dates_by_user = _expand_leave_and_wfh_dates(
+    leave_dates_by_user, wfh_dates_by_user, short_leave_dates_by_user = _expand_leave_and_wfh_dates(
         leave_docs, prev_start_iso, cap_end_iso
     )
 
     # Widen off-day index range through max(end_d, today_d) for grace-day counting on past ranges.
     off_idx = await load_off_day_index(prev_start_d, max(end_d, today_d))
+    relaxed_policies = await _load_relaxed_policies(prev_start_d, max(end_d, today_d))
 
     # Load per-user shift assignments & shifts once (for fair 6h vs 8h shift_completion % & WFH parity).
     try:
@@ -1146,6 +1405,12 @@ async def _compute_leaderboard_data(
         member_meta.append((uid, u, dept))
         dept_by_uid[uid] = dept
         member_ids.append(uid)
+
+    joining_dates_by_user: Dict[str, date] = {}
+    for uid, u, _dept in member_meta:
+        joined = parse_iso_date(u.get("joining_date"))
+        if joined is not None:
+            joining_dates_by_user[uid] = joined
 
     def _expected_minutes(uid: str, iso: str) -> int:
         shift = shift_doc_for_user(
@@ -1179,20 +1444,13 @@ async def _compute_leaderboard_data(
         wfh_dates_by_user=wfh_dates_by_user,
         assign_map=assign_map,
         expected_minutes=_expected_minutes,
-    )
-
-    cur_min_settled, cur_provisional, _ = compute_min_settled_days(
-        period, start_d, end_d, today_d, off_idx
-    )
-    prev_min_settled, _, _ = compute_min_settled_days(
-        period, prev_start_d, prev_end_d, today_d, off_idx
+        short_leave_dates_by_user=short_leave_dates_by_user,
+        relaxed_policies=relaxed_policies,
+        joining_dates_by_user=joining_dates_by_user,
     )
 
     prev_rows_raw: List[Dict[str, Any]] = []
-    prev_active_logged_hours: List[float] = []
     cur_rows_raw: List[Dict[str, Any]] = []
-    not_enough_days_list: List[Dict[str, Any]] = []
-    no_activity_list: List[Dict[str, Any]] = []
 
     for uid, u, dept in member_meta:
         name = str(u.get("full_name") or u.get("name") or "Unknown").strip() or "Unknown"
@@ -1201,63 +1459,31 @@ async def _compute_leaderboard_data(
         u_ledger = ledger.get(uid, {})
 
         prev_agg = aggregate_period(u_ledger, prev_start_d, prev_end_d, today_d)
-        if prev_agg["settled_days"] >= 1:
-            prev_active_logged_hours.append(prev_agg["logged_hours"])
-        if prev_agg["settled_days"] >= prev_min_settled:
-            p_streak = _compute_streak(
-                user_ledger=u_ledger,
-                start_d=prev_start_d,
-                end_d=prev_end_d,
-                today_d=today_d,
-            )
-            prev_rows_raw.append({
-                "user_id": uid,
-                "name": name,
-                "logged_hours": prev_agg["logged_hours"],
-                "time_at_work": prev_agg["time_at_work"],
-                "expected_hours": prev_agg["expected_hours"],
-                "shift_completion_pct": prev_agg["shift_completion_pct"],
-                "accuracy_pct": prev_agg["accuracy_pct"],
-                "settled_days": prev_agg["settled_days"],
-                "streak": p_streak,
-            })
+        p_streak = _compute_streak(
+            user_ledger=u_ledger,
+            start_d=prev_start_d,
+            end_d=prev_end_d,
+            today_d=today_d,
+        )
+        prev_rows_raw.append({
+            "user_id": uid,
+            "name": name,
+            "logged_hours": prev_agg["logged_hours"],
+            "time_at_work": prev_agg["time_at_work"],
+            "expected_hours": prev_agg["expected_hours"],
+            "shift_completion_pct": prev_agg["shift_completion_pct"],
+            "accuracy_pct": prev_agg["accuracy_pct"],
+            "settled_days": prev_agg["settled_days"],
+            "streak": p_streak,
+        })
 
         cur_agg = aggregate_period(u_ledger, start_d, end_d, today_d)
-        c_settled = cur_agg["settled_days"]
-
-        if c_settled == 0:
-            no_activity_list.append({
-                "user_id": uid,
-                "name": name,
-                "avatar_url": avatar,
-                "role": role,
-                "department": dept,
-                "pending_days": cur_agg["pending_days"],
-                "missing_checkout_days": cur_agg["missing_checkout_days"],
-            })
-            continue
-
-        if c_settled < cur_min_settled:
-            not_enough_days_list.append({
-                "user_id": uid,
-                "name": name,
-                "avatar_url": avatar,
-                "role": role,
-                "department": dept,
-                "settled_days": c_settled,
-                "min_settled_days": cur_min_settled,
-                "pending_days": cur_agg["pending_days"],
-                "missing_checkout_days": cur_agg["missing_checkout_days"],
-            })
-            continue
-
         streak = _compute_streak(
             user_ledger=u_ledger,
             start_d=start_d,
             end_d=end_d,
             today_d=today_d,
         )
-
         cur_rows_raw.append({
             "user_id": uid,
             "name": name,
@@ -1273,36 +1499,25 @@ async def _compute_leaderboard_data(
             "under_logged_hours": cur_agg["under_logged_hours"],
             "streak": streak,
             "missing_checkout_days": cur_agg["missing_checkout_days"],
-            "settled_days": c_settled,
+            "settled_days": cur_agg["settled_days"],
             "counted_days": cur_agg["counted_days"],
             "pending_days": cur_agg["pending_days"],
             "missed_days": cur_agg["missed_days"],
+            "days": cur_agg.get("days") or [],
         })
 
-    not_enough_days_list.sort(key=lambda r: (-r["settled_days"], r["name"].lower(), r["user_id"]))
-    no_activity_list.sort(key=lambda r: (r["name"].lower(), r["user_id"]))
-
-    prev_ranked = _assign_ranks(prev_rows_raw, metric)
-    prev_rank_map = {r["user_id"]: r["rank"] for r in prev_ranked}
-
-    cur_ranked = _assign_ranks(cur_rows_raw, metric)
-    for row in cur_ranked:
-        prev_r = prev_rank_map.get(row["user_id"], row["rank"])
-        row["trend"] = prev_r - row["rank"]
-
-    # Summary stats (computed over ranked active members only; excluded, not-enough-days & no-activity excluded)
-    total_people = len(cur_ranked)
-    team_total_hours = round(sum(r["logged_hours"] for r in cur_ranked), 2)
-    prev_team_total_hours = round(sum(prev_active_logged_hours), 2)
+    total_people = len(cur_rows_raw)
+    team_total_hours = round(sum(r["logged_hours"] for r in cur_rows_raw), 2)
+    prev_team_total_hours = round(sum(r["logged_hours"] for r in prev_rows_raw), 2)
     team_total_delta = round(team_total_hours - prev_team_total_hours, 2)
 
     avg_per_person = round(team_total_hours / total_people, 2) if total_people else 0.0
-    prev_people = len(prev_active_logged_hours)
+    prev_people = len(prev_rows_raw)
     prev_avg_per_person = round(prev_team_total_hours / prev_people, 2) if prev_people else 0.0
     avg_delta = round(avg_per_person - prev_avg_per_person, 2)
 
     dept_totals: Dict[str, float] = {}
-    for r in cur_ranked:
+    for r in cur_rows_raw:
         d_name = r["department"]
         if not d_name or d_name == "—":
             continue
@@ -1325,11 +1540,12 @@ async def _compute_leaderboard_data(
         "prev_to_date": prev_end_iso,
         "department": dept_clean or None,
         "departments": departments,
-        "rows": cur_ranked,
-        "not_enough_days": not_enough_days_list,
-        "no_activity": no_activity_list,
-        "min_settled_days": cur_min_settled,
-        "provisional": cur_provisional,
+        "cur_rows": cur_rows_raw,
+        "prev_rows": prev_rows_raw,
+        "not_enough_days": [],
+        "no_activity": [],
+        "min_settled_days": 0,
+        "provisional": False,
         "summary": {
             "team_total_hours": team_total_hours,
             "team_total_hours_delta": team_total_delta,

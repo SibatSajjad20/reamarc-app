@@ -12,6 +12,7 @@ interface LeaderboardPodiumProps {
   metric: LeaderboardMetric;
   period?: LeaderboardPeriod;
   animationKey: string;
+  onSelectPerson?: (userId: string) => void;
 }
 
 export function prefersReducedMotion(): boolean {
@@ -149,7 +150,14 @@ function metricCaption(metric: LeaderboardMetric, period?: LeaderboardPeriod): s
   return `logged ${scope}`;
 }
 
-function TrendChip({ trend }: { trend: number }) {
+function TrendChip({ trend }: { trend: number | null }) {
+  if (trend == null) {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-fg-muted border border-border">
+        New
+      </span>
+    );
+  }
   if (trend > 0) {
     return (
       <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium font-numeric tabular-nums bg-success-bg text-success-fg border border-success-bd">
@@ -168,7 +176,7 @@ function TrendChip({ trend }: { trend: number }) {
   }
   return (
     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-fg-muted border border-border">
-      No change
+      Same place
     </span>
   );
 }
@@ -178,6 +186,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   metric,
   period = 'week',
   animationKey,
+  onSelectPerson,
 }) => {
   const { groups } = groupPodium(rows);
   const firstGroup = groups.find((g) => g.rank === 1) ?? groups[0];
@@ -366,7 +375,11 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                     return (
                       <div
                         data-testid={`podium-person-${row.user_id}`}
-                        className="w-full flex flex-col items-center"
+                        className={cn(
+                          'w-full flex flex-col items-center',
+                          onSelectPerson && 'cursor-pointer rounded-lg hover:bg-hover/40',
+                        )}
+                        onClick={() => onSelectPerson?.(row.user_id)}
                       >
                         <div className={cn('rounded-full p-[3px] bg-surface', avatarRingClass)}>
                           <Avatar

@@ -1,6 +1,21 @@
 export type LeaderboardMetric = 'shift_completion' | 'logged_hours' | 'time_at_work' | 'accuracy';
 export type LeaderboardPeriod = 'week' | 'month' | 'custom';
 
+export interface LeaderboardDayBreakdown {
+  date: string;
+  state: string;
+  label: string;
+  scheduled?: boolean;
+  on_leave?: boolean;
+  expected_hours?: number | null;
+  logged_hours?: number | null;
+  at_work_hours?: number | null;
+  capped_logged_hours?: number | null;
+  gap_hours?: number | null;
+  counts_toward_shift?: boolean;
+  counts_toward_accuracy?: boolean;
+}
+
 export interface LeaderboardRow {
   user_id: string;
   rank: number;
@@ -16,13 +31,14 @@ export interface LeaderboardRow {
   over_logged_hours?: number;
   under_logged_hours?: number | null;
   streak: number;
-  trend: number;
+  trend: number | null;
   missing_checkout_days: number;
   settled_days?: number;
   counted_days?: number;
   pending_days?: number;
   missed_days?: number;
   is_current_user: boolean;
+  days?: LeaderboardDayBreakdown[];
 }
 
 export interface LeaderboardNoActivityMember {

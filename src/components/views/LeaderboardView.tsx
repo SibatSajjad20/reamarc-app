@@ -21,7 +21,6 @@ import {
   LeaderboardPodium,
   formatDepartmentLabel,
   formatHoursHm,
-  groupPodium,
 } from '@/components/leaderboard/LeaderboardPodium';
 import { LeaderboardTable, getMetricLabel } from '@/components/leaderboard/LeaderboardTable';
 import { YourRankBar } from '@/components/leaderboard/YourRankBar';
@@ -107,7 +106,7 @@ export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true)
           r.time_at_work != null ? r.time_at_work.toFixed(2) : '',
           r.accuracy_pct.toFixed(1),
           r.settled_days ?? 0,
-          r.trend > 0 ? `+${r.trend}` : String(r.trend),
+          r.trend == null ? 'New' : r.trend > 0 ? `+${r.trend}` : String(r.trend),
           r.streak,
         ]
       : [
@@ -118,7 +117,7 @@ export function buildLeaderboardCsv(rows: LeaderboardRow[], showRawHours = true)
           (r.shift_completion_pct ?? 0).toFixed(1),
           r.accuracy_pct.toFixed(1),
           r.settled_days ?? 0,
-          r.trend > 0 ? `+${r.trend}` : String(r.trend),
+          r.trend == null ? 'New' : r.trend > 0 ? `+${r.trend}` : String(r.trend),
           r.streak,
         ];
     lines.push(cells.map(escapeCsvCell).join(','));
@@ -151,11 +150,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
   }));
   const [isRangePickerOpen, setIsRangePickerOpen] = useState(false);
   const [department, setDepartment] = useState<string>('All');
-  const [metric, setMetric] = useState<LeaderboardMetric>('shift_completion');
 
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const loadLeaderboard = useCallback(
     async (signal?: AbortSignal) => {
@@ -168,7 +167,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
             from: period === 'custom' ? customRange.startDate : undefined,
             to: period === 'custom' ? customRange.endDate : undefined,
             department: department === 'All' ? undefined : department,
-            metric,
+            metric: 'shift_completion',
           },
           { signal },
         );
@@ -184,7 +183,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
         }
       }
     },
-    [period, customRange.startDate, customRange.endDate, department, metric],
+    [period, customRange.startDate, customRange.endDate, department],
   );
 
   useEffect(() => {
@@ -223,15 +222,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
     ? `See how the team stacks up · ${formatDateRangeLabel(data.from_date, data.to_date)} · ${data.summary.total_people} ${data.summary.total_people === 1 ? 'person' : 'people'}`
     : 'See how the team stacks up';
 
-  const { tableRows } = useMemo(() => groupPodium(data?.rows ?? []), [data?.rows]);
-  const notEnoughDays = data?.not_enough_days ?? [];
-  const noActivity = data?.no_activity ?? [];
-  const hasAnyUnranked = notEnoughDays.length > 0 || noActivity.length > 0;
-  const effectiveMetric: LeaderboardMetric = showRawHours
-    ? metric
-    : metric === 'logged_hours' || metric === 'time_at_work'
-    ? 'shift_completion'
-    : metric;
+  const effectiveMetric = 'shift_completion' as const;
   const isMyRankJoint = useMemo(() => {
     if (!data?.me) return false;
     return data.rows.filter((r) => r.rank === data.me!.row.rank).length > 1;
@@ -239,70 +230,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
   const totalDelta = formatDeltaHours(data?.summary.team_total_hours_delta ?? 0);
   const avgDelta = formatDeltaHours(data?.summary.avg_hours_per_person_delta ?? 0);
   const animationKey = `${period}:${customRange.startDate}:${customRange.endDate}:${effectiveMetric}:${department}`;
-
-  const renderUnrankedSections = () => (
-    <>
-      {notEnoughDays.length > 0 && (
-        <section
-          data-testid="not-enough-days-section"
-          className="bg-surface border border-border rounded-lg p-4 shadow-xs space-y-2.5"
-        >
-          <h3 className="text-small font-semibold text-fg">
-            Not enough days yet (need{' '}
-            {data?.min_settled_days || notEnoughDays[0]?.min_settled_days || 1})
-          </h3>
-          <ul className="divide-y divide-border text-small">
-            {notEnoughDays.map((m) => (
-              <li
-                key={m.user_id}
-                className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-medium text-fg">{m.name}</span>
-                  <span className="text-caption text-fg-muted">
-                    {formatDepartmentLabel(m.department)}
-                  </span>
-                </div>
-                <span className="text-caption font-numeric tabular-nums text-fg-2">
-                  {m.settled_days} of {m.min_settled_days} days counted
-                  {m.pending_days > 0 ? ` · ${m.pending_days} pending` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {noActivity.length > 0 && (
-        <section
-          data-testid="no-activity-section"
-          className="bg-surface border border-border rounded-lg p-4 shadow-xs space-y-2.5"
-        >
-          <h3 className="text-small font-semibold text-fg">No finished days this period</h3>
-          <ul className="divide-y divide-border text-small">
-            {noActivity.map((m) => (
-              <li
-                key={m.user_id}
-                className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-medium text-fg">{m.name}</span>
-                  <span className="text-caption text-fg-muted">
-                    {formatDepartmentLabel(m.department)}
-                  </span>
-                </div>
-                {(m.pending_days ?? 0) > 0 && (
-                  <span className="text-caption font-numeric tabular-nums text-fg-2">
-                    {m.pending_days} day(s) pending
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
-  );
+  const deltaContext =
+    period === 'month'
+      ? 'vs same days last month'
+      : period === 'custom'
+        ? 'vs previous equal range'
+        : 'vs same days last week';
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-canvas">
@@ -379,36 +312,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                   />
                 </div>
               </div>
-
-              <SegmentedControl
-                aria-label="Ranking metric"
-                value={effectiveMetric}
-                onValueChange={(val) => setMetric(val as LeaderboardMetric)}
-                options={
-                  showRawHours
-                    ? [
-                        { value: 'shift_completion', label: 'Shift logged %' },
-                        { value: 'logged_hours', label: 'Logged hours' },
-                        { value: 'accuracy', label: 'Log accuracy %' },
-                      ]
-                    : [
-                        { value: 'shift_completion', label: 'Shift logged %' },
-                        { value: 'accuracy', label: 'Log accuracy %' },
-                      ]
-                }
-              />
             </div>
 
-            {!loading && !error && data?.provisional && (
-              <div className="mt-2.5 flex items-center">
-                <span
-                  data-testid="provisional-chip"
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-caption font-medium bg-warning-bg text-warning-fg border border-warning-bd"
-                >
-                  Provisional: only {data.min_settled_days ?? 1} working{' '}
-                  {(data.min_settled_days ?? 1) === 1 ? 'day' : 'days'} so far
-                </span>
-              </div>
+            {!loading && !error && data && (
+              <p className="mt-2 text-caption text-fg-muted">
+                Everyone on the board is ranked from recorded logs and punches. Open a row to see
+                how the score was built day by day.
+              </p>
             )}
           </PageHeader>
 
@@ -434,7 +344,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
               message={error}
               onRetry={() => void loadLeaderboard()}
             />
-          ) : !data || (data.rows.length === 0 && !hasAnyUnranked) ? (
+          ) : !data || data.rows.length === 0 ? (
             <div className="bg-surface border border-border rounded-lg shadow-xs">
               <EmptyState
                 icon={Trophy}
@@ -442,30 +352,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                 description={
                   department !== 'All'
                     ? `No active members found in ${department} for this period.`
-                    : 'Once team members log hours for this period, rankings will appear here.'
+                    : 'Once team members are on this board, rankings will appear here.'
                 }
                 isFiltered={department !== 'All'}
                 onClearFilters={department !== 'All' ? () => setDepartment('All') : undefined}
               />
             </div>
-          ) : data.rows.length === 0 ? (
-            <div className="space-y-6">
-              <div className="bg-surface border border-border rounded-lg shadow-xs">
-                <EmptyState
-                  icon={Trophy}
-                  title="No one is ranked yet"
-                  description={
-                    data.min_settled_days
-                      ? `Members need at least ${data.min_settled_days} finished day(s) in this period to appear on the leaderboard.`
-                      : 'Rankings will appear once team members finish a working day in this period.'
-                  }
-                />
-              </div>
-              {renderUnrankedSections()}
-            </div>
           ) : (
             <div className="space-y-6">
-              {/* Top Section: Podium (left) + Stat Cards (right) sharing one equal-height row */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 <div className="lg:col-span-8">
                   <LeaderboardPodium
@@ -473,6 +367,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                     metric={effectiveMetric}
                     period={period}
                     animationKey={animationKey}
+                    onSelectPerson={(userId) => {
+                      setExpandedUserId(userId);
+                      window.requestAnimationFrame(() => {
+                        document
+                          .querySelector(`[data-testid="leaderboard-row-${userId}"]`)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      });
+                    }}
                   />
                 </div>
 
@@ -484,7 +386,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                     icon={Clock}
                     delta={totalDelta.text}
                     deltaType={totalDelta.type}
-                    deltaContext="vs previous period"
+                    deltaContext={deltaContext}
                   />
                   <KpiCard
                     className="flex-1"
@@ -493,7 +395,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                     icon={Users}
                     delta={avgDelta.text}
                     deltaType={avgDelta.type}
-                    deltaContext="vs previous period"
+                    deltaContext={deltaContext}
                   />
                   <KpiCard
                     className="flex-1"
@@ -511,24 +413,22 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                 </div>
               </div>
 
-              {/* Table (ranks beyond podium + podium overflow) */}
-              {tableRows.length > 0 && (
-                <div className="space-y-2">
-                  <div
-                    data-testid="ranked-by-label"
-                    className="text-caption font-medium text-fg-muted"
-                  >
-                    Ranked by: <span className="text-fg">{getMetricLabel(effectiveMetric)}</span>
-                  </div>
-                  <LeaderboardTable
-                    rows={tableRows}
-                    metric={effectiveMetric}
-                    showRawHours={showRawHours}
-                  />
+              <div className="space-y-2">
+                <div
+                  data-testid="ranked-by-label"
+                  className="text-caption font-medium text-fg-muted"
+                >
+                  Ranked by: <span className="text-fg">{getMetricLabel(effectiveMetric)}</span>
+                  <span className="text-fg-muted font-normal"> · tap a row for the day-by-day math</span>
                 </div>
-              )}
-
-              {renderUnrankedSections()}
+                <LeaderboardTable
+                  rows={data.rows}
+                  metric={effectiveMetric}
+                  showRawHours={showRawHours}
+                  expandedUserId={expandedUserId}
+                  onExpandedUserIdChange={setExpandedUserId}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -538,9 +438,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
       {!loading &&
         !error &&
         data &&
-        (data.me ||
-          data.my_status?.state === 'not_enough_days' ||
-          data.my_status?.state === 'no_activity') && (
+        data.me && (
           <YourRankBar
             me={data.me}
             status={data.my_status}
