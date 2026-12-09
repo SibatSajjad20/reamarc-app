@@ -25,6 +25,7 @@ const rows: LeaderboardRow[] = [
     pending_days: 1,
     missed_days: 1,
     is_current_user: false,
+    can_expand: true,
   },
 ];
 
@@ -147,5 +148,38 @@ describe('LeaderboardTable', () => {
     expect(screen.getByTestId('breakdown-day-u1-2026-11-30').textContent).toContain('8h 00m');
     expect(screen.getByTestId('breakdown-avg-row-u1').textContent).toContain('Average');
     expect(screen.getByTestId('breakdown-avg-row-u1').textContent).toContain('8h 00m');
+  });
+
+  it('does not expand a row the viewer is not allowed to open', () => {
+    const locked: LeaderboardRow[] = [
+      {
+        ...rows[0],
+        user_id: 'u_locked',
+        can_expand: false,
+        days: [
+          {
+            date: '2026-11-30',
+            state: 'SETTLED',
+            label: 'Finished day',
+            expected_hours: 8,
+            logged_hours: 8,
+            at_work_hours: 8,
+            counts_toward_shift: true,
+          },
+        ],
+      },
+      { ...rows[0], user_id: 'u_open', can_expand: true },
+    ];
+    render(<LeaderboardTable rows={locked} showRawHours />);
+
+    const lockedRow = screen.getByTestId('leaderboard-row-u_locked');
+    expect(lockedRow.getAttribute('data-expandable')).toBe('false');
+    expect(lockedRow.className).not.toContain('cursor-pointer');
+    fireEvent.click(lockedRow);
+    expect(screen.queryByTestId('leaderboard-breakdown-u_locked')).toBeNull();
+    expect(screen.queryByTestId('leaderboard-row-detail-u_locked')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('leaderboard-row-u_open'));
+    expect(screen.getByTestId('leaderboard-breakdown-u_open')).toBeTruthy();
   });
 });

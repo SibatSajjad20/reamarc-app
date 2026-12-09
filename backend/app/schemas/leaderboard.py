@@ -44,6 +44,7 @@ class LeaderboardRow(BaseModel):
     pending_days: int = 0
     missed_days: int = 0
     is_current_user: bool = False
+    can_expand: bool = False
     days: List[LeaderboardDayBreakdown] = Field(default_factory=list)
 
 

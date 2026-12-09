@@ -60,6 +60,7 @@ const sampleResponse: LeaderboardResponse = {
       trend: 2,
       missing_checkout_days: 0,
       is_current_user: false,
+      can_expand: true,
     },
     {
       user_id: 'u2',
@@ -74,6 +75,7 @@ const sampleResponse: LeaderboardResponse = {
       trend: -1,
       missing_checkout_days: 0,
       is_current_user: false,
+      can_expand: true,
     },
     {
       user_id: 'u3',
@@ -88,6 +90,7 @@ const sampleResponse: LeaderboardResponse = {
       trend: 0,
       missing_checkout_days: 0,
       is_current_user: false,
+      can_expand: true,
     },
     {
       user_id: 'u4',
@@ -102,6 +105,7 @@ const sampleResponse: LeaderboardResponse = {
       trend: 1,
       missing_checkout_days: 0,
       is_current_user: true,
+      can_expand: true,
     },
     {
       user_id: 'u5',
@@ -116,6 +120,7 @@ const sampleResponse: LeaderboardResponse = {
       trend: -2,
       missing_checkout_days: 2,
       is_current_user: false,
+      can_expand: true,
     },
   ],
   no_activity: [
@@ -324,8 +329,15 @@ describe('LeaderboardView', () => {
       show_raw_hours: false,
       rows: sampleResponse.rows.map((r) =>
         r.is_current_user
-          ? r
-          : { ...r, logged_hours: null, time_at_work: null, expected_hours: null },
+          ? { ...r, can_expand: true }
+          : {
+              ...r,
+              logged_hours: null,
+              time_at_work: null,
+              expected_hours: null,
+              can_expand: false,
+              days: [],
+            },
       ),
     });
 
@@ -336,8 +348,10 @@ describe('LeaderboardView', () => {
     fireEvent.click(screen.getByTestId('leaderboard-row-u4'));
     expect(screen.getByTestId('breakdown-strip-u4').textContent).toContain('26h 00m');
     fireEvent.click(screen.getByTestId('leaderboard-row-u4'));
-    fireEvent.click(screen.getByTestId('leaderboard-row-u5'));
-    expect(screen.getByTestId('breakdown-strip-u5').textContent).toContain('—');
+    const locked = screen.getByTestId('leaderboard-row-u5');
+    expect(locked.getAttribute('data-expandable')).toBe('false');
+    fireEvent.click(locked);
+    expect(screen.queryByTestId('leaderboard-breakdown-u5')).toBeNull();
     expect(screen.getByTestId('your-rank-bar').textContent).toContain('26h 00m');
   });
 

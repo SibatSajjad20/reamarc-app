@@ -133,29 +133,38 @@ export const LeaderboardTable: React.FC<LeaderboardTableProps> = ({
             {rows.map((row) => {
               const settled = row.settled_days ?? 0;
               const pending = row.pending_days ?? 0;
-              const isExpanded = expandedId === row.user_id;
+              const canExpand = row.can_expand === true;
+              const isExpanded = canExpand && expandedId === row.user_id;
 
               return (
                 <React.Fragment key={row.user_id}>
                 <tr
                   data-testid={`leaderboard-row-${row.user_id}`}
                   data-current-user={row.is_current_user ? 'true' : undefined}
+                  data-expandable={canExpand ? 'true' : 'false'}
                   data-expanded={isExpanded ? 'true' : undefined}
                   className={cn(
-                    'transition-colors hover:bg-hover/60 cursor-pointer',
+                    'transition-colors hover:bg-hover/60',
+                    canExpand && 'cursor-pointer',
                     row.is_current_user && 'bg-accent-soft/70 hover:bg-accent-soft',
                   )}
-                  onClick={() => setExpanded(isExpanded ? null : row.user_id)}
+                  onClick={
+                    canExpand
+                      ? () => setExpanded(isExpanded ? null : row.user_id)
+                      : undefined
+                  }
                 >
                   <td className="py-3 pl-3 pr-1">
-                    <ChevronDown
-                      size={16}
-                      aria-hidden="true"
-                      className={cn(
-                        'text-fg-muted transition-transform',
-                        isExpanded && 'rotate-180',
-                      )}
-                    />
+                    {canExpand ? (
+                      <ChevronDown
+                        size={16}
+                        aria-hidden="true"
+                        className={cn(
+                          'text-fg-muted transition-transform',
+                          isExpanded && 'rotate-180',
+                        )}
+                      />
+                    ) : null}
                   </td>
                   <td
                     className={cn(

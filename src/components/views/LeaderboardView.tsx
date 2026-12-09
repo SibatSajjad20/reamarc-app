@@ -367,7 +367,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ onNavigateToDa
                     period={period}
                     animationKey={animationKey}
                     onSelectPerson={(userId) => {
-                      setExpandedUserId(userId);
+                      const row = data.rows.find((r) => r.user_id === userId);
+                      if (row?.can_expand === true) {
+                        setExpandedUserId(userId);
+                      }
                       window.requestAnimationFrame(() => {
                         document
                           .querySelector(`[data-testid="leaderboard-row-${userId}"]`)

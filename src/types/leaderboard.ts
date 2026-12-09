@@ -38,6 +38,7 @@ export interface LeaderboardRow {
   pending_days?: number;
   missed_days?: number;
   is_current_user: boolean;
+  can_expand?: boolean;
   days?: LeaderboardDayBreakdown[];
 }
 

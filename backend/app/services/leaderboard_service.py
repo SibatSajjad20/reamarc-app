@@ -68,8 +68,11 @@ DAY_STATE_ABSENT = "ABSENT"
 DAY_STATE_SKIPPED = "SKIPPED"
 _STREAK_SKIP_STATES = frozenset({DAY_STATE_SKIPPED, DAY_STATE_PENDING, DAY_STATE_IN_GRACE})
 
-# Roles that see raw hours across ALL departments and can use the raw "Logged hours" ranking tab.
-# team_lead and team_member see raw hours for themselves + their own department(s), and "—" for other departments.
+# Roles that see raw hours across ALL departments and can open every row.
+# team_lead and team_member see period hours for themselves + their own department(s),
+# and "—" for other departments. Day-by-day expand is narrower: a team member can
+# open only their own row; a team lead can open their own row and people in their
+# department(s).
 FULL_RAW_HOURS_ROLES = frozenset({"admin", "hr", "operations"})
 
 # Cache stores (monotonic_ts, shared_payload_dict) keyed by
@@ -1001,6 +1004,7 @@ async def get_leaderboard(
             metric,
             show_raw_hours=show_raw_hours,
             caller_dept_norms=caller_dept_norms,
+            caller_role=caller_role,
         )
 
     if db is None:
@@ -1068,6 +1072,7 @@ async def get_leaderboard(
         metric,
         show_raw_hours=show_raw_hours,
         caller_dept_norms=caller_dept_norms,
+        caller_role=caller_role,
     )
 
 
@@ -1084,6 +1089,46 @@ def _apply_metric_ranks(shared: Dict[str, Any], metric: LeaderboardMetric) -> Li
         else:
             row["trend"] = int(prev_row.get("rank") or 0) - int(row.get("rank") or 0)
     return cur_ranked
+
+
+def _row_can_expand(
+    row: LeaderboardRow,
+    *,
+    show_raw_hours: bool,
+    caller_role: str,
+    caller_dept_norms: Set[str],
+) -> bool:
+    """Who may open the day-by-day breakdown for this row."""
+    if show_raw_hours:
+        return True
+    if row.is_current_user:
+        return True
+    if caller_role == "team_lead":
+        dept = normalize_dept(row.department or "")
+        return bool(dept) and dept in caller_dept_norms
+    return False
+
+
+def _apply_expand_access(
+    rows: List[LeaderboardRow],
+    *,
+    show_raw_hours: bool,
+    caller_role: str,
+    caller_dept_norms: Set[str],
+) -> List[LeaderboardRow]:
+    scoped: List[LeaderboardRow] = []
+    for row in rows:
+        allowed = _row_can_expand(
+            row,
+            show_raw_hours=show_raw_hours,
+            caller_role=caller_role,
+            caller_dept_norms=caller_dept_norms,
+        )
+        update: Dict[str, Any] = {"can_expand": allowed}
+        if not allowed:
+            update["days"] = []
+        scoped.append(row.model_copy(update=update))
+    return scoped
 
 
 def _redact_day_hours(days: List[Any]) -> List[Dict[str, Any]]:
@@ -1106,6 +1151,7 @@ def _materialize_response(
     *,
     show_raw_hours: bool = True,
     caller_dept_norms: Optional[Set[str]] = None,
+    caller_role: str = "",
 ) -> LeaderboardResponse:
     ranked = _apply_metric_ranks(shared, metric)
     full_rows = [
@@ -1133,6 +1179,12 @@ def _materialize_response(
         ]
     else:
         rows = full_rows
+    rows = _apply_expand_access(
+        rows,
+        show_raw_hours=show_raw_hours,
+        caller_role=caller_role,
+        caller_dept_norms=dept_norms,
+    )
     not_enough_days = [
         LeaderboardNotEnoughDaysMember(**m)
         for m in shared.get("not_enough_days", [])

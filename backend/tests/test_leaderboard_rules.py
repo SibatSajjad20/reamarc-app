@@ -1152,6 +1152,85 @@ async def test_t17_redaction_hides_other_departments_raw_hours_and_under_logged(
     assert by_id["u_cre"].time_at_work is None
     assert by_id["u_cre"].expected_hours is None
     assert by_id["u_cre"].under_logged_hours is None
+    # Day detail is only for the caller's own row
+    assert by_id["u_eng"].can_expand is True
+    assert by_id["u_eng"].days
+    assert by_id["u_cre"].can_expand is False
+    assert by_id["u_cre"].days == []
+
+
+# ---------------------------------------------------------------------------
+# Expand access: member = self only, lead = self + own department
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_expand_access_member_self_only_lead_own_department():
+    """Team member opens only their row. Team lead opens self and same-department people."""
+    db = _mock_db()
+    member = _make_user("u_mem", "Member Eng", role="team_member", department="Engineering")
+    teammate = _make_user("u_mate", "Teammate", role="team_member", department="Engineering")
+    other = _make_user("u_other", "Other Dept", role="team_member", department="Creative")
+    lead = _make_user("u_lead", "Lead Eng", role="team_lead", department="Engineering")
+    admin = _make_user("u_admin", "Admin", role="admin", department="Engineering")
+    people = [member, teammate, other, lead]
+
+    await db.attendance_records.insert_many([
+        _punch_doc(u["id"], "2026-11-30", working_hours_minutes=480) for u in people
+    ])
+    await db.daily_log_entries.insert_many([
+        _log_doc(u["id"], "2026-11-30", 8.0) for u in people
+    ])
+
+    p1, p2, p3, p4 = _patch_env(
+        db=db,
+        members=people,
+        shift_hours={u["id"]: 8 for u in people},
+    )
+
+    async def _load(caller):
+        with p1, p2, p3, p4:
+            return await get_leaderboard(
+                current_user=caller,
+                period="week",
+                metric="shift_completion",
+                db=db,
+                today_override=TODAY_WED,
+            )
+
+    as_member = await _load(member)
+    member_rows = {r.user_id: r for r in as_member.rows}
+    assert member_rows["u_mem"].can_expand is True
+    assert member_rows["u_mem"].days
+    assert member_rows["u_mate"].logged_hours is not None
+    assert member_rows["u_mate"].can_expand is False
+    assert member_rows["u_mate"].days == []
+    assert member_rows["u_lead"].can_expand is False
+    assert member_rows["u_lead"].days == []
+    assert member_rows["u_other"].can_expand is False
+    assert member_rows["u_other"].days == []
+    assert member_rows["u_other"].logged_hours is None
+
+    as_lead = await _load(lead)
+    lead_rows = {r.user_id: r for r in as_lead.rows}
+    assert lead_rows["u_lead"].can_expand is True
+    assert lead_rows["u_lead"].days
+    assert lead_rows["u_mem"].can_expand is True
+    assert lead_rows["u_mem"].days
+    assert any(d.date == "2026-11-30" for d in lead_rows["u_mem"].days)
+    assert lead_rows["u_mate"].can_expand is True
+    assert lead_rows["u_mate"].days
+    assert lead_rows["u_other"].can_expand is False
+    assert lead_rows["u_other"].days == []
+    assert lead_rows["u_other"].logged_hours is None
+
+    as_admin = await _load(admin)
+    admin_rows = {r.user_id: r for r in as_admin.rows}
+    assert as_admin.show_raw_hours is True
+    assert admin_rows["u_other"].can_expand is True
+    assert admin_rows["u_other"].days
+    assert admin_rows["u_other"].logged_hours is not None
+    assert "u_admin" not in admin_rows
 
 
 # ---------------------------------------------------------------------------
