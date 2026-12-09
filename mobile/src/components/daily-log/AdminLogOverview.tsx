@@ -1,7 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../lib/api';
+import { KeyboardAvoidingContainer } from '../../ui/KeyboardAware';
 import { getCachedMatrix, setCachedMatrix } from '../../lib/attendanceCache';
 import { getCachedSnapshot, setCachedSnapshot } from '../../lib/dailyLogCache';
 import {
@@ -29,7 +41,7 @@ import {
   snapshotSearch,
   todayIso,
 } from '../../lib/logOverview';
-import { useTheme } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { Avatar } from '../../ui/Avatar';
 import { DateField } from '../../ui/DateTimeField';
 import { SkeletonBlock } from '../../ui/Skeleton';
@@ -64,13 +76,15 @@ const STATUS_LABEL: Record<PersonStatus, string> = {
 };
 
 function OverviewSkeleton() {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={{ gap: 12 }}>
       <View style={styles.kpiGrid}>
         {[0, 1].map((row) => (
           <View key={row} style={styles.kpiRow}>
             {[0, 1].map((col) => (
-              <View key={col} style={styles.kpiCell}>
+              <View key={col} style={[styles.kpiCell, { backgroundColor: theme.card, borderColor: theme.border }]}>
                 <SkeletonBlock width="46%" height={10} radius={4} />
                 <SkeletonBlock width="70%" height={18} radius={5} style={{ marginTop: 10 }} />
               </View>
@@ -78,14 +92,14 @@ function OverviewSkeleton() {
           </View>
         ))}
       </View>
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <SkeletonBlock width="40%" height={12} />
         <SkeletonBlock height={10} radius={999} style={{ marginTop: 14 }} />
         <SkeletonBlock height={10} radius={999} style={{ marginTop: 10 }} />
       </View>
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {Array.from({ length: 4 }).map((_, index) => (
-          <View key={index} style={styles.personRow}>
+          <View key={index} style={[styles.personRow, { borderTopColor: theme.borderSubtle }]}>
             <SkeletonBlock width={36} height={36} radius={18} />
             <View style={{ flex: 1, marginLeft: 10, gap: 8 }}>
               <SkeletonBlock width="55%" height={12} />
@@ -108,6 +122,7 @@ export function AdminLogOverview({
   onOpenPerson: (userId: string, name: string, date: string) => void;
 }) {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const today = todayIso();
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
@@ -329,16 +344,16 @@ export function AdminLogOverview({
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.segment, { backgroundColor: theme.card, borderColor: theme.border }]}>
+      <View style={[styles.segment, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}>
         {RANGES.map((option) => {
           const active = mode === option.key;
           return (
             <Pressable
               key={option.key}
               onPress={() => setMode(option.key)}
-              style={[styles.segmentBtn, active && { backgroundColor: theme.primary }]}
+              style={[styles.segmentBtn, active && { backgroundColor: theme.primarySolid }]}
             >
-              <Text style={[styles.segmentText, { color: active ? '#fff' : theme.textMuted }]}>{option.label}</Text>
+              <Text style={[styles.segmentText, { color: active ? theme.onPrimary : theme.textMuted }]}>{option.label}</Text>
             </Pressable>
           );
         })}
@@ -568,8 +583,9 @@ export function AdminLogOverview({
       )}
 
       <Modal visible={picker != null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
-        <Pressable style={styles.overlay} onPress={() => setPicker(null)} />
-        <View style={[styles.sheet, { backgroundColor: theme.card }]}>
+        <KeyboardAvoidingContainer style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable style={styles.overlay} onPress={() => setPicker(null)} />
+          <View style={styles.sheet}>
           <View style={styles.sheetHead}>
             <Text style={[styles.cardTitle, { color: theme.text }]}>
               {picker === 'department' ? 'Department' : 'Employee'}
@@ -583,8 +599,9 @@ export function AdminLogOverview({
               value={employeeQuery}
               onChangeText={setEmployeeQuery}
               placeholder="Search employee"
-              placeholderTextColor={theme.textSubtle}
-              style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.bgSubtle }]}
+              placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
+              style={styles.search}
             />
           ) : null}
           <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
@@ -642,7 +659,8 @@ export function AdminLogOverview({
               </>
             )}
           </ScrollView>
-        </View>
+          </View>
+        </KeyboardAvoidingContainer>
       </Modal>
     </View>
   );
@@ -659,6 +677,7 @@ function Kpi({
   color: string;
   theme: ReturnType<typeof useTheme>;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={[styles.kpiCell, { backgroundColor: theme.card, borderColor: theme.border }]}>
       <Text style={[styles.kpiLabel, { color: theme.textMuted }]}>{label}</Text>
@@ -684,6 +703,7 @@ function Bar({
   track: string;
   muted: string;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.barBlock}>
       <View style={styles.barLabels}>
@@ -706,6 +726,7 @@ function ExceptionRow({
   theme: ReturnType<typeof useTheme>;
   onPress: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const missing = isMissingLog(item);
   const detail = exceptionDetail(item);
   const detailColor = item.compare_ready === false ? theme.textMuted : missing || (item.signed_gap_hours || 0) < 0 ? theme.rose : theme.emerald;
@@ -736,18 +757,19 @@ function ExceptionRow({
 }
 
 function StatusPill({ status, theme }: { status: PersonStatus; theme: ReturnType<typeof useTheme> }) {
+  const styles = useThemedStyles(createStyles);
   const tone =
     status === 'logged'
-      ? { bg: theme.emeraldLight, fg: theme.emerald }
+      ? { bg: theme.emeraldBg, fg: theme.emeraldText }
       : status === 'missing'
-        ? { bg: theme.roseLight, fg: theme.rose }
+        ? { bg: theme.roseBg, fg: theme.roseText }
         : status === 'in_shift'
-          ? { bg: theme.primaryLight, fg: theme.primary }
+          ? { bg: theme.indigoBg, fg: theme.indigoText }
           : status === 'awaiting'
-            ? { bg: theme.amberLight, fg: theme.amber }
+            ? { bg: theme.amberBg, fg: theme.amberText }
             : status === 'on_leave'
-            ? { bg: theme.amberLight, fg: theme.amber }
-            : { bg: theme.bgSubtle, fg: theme.textMuted };
+            ? { bg: theme.amberBg, fg: theme.amberText }
+            : { bg: theme.neutralBg, fg: theme.textMuted };
   return (
     <View style={[styles.pill, { backgroundColor: tone.bg }]}>
       <Text style={[styles.pillText, { color: tone.fg }]}>{STATUS_LABEL[status]}</Text>
@@ -768,6 +790,7 @@ function PickerRow({
   onPress: () => void;
   theme: ReturnType<typeof useTheme>;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Pressable onPress={onPress} style={[styles.pickerRow, { borderBottomColor: theme.borderSubtle }]}>
       <View style={{ flex: 1 }}>
@@ -779,92 +802,111 @@ function PickerRow({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  segment: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 4, gap: 4 },
-  segmentBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
-  segmentText: { fontSize: 13, fontWeight: '700' },
-  navCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-    gap: 4,
-  },
-  navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  navLabel: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '700' },
-  filterRow: { flexDirection: 'row', gap: 10 },
-  filterBtn: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  filterText: { flex: 1, fontSize: 13, fontWeight: '600' },
-  summary: { fontSize: 13, lineHeight: 18 },
-  summaryStrong: { fontSize: 15, fontWeight: '700', marginTop: -6 },
-  kpiGrid: { gap: 10 },
-  kpiRow: { flexDirection: 'row', gap: 10 },
-  kpiCell: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    minHeight: 74,
-    justifyContent: 'space-between',
-  },
-  kpiLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
-  kpiValue: { fontSize: 20, fontWeight: '800', marginTop: 6 },
-  card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { fontSize: 16, fontWeight: '800' },
-  cardMeta: { fontSize: 12, fontWeight: '700' },
-  barBlock: { gap: 6 },
-  barLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  barLabel: { fontSize: 12, fontWeight: '600' },
-  track: { flex: 1, height: 8, borderRadius: 999, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 999 },
-  footnote: { fontSize: 11, marginTop: 2 },
-  deptBlock: { gap: 2, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  personRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  personName: { fontSize: 14, fontWeight: '700' },
-  personMeta: { fontSize: 12, marginTop: 2, lineHeight: 16 },
-  exceptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  gapText: { fontSize: 12, fontWeight: '800' },
-  pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 0 },
-  pillText: { fontSize: 11, fontWeight: '700' },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 22 },
-  emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
-  rangeFields: { flexDirection: 'row', gap: 10 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 16, paddingBottom: 28 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  search: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8, fontSize: 14 },
-  pickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 8,
-  },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    wrap: { gap: 12 },
+    segment: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 4, gap: 4 },
+    segmentBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
+    segmentText: { fontSize: 13, fontWeight: '700' },
+    navCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 6,
+      paddingVertical: 8,
+      gap: 4,
+    },
+    navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    navLabel: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '700' },
+    filterRow: { flexDirection: 'row', gap: 10 },
+    filterBtn: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+    },
+    filterText: { flex: 1, fontSize: 13, fontWeight: '600' },
+    summary: { fontSize: 13, lineHeight: 18 },
+    summaryStrong: { fontSize: 15, fontWeight: '700', marginTop: -6 },
+    kpiGrid: { gap: 10 },
+    kpiRow: { flexDirection: 'row', gap: 10 },
+    kpiCell: {
+      flex: 1,
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      minHeight: 74,
+      justifyContent: 'space-between',
+    },
+    kpiLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
+    kpiValue: { fontSize: 20, fontWeight: '800', marginTop: 6 },
+    card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
+    cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    cardTitle: { fontSize: 16, fontWeight: '800' },
+    cardMeta: { fontSize: 12, fontWeight: '700' },
+    barBlock: { gap: 6 },
+    barLabels: { flexDirection: 'row', justifyContent: 'space-between' },
+    barLabel: { fontSize: 12, fontWeight: '600' },
+    track: { flex: 1, height: 8, borderRadius: 999, overflow: 'hidden' },
+    fill: { height: 8, borderRadius: 999 },
+    footnote: { fontSize: 11, marginTop: 2 },
+    deptBlock: { gap: 2, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+    personRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    personName: { fontSize: 14, fontWeight: '700' },
+    personMeta: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+    exceptionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    gapText: { fontSize: 12, fontWeight: '800' },
+    pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 0 },
+    pillText: { fontSize: 11, fontWeight: '700' },
+    empty: { alignItems: 'center', gap: 8, paddingVertical: 22 },
+    emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
+    rangeFields: { flexDirection: 'row', gap: 10 },
+    overlay: { flex: 1, backgroundColor: t.overlay },
+    sheet: {
+      borderTopLeftRadius: 18,
+      borderTopRightRadius: 18,
+      borderTopWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.surfaceElevated,
+      padding: 16,
+      paddingBottom: 28,
+    },
+    sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    search: {
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      color: t.text,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginBottom: 8,
+      fontSize: 14,
+    },
+    pickerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      gap: 8,
+    },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

@@ -2,20 +2,21 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { Bug, GitPullRequest, ListTodo, User, X } from 'lucide-react-native';
 import { api } from '../../lib/api';
-import { useTheme } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { useSheetMotion } from '../../ui/motion';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 export type WebsitePipelineTask = {
   id: string;
@@ -38,12 +39,12 @@ function statusLabel(status: string) {
   return 'To do';
 }
 
-function statusTone(status: string) {
+function statusTone(status: string, t: ThemeTokens) {
   const value = String(status || '').toLowerCase();
-  if (value === 'completed') return { bg: '#ECFDF5', fg: '#047857' };
-  if (value === 'review' || value === 'in_review') return { bg: '#F5F3FF', fg: '#6D28D9' };
-  if (value === 'in_progress') return { bg: '#EEF2FF', fg: '#4338CA' };
-  return { bg: '#FFFBEB', fg: '#B45309' };
+  if (value === 'completed') return { bg: t.emeraldBg, border: t.emeraldBorder, fg: t.emeraldText };
+  if (value === 'review' || value === 'in_review') return { bg: t.violetBg, border: t.violetBorder, fg: t.violetText };
+  if (value === 'in_progress') return { bg: t.indigoBg, border: t.indigoBorder, fg: t.indigoText };
+  return { bg: t.amberBg, border: t.amberBorder, fg: t.amberText };
 }
 
 export function WebsiteTaskSheet({
@@ -64,6 +65,7 @@ export function WebsiteTaskSheet({
   onCreated?: () => void;
 }) {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { opacity, translateY } = useSheetMotion(visible);
   const [name, setName] = useState('');
   const [kind, setKind] = useState('task');
@@ -104,31 +106,31 @@ export function WebsiteTaskSheet({
     }
   };
 
-  const tone = statusTone(task?.status || 'todo');
+  const tone = statusTone(task?.status || 'todo', theme);
   const KindIcon = task?.kind === 'bug' ? Bug : task?.kind === 'revision' ? GitPullRequest : ListTodo;
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+      <KeyboardAvoidingContainer style={styles.overlay}>
         <Animated.View style={[styles.backdrop, { opacity }]}>
           <Pressable style={{ flex: 1 }} onPress={onClose} />
         </Animated.View>
         <Animated.View
           style={[
             styles.sheet,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity, transform: [{ translateY }] },
+            { opacity, transform: [{ translateY }] },
           ]}
         >
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
             <Text style={[styles.title, { color: theme.text }]}>
               {createMode ? 'Add website task' : task?.name || 'Task'}
             </Text>
-            <Pressable hitSlop={8} onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.bgSubtle }]}>
+            <Pressable hitSlop={8} onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surfaceSunken }]}>
               <X size={16} color={theme.textMuted} />
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={styles.body} extraScrollHeight={36} extraBottomPadding={28}>
             {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
             {createMode ? (
@@ -138,11 +140,9 @@ export function WebsiteTaskSheet({
                   value={name}
                   onChangeText={setName}
                   placeholder="Task name"
-                  placeholderTextColor={theme.textSubtle}
-                  style={[
-                    styles.input,
-                    { color: theme.text, borderColor: theme.border, backgroundColor: theme.bgSubtle },
-                  ]}
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
+                  style={styles.input}
                 />
                 <Text style={[styles.label, { color: theme.textMuted, marginTop: 12 }]}>Kind</Text>
                 <View style={styles.kindRow}>
@@ -155,11 +155,11 @@ export function WebsiteTaskSheet({
                         style={[
                           styles.kindChip,
                           {
-                            backgroundColor: active ? theme.primary : theme.bgSubtle,
+                            backgroundColor: active ? theme.primarySolid : theme.surfaceSunken,
                           },
                         ]}
                       >
-                        <Text style={{ color: active ? '#fff' : theme.textMuted, fontWeight: '600', fontSize: 12 }}>
+                        <Text style={{ color: active ? theme.onPrimary : theme.textMuted, fontWeight: '600', fontSize: 12 }}>
                           {option.toUpperCase()}
                         </Text>
                       </Pressable>
@@ -170,10 +170,10 @@ export function WebsiteTaskSheet({
             ) : task ? (
               <>
                 <View style={styles.metaRow}>
-                  <View style={[styles.badge, { backgroundColor: tone.bg }]}>
+                  <View style={[styles.badge, { backgroundColor: tone.bg, borderColor: tone.border }]}>
                     <Text style={[styles.badgeText, { color: tone.fg }]}>{statusLabel(task.status)}</Text>
                   </View>
-                  <View style={[styles.badge, { backgroundColor: theme.bgSubtle }]}>
+                  <View style={[styles.badge, { backgroundColor: theme.neutralBg, borderColor: theme.neutralBorder }]}>
                     <KindIcon size={12} color={theme.textMuted} />
                     <Text style={[styles.badgeText, { color: theme.textMuted }]}>{task.kind.toUpperCase()}</Text>
                   </View>
@@ -201,7 +201,7 @@ export function WebsiteTaskSheet({
                   <View style={styles.comments}>
                     <Text style={[styles.label, { color: theme.text }]}>Comments</Text>
                     {task.comments!.map((comment, idx) => (
-                      <View key={comment.id || String(idx)} style={[styles.comment, { borderColor: theme.border }]}>
+                      <View key={comment.id || String(idx)} style={[styles.comment, { borderColor: theme.border, backgroundColor: theme.surfaceSunken }]}>
                         <Text style={[styles.commentName, { color: theme.text }]}>{comment.user_name || 'User'}</Text>
                         <Text style={[styles.commentBody, { color: theme.textMuted }]}>{comment.text}</Text>
                       </View>
@@ -210,67 +210,87 @@ export function WebsiteTaskSheet({
                 ) : null}
               </>
             ) : null}
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           {createMode ? (
             <Pressable
               disabled={submitting}
               onPress={() => void handleCreate()}
-              style={[styles.submit, { backgroundColor: theme.primary, opacity: submitting ? 0.6 : 1 }]}
+              style={[styles.submit, { opacity: submitting ? 0.6 : 1 }]}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Create task</Text>}
+              {submitting ? <ActivityIndicator color={theme.onPrimary} /> : <Text style={styles.submitText}>Create task</Text>}
             </Pressable>
           ) : null}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
-  sheet: {
-    maxHeight: '82%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    gap: 12,
-  },
-  title: { flex: 1, fontSize: 16, fontWeight: '600' },
-  closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: 16, paddingBottom: 28, gap: 10 },
-  error: { color: '#E11D48', fontSize: 13 },
-  label: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  kindRow: { flexDirection: 'row', gap: 8 },
-  kindChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  detailText: { fontSize: 13, fontWeight: '400' },
-  description: { fontSize: 14, lineHeight: 21, fontWeight: '400', marginTop: 4 },
-  comments: { gap: 8, marginTop: 8 },
-  comment: { borderWidth: 1, borderRadius: 10, padding: 10 },
-  commentName: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
-  commentBody: { fontSize: 13, lineHeight: 18 },
-  submit: { margin: 16, marginTop: 0, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  submitText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    overlay: { flex: 1, justifyContent: 'flex-end' },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: t.overlay },
+    sheet: {
+      maxHeight: '82%',
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.surfaceElevated,
+      overflow: 'hidden',
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      gap: 12,
+    },
+    title: { flex: 1, fontSize: 16, fontWeight: '600' },
+    closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    body: { padding: 16, paddingBottom: 28, gap: 10 },
+    error: { color: t.rose, fontSize: 13 },
+    label: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+    input: {
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      color: t.text,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+    },
+    kindRow: { flexDirection: 'row', gap: 8 },
+    kindChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+      borderWidth: 1,
+    },
+    badgeText: { fontSize: 12, fontWeight: '600' },
+    detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    detailText: { fontSize: 13, fontWeight: '400' },
+    description: { fontSize: 14, lineHeight: 21, fontWeight: '400', marginTop: 4 },
+    comments: { gap: 8, marginTop: 8 },
+    comment: { borderWidth: 1, borderRadius: 10, padding: 10 },
+    commentName: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
+    commentBody: { fontSize: 13, lineHeight: 18 },
+    submit: {
+      margin: 16,
+      marginTop: 0,
+      borderRadius: 14,
+      paddingVertical: 14,
+      alignItems: 'center',
+      backgroundColor: t.primarySolid,
+    },
+    submitText: { color: t.onPrimary, fontWeight: '600', fontSize: 15 },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

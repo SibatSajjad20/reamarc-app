@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { OneWorkLaneLogo } from './OneWorkLaneLogo';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 interface TruckLoaderProps {
   label?: string;
@@ -18,13 +18,14 @@ export const TruckLoader: React.FC<TruckLoaderProps> = ({
   label = 'Loading...',
   size = 1,
 }) => {
+  const theme = useTheme();
   const logoSize = Math.round(72 * size);
 
   return (
     <View style={styles.container}>
       <OneWorkLaneLogo size={logoSize} />
       {!!label && (
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, { color: theme.textMuted }]}>{label}</Text>
       )}
     </View>
   );
@@ -40,7 +41,6 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.muted,
     textAlign: 'center',
     marginTop: 4,
   },

@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import type { CrmAssignee, CrmLead, CrmLeadCreatePayload } from '../../types/crm';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 interface CreateLeadModalProps {
   visible: boolean;
@@ -52,6 +51,8 @@ function DropdownField({
   required?: boolean;
   placeholder?: string;
 }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [open, setOpen] = useState(false);
   const selected = options.find((item) => item.value === value);
   return (
@@ -63,7 +64,7 @@ function DropdownField({
         <Text numberOfLines={1} style={selected ? styles.dropdownValue : styles.dropdownPlaceholder}>
           {selected?.label || placeholder}
         </Text>
-        <Ionicons name="chevron-down" size={16} color="#71717A" />
+        <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.menuBackdrop} onPress={() => setOpen(false)}>
@@ -105,6 +106,8 @@ function MultiDropdownField({
   onChange: (values: string[]) => void;
   required?: boolean;
 }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.inputGroup}>
@@ -115,7 +118,7 @@ function MultiDropdownField({
         <Text numberOfLines={1} style={values.length ? styles.dropdownValue : styles.dropdownPlaceholder}>
           {values.length ? values.join(', ') : 'Select'}
         </Text>
-        <Ionicons name="chevron-down" size={16} color="#71717A" />
+        <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.menuBackdrop} onPress={() => setOpen(false)}>
@@ -160,6 +163,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -300,10 +305,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.container}>
           {/* Header */}
           <View style={styles.header}>
@@ -312,18 +314,18 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <Text style={styles.subtitle}>Enter contact and requirements</Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={handleClose}>
-              <Ionicons name="close" size={22} color="#71717A" />
+              <Ionicons name="close" size={22} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
           {error ? (
             <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color={colors.rose} />
+              <Ionicons name="alert-circle" size={16} color={theme.rose} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
 
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          <KeyboardAwareScrollView style={styles.scroll} showsVerticalScrollIndicator={false} extraScrollHeight={40} extraBottomPadding={32}>
             {/* Name */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>
@@ -332,7 +334,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="e.g. John Doe"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={name}
                 onChangeText={setName}
                 autoFocus
@@ -347,7 +350,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="e.g. +923001234567"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 keyboardType="phone-pad"
                 value={phone}
                 onChangeText={setPhone}
@@ -362,7 +366,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="e.g. john@example.com"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={email}
@@ -379,7 +384,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. Acme Corp"
-                  placeholderTextColor="#A1A1AA"
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   value={company}
                   onChangeText={setCompany}
                 />
@@ -389,7 +395,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. Lahore"
-                  placeholderTextColor="#A1A1AA"
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   value={city}
                   onChangeText={setCity}
                 />
@@ -403,14 +410,15 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="https://company.com"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 autoCapitalize="none"
                 editable={!noWebsite}
                 value={website}
                 onChangeText={setWebsite}
               />
               <TouchableOpacity style={styles.checkRow} onPress={() => setNoWebsite((v) => !v)}>
-                <Ionicons name={noWebsite ? 'checkbox' : 'square-outline'} size={18} color="#4F46E5" />
+                <Ionicons name={noWebsite ? 'checkbox' : 'square-outline'} size={18} color={theme.primary} />
                 <Text style={styles.checkText}>No website</Text>
               </TouchableOpacity>
             </View>
@@ -429,7 +437,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                 <TextInput
                   style={styles.input}
                   placeholder="What else do they need help with?"
-                  placeholderTextColor="#A1A1AA"
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   value={helpOther}
                   onChangeText={setHelpOther}
                 />
@@ -472,14 +481,15 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               <TextInput
                 style={[styles.input, styles.textArea]}
                 placeholder="What did the client request? Initial thoughts..."
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 multiline
                 numberOfLines={3}
                 value={note}
                 onChangeText={setNote}
               />
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           {/* Action Footer */}
           <View style={styles.footer}>
@@ -493,65 +503,69 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color={theme.onPrimary} size="small" />
               ) : (
                 <>
-                  <Ionicons name="add" size={18} color="#FFFFFF" />
+                  <Ionicons name="add" size={18} color={theme.onPrimary} />
                   <Text style={styles.submitText}>{mode === 'edit' ? 'Save form' : 'Create Lead'}</Text>
                 </>
               )}
             </TouchableOpacity>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   container: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '90%',
+    maxHeight: '90%' as const,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
     elevation: 20,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.border,
   },
   title: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#18181B',
+    fontWeight: '800' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 12,
-    color: '#71717A',
+    color: t.textMuted,
     marginTop: 2,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
   },
   errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
+    borderWidth: 1,
+    borderColor: t.roseBorder,
     marginHorizontal: 20,
     marginTop: 10,
     padding: 10,
@@ -559,8 +573,8 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: '#E11D48',
-    fontWeight: '600',
+    color: t.rose,
+    fontWeight: '600' as const,
     flex: 1,
   },
   scroll: {
@@ -571,61 +585,63 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   row: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
   },
   label: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#3F3F46',
+    fontWeight: '700' as const,
+    color: t.slate,
     marginBottom: 6,
   },
   required: {
-    color: '#E11D48',
+    color: t.rose,
   },
   input: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#18181B',
+    color: t.text,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.borderStrong,
   },
   textArea: {
     minHeight: 70,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top' as const,
   },
   dropdown: {
     marginTop: 6,
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    backgroundColor: '#FFFFFF',
+    borderColor: t.borderStrong,
+    backgroundColor: t.inputBg,
     paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: 8,
   },
   dropdownValue: {
     flex: 1,
     fontSize: 14,
-    color: '#18181B',
+    color: t.text,
   },
   dropdownPlaceholder: {
     flex: 1,
     fontSize: 14,
-    color: '#A1A1AA',
+    color: t.textMuted,
   },
   menuBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 16,
@@ -633,8 +649,8 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#18181B',
+    fontWeight: '700' as const,
+    color: t.text,
     marginBottom: 8,
   },
   menuRow: {
@@ -642,101 +658,103 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.borderSubtle,
   },
   menuRowSelected: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     borderBottomColor: 'transparent',
   },
   menuRowText: {
     fontSize: 14,
-    color: '#3F3F46',
+    color: t.slate,
   },
   menuRowTextActive: {
-    color: '#4F46E5',
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   menuDone: {
     marginTop: 12,
-    backgroundColor: '#4F46E5',
+    backgroundColor: t.primarySolid,
     borderRadius: 12,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 12,
   },
   menuDoneText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    color: t.onPrimary,
+    fontWeight: '700' as const,
   },
   chipScroll: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
   },
   wrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 8,
   },
   checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     marginTop: 8,
   },
   checkText: {
     fontSize: 12,
-    color: '#3F3F46',
-    fontWeight: '600',
+    color: t.slate,
+    fontWeight: '600' as const,
   },
   chip: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
   },
   chipActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#4F46E5',
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#52525B',
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   chipTextActive: {
-    color: '#4F46E5',
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   footer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.border,
     gap: 12,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F4F4F5',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.neutralBg,
+    borderWidth: 1,
+    borderColor: t.neutralBorder,
   },
   cancelText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   submitBtn: {
     flex: 2,
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     paddingVertical: 12,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#4F46E5',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.primarySolid,
     gap: 6,
   },
   disabledBtn: {
@@ -744,7 +762,7 @@ const styles = StyleSheet.create({
   },
   submitText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: '700' as const,
+    color: t.onPrimary,
   },
 });

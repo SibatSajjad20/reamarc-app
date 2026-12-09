@@ -21,8 +21,9 @@ import { peekModuleCache, setModuleCache } from '../../src/lib/moduleCache';
 import { isAdmin as roleIsAdmin, canReviewTeamLeaveRequests, isAttendanceTracked } from '../../src/lib/roles';
 import { useAuth } from '../../src/context/AuthContext';
 import { MenuButton } from '../../src/components/MenuButton';
-import { colors, useTheme } from '../../src/theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../../src/theme';
 import { DateField, TimeField } from '../../src/ui/DateTimeField';
+import { KeyboardAwareScrollView } from '../../src/ui/KeyboardAware';
 import { StatusBadge } from '../../src/ui/StatusBadge';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
 import { formatDisplayDate, formatHours } from '../../src/ui/format';
@@ -317,6 +318,7 @@ export default function RequestsScreen() {
   const { user } = useAuth();
   const userRole = String(user?.role || '').toLowerCase();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const params = useLocalSearchParams<{ form?: string }>();
   const canReview = canReviewTeamLeaveRequests(user);
   const isAdmin = roleIsAdmin(userRole);
@@ -745,20 +747,21 @@ export default function RequestsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
         style={{ flex: 1 }}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Header Row: Title & Action Pill */}
           <View style={styles.headerRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
               <MenuButton />
-              <Text style={styles.title}>{isAdmin ? 'Team Approvals' : 'Requests'}</Text>
+              <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
+                {isAdmin ? 'Team Approvals' : 'Requests'}
+              </Text>
             </View>
             {isAdmin ? (
               <View style={styles.adminPendingBadge}>
@@ -772,9 +775,9 @@ export default function RequestsScreen() {
                 <Ionicons
                   name="document-text-outline"
                   size={14}
-                  color={mode === 'mine' ? '#FFFFFF' : colors.indigo}
+                  color={mode === 'mine' ? theme.onPrimary : theme.primary}
                 />
-                <Text style={[styles.myRequestsPillText, mode === 'mine' && { color: '#FFFFFF' }]}>
+                <Text style={[styles.myRequestsPillText, mode === 'mine' && { color: theme.onPrimary }]}>
                   My Requests ({mine.length})
                 </Text>
               </Pressable>
@@ -793,12 +796,12 @@ export default function RequestsScreen() {
                     <Ionicons
                       name="shield-checkmark-outline"
                       size={15}
-                      color={mode === 'review' ? '#fff' : colors.slate}
+                      color={mode === 'review' ? theme.onPrimary : theme.slate}
                     />
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.modeText, mode === 'review' && { color: '#fff' }]}
+                      style={[styles.modeText, mode === 'review' && { color: theme.onPrimary }]}
                     >
                       To Review ({actionablePendingCount})
                     </Text>
@@ -810,12 +813,12 @@ export default function RequestsScreen() {
                     <Ionicons
                       name="add-circle-outline"
                       size={15}
-                      color={mode === 'apply' ? '#fff' : colors.slate}
+                      color={mode === 'apply' ? theme.onPrimary : theme.slate}
                     />
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.modeText, mode === 'apply' && { color: '#fff' }]}
+                      style={[styles.modeText, mode === 'apply' && { color: theme.onPrimary }]}
                     >
                       Apply Request
                     </Text>
@@ -830,12 +833,12 @@ export default function RequestsScreen() {
                     <Ionicons
                       name="add-circle-outline"
                       size={15}
-                      color={mode === 'apply' ? '#fff' : colors.slate}
+                      color={mode === 'apply' ? theme.onPrimary : theme.slate}
                     />
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.modeText, mode === 'apply' && { color: '#fff' }]}
+                      style={[styles.modeText, mode === 'apply' && { color: theme.onPrimary }]}
                     >
                       Apply Request
                     </Text>
@@ -847,12 +850,12 @@ export default function RequestsScreen() {
                     <Ionicons
                       name="document-text-outline"
                       size={15}
-                      color={mode === 'mine' ? '#fff' : colors.slate}
+                      color={mode === 'mine' ? theme.onPrimary : theme.slate}
                     />
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.modeText, mode === 'mine' && { color: '#fff' }]}
+                      style={[styles.modeText, mode === 'mine' && { color: theme.onPrimary }]}
                     >
                       My Requests ({mine.length})
                     </Text>
@@ -944,8 +947,8 @@ export default function RequestsScreen() {
 
                       {(r.request_type === 'overtime' || r.leave_type === 'overtime') && (
                         <View style={styles.detailBox}>
-                          <Ionicons name="time-outline" size={13} color={colors.emerald} />
-                          <Text style={[styles.detailBoxText, { color: colors.emerald, fontWeight: '700' }]}>
+                          <Ionicons name="time-outline" size={13} color={theme.emerald} />
+                          <Text style={[styles.detailBoxText, { color: theme.emerald, fontWeight: '700' }]}>
                             {formatOvertimeLine(r)}
                           </Text>
                         </View>
@@ -979,7 +982,7 @@ export default function RequestsScreen() {
                       {(r.clarification_prompt || r.clarification_response) && (
                         <View style={styles.clarifyBox}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-                            <Ionicons name="help-circle-outline" size={14} color="#2563EB" />
+                            <Ionicons name="help-circle-outline" size={14} color={theme.info} />
                             <Text style={styles.clarifyBoxTitle}>Clarification Conversation</Text>
                           </View>
                           {r.clarification_prompt && (
@@ -989,7 +992,7 @@ export default function RequestsScreen() {
                           )}
                           {r.clarification_response && (
                             <Text style={styles.clarifyResponseText}>
-                              <Text style={{ fontWeight: '700', color: colors.emerald }}>Employee replied:</Text> "{r.clarification_response}"
+                              <Text style={{ fontWeight: '700', color: theme.emerald }}>Employee replied:</Text> "{r.clarification_response}"
                             </Text>
                           )}
                         </View>
@@ -999,17 +1002,17 @@ export default function RequestsScreen() {
                       {(r.appeal_reason || r.has_appealed) && (
                         <View style={styles.appealBox}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-                            <Ionicons name="arrow-undo-outline" size={14} color="#7C3AED" />
+                            <Ionicons name="arrow-undo-outline" size={14} color={theme.violet} />
                             <Text style={styles.appealBoxTitle}>Appeal Submitted</Text>
                           </View>
                           {r.rejection_reason && (
                             <Text style={styles.appealSubText}>
-                              <Text style={{ fontWeight: '700', color: colors.rose }}>Original Rejection:</Text> "{r.rejection_reason}"
+                              <Text style={{ fontWeight: '700', color: theme.rose }}>Original Rejection:</Text> "{r.rejection_reason}"
                             </Text>
                           )}
                           {r.appeal_reason && (
                             <Text style={styles.appealSubText}>
-                              <Text style={{ fontWeight: '700', color: '#7C3AED' }}>Appeal Rationale:</Text> "{r.appeal_reason}"
+                              <Text style={{ fontWeight: '700', color: theme.violet }}>Appeal Rationale:</Text> "{r.appeal_reason}"
                             </Text>
                           )}
                         </View>
@@ -1146,7 +1149,7 @@ export default function RequestsScreen() {
                               setEditStatusModalOpen(true);
                             }}
                           >
-                            <Ionicons name="create-outline" size={13} color={colors.indigo} />
+                            <Ionicons name="create-outline" size={13} color={theme.primary} />
                             <Text style={styles.editStatusBtnText}>Edit Decision / Undo</Text>
                           </Pressable>
                         </View>
@@ -1170,8 +1173,8 @@ export default function RequestsScreen() {
                     onPress={() => setTab(t.id)}
                     style={[styles.chip, tab === t.id && styles.chipOn]}
                   >
-                    <Ionicons name={t.icon} size={15} color={tab === t.id ? '#fff' : colors.indigo} />
-                    <Text style={[styles.chipText, tab === t.id && { color: '#fff' }]}>{t.label}</Text>
+                    <Ionicons name={t.icon} size={15} color={tab === t.id ? theme.onPrimary : theme.primary} />
+                    <Text style={[styles.chipText, tab === t.id && { color: theme.onPrimary }]}>{t.label}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -1235,7 +1238,7 @@ export default function RequestsScreen() {
                       <Ionicons
                         name="exit-outline"
                         size={14}
-                        color={isLeavingEarly ? colors.indigo : colors.slate}
+                        color={isLeavingEarly ? theme.primary : theme.slate}
                       />
                       <Text style={[styles.modeToggleText, isLeavingEarly && styles.modeToggleTextOn]}>
                         Leaving Early
@@ -1248,7 +1251,7 @@ export default function RequestsScreen() {
                       <Ionicons
                         name="walk-outline"
                         size={14}
-                        color={!isLeavingEarly ? colors.indigo : colors.slate}
+                        color={!isLeavingEarly ? theme.primary : theme.slate}
                       />
                       <Text style={[styles.modeToggleText, !isLeavingEarly && styles.modeToggleTextOn]}>
                         Mid-Shift
@@ -1282,7 +1285,7 @@ export default function RequestsScreen() {
                       onPress={() => setStartTime(getCurrentTimePkt())}
                       style={styles.leaveNowBtn}
                     >
-                      <Ionicons name="time-outline" size={13} color={colors.indigo} />
+                      <Ionicons name="time-outline" size={13} color={theme.primary} />
                       <Text style={styles.leaveNowText}>Leave Now ({getCurrentTimePkt()})</Text>
                     </Pressable>
                   ) : null}
@@ -1431,8 +1434,8 @@ export default function RequestsScreen() {
 
                       {(r.request_type === 'overtime' || r.leave_type === 'overtime') && (
                         <View style={styles.detailBox}>
-                          <Ionicons name="time-outline" size={13} color={colors.emerald} />
-                          <Text style={[styles.detailBoxText, { color: colors.emerald, fontWeight: '700' }]}>
+                          <Ionicons name="time-outline" size={13} color={theme.emerald} />
+                          <Text style={[styles.detailBoxText, { color: theme.emerald, fontWeight: '700' }]}>
                             {formatOvertimeLine(r)}
                           </Text>
                         </View>
@@ -1466,10 +1469,10 @@ export default function RequestsScreen() {
                       {isNeedsInfo && (
                         <View style={styles.actionHighlightBox}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-                            <Ionicons name="help-circle" size={15} color="#2563EB" />
-                            <Text style={[styles.clarifyBoxTitle, { color: '#1E40AF' }]}>Clarification Requested</Text>
+                            <Ionicons name="help-circle" size={15} color={theme.info} />
+                            <Text style={[styles.clarifyBoxTitle, { color: theme.infoText }]}>Clarification Requested</Text>
                           </View>
-                          <Text style={{ fontSize: 12, color: '#1E3A8A', marginVertical: 4 }}>
+                          <Text style={{ fontSize: 12, color: theme.infoText, marginVertical: 4 }}>
                             {r.clarification_prompt || 'HR has requested additional information for this request.'}
                           </Text>
                           <Pressable
@@ -1493,7 +1496,7 @@ export default function RequestsScreen() {
                           </Text>
                           {r.clarification_response && (
                             <Text style={styles.clarifyResponseText}>
-                              <Text style={{ fontWeight: '700', color: colors.emerald }}>You replied:</Text> "{r.clarification_response}"
+                              <Text style={{ fontWeight: '700', color: theme.emerald }}>You replied:</Text> "{r.clarification_response}"
                             </Text>
                           )}
                         </View>
@@ -1502,11 +1505,11 @@ export default function RequestsScreen() {
                       {/* Rejection notice & Appeal action for applicant */}
                       {isRejected && !r.has_appealed && (
                         <View style={styles.rejectAppealBox}>
-                          <Text style={{ fontSize: 12, color: '#991B1B', fontWeight: '700' }}>
+                          <Text style={{ fontSize: 12, color: theme.rose, fontWeight: '700' }}>
                             Request Rejected
                           </Text>
                           {r.rejection_reason && (
-                            <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2, fontStyle: 'italic' }}>
+                            <Text style={{ fontSize: 12, color: theme.roseText, marginTop: 2, fontStyle: 'italic' }}>
                               "{r.rejection_reason}"
                             </Text>
                           )}
@@ -1518,7 +1521,7 @@ export default function RequestsScreen() {
                               setAppealModalOpen(true);
                             }}
                           >
-                            <Ionicons name="arrow-undo-outline" size={13} color="#FFFFFF" />
+                            <Ionicons name="arrow-undo-outline" size={13} color={theme.onPrimary} />
                             <Text style={styles.appealActionBtnText}>Appeal Decision (Single-Use)</Text>
                           </Pressable>
                         </View>
@@ -1528,7 +1531,7 @@ export default function RequestsScreen() {
                       {r.has_appealed && r.appeal_reason && (
                         <View style={styles.appealBox}>
                           <Text style={styles.appealSubText}>
-                            <Text style={{ fontWeight: '700', color: '#7C3AED' }}>Your Appeal:</Text> "{r.appeal_reason}"
+                            <Text style={{ fontWeight: '700', color: theme.violet }}>Your Appeal:</Text> "{r.appeal_reason}"
                           </Text>
                         </View>
                       )}
@@ -1608,7 +1611,7 @@ export default function RequestsScreen() {
               )}
             </>
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
 
       {/* ────────────────────────────────────────────────────────── */}
@@ -1624,7 +1627,7 @@ export default function RequestsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -1647,7 +1650,7 @@ export default function RequestsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={18} color={colors.slate} />
+                <Ionicons name="close" size={18} color={theme.slate} />
               </Pressable>
             </View>
             <Text style={styles.modalSubtitle}>
@@ -1668,7 +1671,8 @@ export default function RequestsScreen() {
               <TextInput
                 style={styles.centerInput}
                 placeholder="Provide context or explanation for approval..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={reason}
                 onChangeText={(t) => setReason(t.slice(0, 300))}
                 multiline
@@ -1682,13 +1686,13 @@ export default function RequestsScreen() {
             <Pressable
               style={[
                 styles.modalSubmitBtn,
-                { backgroundColor: colors.indigo, opacity: !reason.trim() || busy ? 0.45 : 1 },
+                { backgroundColor: theme.primarySolid, opacity: !reason.trim() || busy ? 0.45 : 1 },
               ]}
               onPress={submit}
               disabled={!reason.trim() || busy}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Submit Request</Text>
               )}
@@ -1722,7 +1726,7 @@ export default function RequestsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -1748,7 +1752,7 @@ export default function RequestsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.slate} />
+                <Ionicons name="close" size={20} color={theme.slate} />
               </Pressable>
             </View>
 
@@ -1769,7 +1773,8 @@ export default function RequestsScreen() {
                     ? 'Explain what additional breakdown or proof is required...'
                     : 'State reasons for declining...'
                 }
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={reviewPromptText}
                 onChangeText={setReviewPromptText}
                 multiline
@@ -1785,10 +1790,10 @@ export default function RequestsScreen() {
                 {
                   backgroundColor:
                     reviewAction === 'approved'
-                      ? colors.emerald
+                      ? theme.emeraldSolid
                       : reviewAction === 'needs_info'
-                      ? '#2563EB'
-                      : colors.rose,
+                      ? theme.infoSolid
+                      : theme.roseSolid,
                   opacity:
                     busy || (reviewAction !== 'approved' && !reviewPromptText.trim()) ? 0.45 : 1,
                 },
@@ -1797,7 +1802,7 @@ export default function RequestsScreen() {
               disabled={busy || (reviewAction !== 'approved' && !reviewPromptText.trim())}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>
                   {reviewAction === 'approved'
@@ -1835,7 +1840,7 @@ export default function RequestsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -1855,7 +1860,7 @@ export default function RequestsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.slate} />
+                <Ionicons name="close" size={20} color={theme.slate} />
               </Pressable>
             </View>
 
@@ -1864,7 +1869,8 @@ export default function RequestsScreen() {
               <TextInput
                 style={styles.centerInput}
                 placeholder="Provide task breakdown, ticket links, or context..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={clarifyResponseText}
                 onChangeText={setClarifyResponseText}
                 multiline
@@ -1877,13 +1883,13 @@ export default function RequestsScreen() {
             <Pressable
               style={[
                 styles.modalSubmitBtn,
-                { backgroundColor: '#2563EB', opacity: busy || !clarifyResponseText.trim() ? 0.45 : 1 },
+                { backgroundColor: theme.infoSolid, opacity: busy || !clarifyResponseText.trim() ? 0.45 : 1 },
               ]}
               onPress={submitClarifyModal}
               disabled={busy || !clarifyResponseText.trim()}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Submit Clarification</Text>
               )}
@@ -1915,7 +1921,7 @@ export default function RequestsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -1923,7 +1929,7 @@ export default function RequestsScreen() {
             <View style={styles.modalHeaderRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Appeal Decision</Text>
-                <Text style={[styles.modalSubtitle, { color: '#7C3AED', fontWeight: '700' }]}>
+                <Text style={[styles.modalSubtitle, { color: theme.violet, fontWeight: '700' }]}>
                   Single-use appeal for this request
                 </Text>
               </View>
@@ -1935,14 +1941,14 @@ export default function RequestsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.slate} />
+                <Ionicons name="close" size={20} color={theme.slate} />
               </Pressable>
             </View>
 
             {selectedAppealReq?.rejection_reason && (
-              <View style={{ backgroundColor: '#FFF1F2', borderRadius: 10, padding: 8, marginVertical: 6 }}>
-                <Text style={{ fontSize: 11, color: colors.rose, fontWeight: '700' }}>Rejection Reason:</Text>
-                <Text style={{ fontSize: 11, color: '#9F1239' }}>{selectedAppealReq.rejection_reason}</Text>
+              <View style={{ backgroundColor: theme.roseBg, borderWidth: 1, borderColor: theme.roseBorder, borderRadius: 10, padding: 8, marginVertical: 6 }}>
+                <Text style={{ fontSize: 11, color: theme.rose, fontWeight: '700' }}>Rejection Reason:</Text>
+                <Text style={{ fontSize: 11, color: theme.roseText }}>{selectedAppealReq.rejection_reason}</Text>
               </View>
             )}
 
@@ -1951,7 +1957,8 @@ export default function RequestsScreen() {
               <TextInput
                 style={styles.centerInput}
                 placeholder="Explain why this decision should be reconsidered..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={appealReasonText}
                 onChangeText={setAppealReasonText}
                 multiline
@@ -1964,13 +1971,13 @@ export default function RequestsScreen() {
             <Pressable
               style={[
                 styles.modalSubmitBtn,
-                { backgroundColor: '#7C3AED', opacity: busy || !appealReasonText.trim() ? 0.45 : 1 },
+                { backgroundColor: theme.violetSolid, opacity: busy || !appealReasonText.trim() ? 0.45 : 1 },
               ]}
               onPress={submitAppealModal}
               disabled={busy || !appealReasonText.trim()}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Submit Appeal</Text>
               )}
@@ -2002,7 +2009,7 @@ export default function RequestsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -2022,7 +2029,7 @@ export default function RequestsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.slate} />
+                <Ionicons name="close" size={20} color={theme.slate} />
               </Pressable>
             </View>
 
@@ -2030,25 +2037,25 @@ export default function RequestsScreen() {
             <View style={styles.targetRow}>
               <Pressable
                 onPress={() => setEditNewStatus('approved')}
-                style={[styles.targetChip, editNewStatus === 'approved' && { backgroundColor: '#ECFDF5', borderColor: colors.emerald }]}
+                style={[styles.targetChip, editNewStatus === 'approved' && { backgroundColor: theme.emeraldBg, borderColor: theme.emerald }]}
               >
-                <Text style={[styles.targetText, editNewStatus === 'approved' && { color: colors.emerald, fontWeight: '800' }]}>
+                <Text style={[styles.targetText, editNewStatus === 'approved' && { color: theme.emerald, fontWeight: '800' }]}>
                   Approve
                 </Text>
               </Pressable>
               <Pressable
                 onPress={() => setEditNewStatus('rejected')}
-                style={[styles.targetChip, editNewStatus === 'rejected' && { backgroundColor: '#FFF1F2', borderColor: colors.rose }]}
+                style={[styles.targetChip, editNewStatus === 'rejected' && { backgroundColor: theme.roseBg, borderColor: theme.rose }]}
               >
-                <Text style={[styles.targetText, editNewStatus === 'rejected' && { color: colors.rose, fontWeight: '800' }]}>
+                <Text style={[styles.targetText, editNewStatus === 'rejected' && { color: theme.rose, fontWeight: '800' }]}>
                   Reject
                 </Text>
               </Pressable>
               <Pressable
                 onPress={() => setEditNewStatus('cancelled')}
-                style={[styles.targetChip, editNewStatus === 'cancelled' && { backgroundColor: '#F4F4F5', borderColor: '#71717A' }]}
+                style={[styles.targetChip, editNewStatus === 'cancelled' && { backgroundColor: theme.neutralBg, borderColor: theme.textMuted }]}
               >
-                <Text style={[styles.targetText, editNewStatus === 'cancelled' && { color: '#71717A', fontWeight: '800' }]}>
+                <Text style={[styles.targetText, editNewStatus === 'cancelled' && { color: theme.textMuted, fontWeight: '800' }]}>
                   Cancel
                 </Text>
               </Pressable>
@@ -2059,7 +2066,8 @@ export default function RequestsScreen() {
               <TextInput
                 style={styles.centerInput}
                 placeholder="Explain why decision is modified..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={editReasonText}
                 onChangeText={setEditReasonText}
                 multiline
@@ -2072,13 +2080,13 @@ export default function RequestsScreen() {
             <Pressable
               style={[
                 styles.modalSubmitBtn,
-                { backgroundColor: colors.indigo, opacity: busy || !editReasonText.trim() ? 0.45 : 1 },
+                { backgroundColor: theme.primarySolid, opacity: busy || !editReasonText.trim() ? 0.45 : 1 },
               ]}
               onPress={submitEditStatusModal}
               disabled={busy || !editReasonText.trim()}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Update Decision</Text>
               )}
@@ -2101,55 +2109,65 @@ export default function RequestsScreen() {
 }
 
 function EmptyState({ icon, title, body }: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={36} color={colors.indigo} />
+      <Ionicons name={icon} size={36} color={theme.primary} />
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyBody}>{body}</Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  centerScreen: { justifyContent: 'center', alignItems: 'center' },
-  loadingBox: { alignItems: 'center', justifyContent: 'center', padding: 32 },
-  loadingTitle: { marginTop: 18, fontSize: 18, fontWeight: '800', color: colors.text },
-  loadingSubtitle: { marginTop: 6, fontSize: 13, color: colors.muted, textAlign: 'center' },
+const createStyles = (t: ThemeTokens) => ({
+  safe: { flex: 1, backgroundColor: t.bg },
+  centerScreen: { justifyContent: 'center' as const, alignItems: 'center' as const },
+  loadingBox: { alignItems: 'center' as const, justifyContent: 'center' as const, padding: 32 },
+  loadingTitle: { marginTop: 18, fontSize: 18, fontWeight: '800' as const, color: t.text },
+  loadingSubtitle: { marginTop: 6, fontSize: 13, color: t.textMuted, textAlign: 'center' as const },
   scroll: { padding: 20, paddingBottom: 220 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.text },
+  headerRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: 10,
+    marginBottom: 14,
+  },
+  title: { fontSize: 24, fontWeight: '800' as const, color: t.text, flexShrink: 1 },
   myRequestsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
+    flexShrink: 0,
   },
   myRequestsPillActive: {
-    backgroundColor: colors.indigo,
-    borderColor: colors.indigo,
+    backgroundColor: t.primarySolid,
+    borderColor: t.primarySolid,
   },
   myRequestsPillText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: colors.indigo,
+    fontWeight: '800' as const,
+    color: t.primary,
   },
   adminPendingBadge: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
+    flexShrink: 0,
   },
   adminPendingBadgeText: {
-    color: colors.indigo,
-    fontWeight: '800',
+    color: t.primary,
+    fontWeight: '800' as const,
     fontSize: 12,
   },
   filterChipRow: {
@@ -2161,26 +2179,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   filterChipActive: {
-    backgroundColor: colors.indigo,
-    borderColor: colors.indigo,
+    backgroundColor: t.primarySolid,
+    borderColor: t.primarySolid,
   },
   filterChipText: {
     fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.slate,
+    fontWeight: '700' as const,
+    color: t.slate,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    color: t.onPrimary,
+    fontWeight: '800' as const,
   },
   modeRow: {
-    flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    flexDirection: 'row' as const,
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.border,
     borderRadius: 14,
     padding: 4,
     gap: 6,
@@ -2188,365 +2208,370 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     paddingVertical: 11,
     paddingHorizontal: 6,
     borderRadius: 10,
   },
   modeOn: {
-    backgroundColor: colors.indigo,
-    shadowColor: colors.indigo,
+    backgroundColor: t.primarySolid,
+    shadowColor: t.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
+    shadowOpacity: t.isDark ? 0.35 : 0.18,
     shadowRadius: 4,
     elevation: 2,
   },
-  modeText: { fontSize: 12.5, fontWeight: '800', color: colors.slate, textAlign: 'center' },
-  section: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 10, marginBottom: 12 },
-  muted: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  modeText: { fontSize: 12.5, fontWeight: '800' as const, color: t.slate, textAlign: 'center' as const },
+  section: { fontSize: 16, fontWeight: '800' as const, color: t.text, marginTop: 10, marginBottom: 12 },
+  muted: { color: t.textMuted, fontSize: 12, marginTop: 2 },
   chipRow: { gap: 8, paddingBottom: 14 },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 999,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  chipOn: { backgroundColor: colors.indigo, borderColor: colors.indigo },
-  chipText: { fontSize: 12, fontWeight: '800', color: colors.text },
-  targetRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  chipOn: { backgroundColor: t.primarySolid, borderColor: t.primarySolid },
+  chipText: { fontSize: 12, fontWeight: '800' as const, color: t.text },
+  targetRow: { flexDirection: 'row' as const, gap: 8, marginBottom: 14 },
   targetChip: {
     flex: 1,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
+    borderColor: t.border,
+    alignItems: 'center' as const,
   },
-  targetChipOn: { backgroundColor: '#EEF2FF', borderColor: colors.indigo },
-  targetText: { fontSize: 12, fontWeight: '700', color: colors.slate },
-  targetTextOn: { color: colors.indigo, fontWeight: '800' },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.slate, marginBottom: 6, marginTop: 4 },
+  targetChipOn: { backgroundColor: t.indigoBg, borderColor: t.primary },
+  targetText: { fontSize: 12, fontWeight: '700' as const, color: t.slate },
+  targetTextOn: { color: t.primary, fontWeight: '800' as const },
+  fieldLabel: { fontSize: 12, fontWeight: '700' as const, color: t.slate, marginBottom: 6, marginTop: 4 },
   infoBanner: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: t.infoBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: t.infoBorder,
     padding: 12,
     marginBottom: 10,
   },
-  infoBannerText: { fontSize: 12, color: '#1E3A8A', lineHeight: 17 },
-  infoBannerStrong: { fontWeight: '800', color: colors.text },
-  helperMeta: { fontSize: 11.5, color: colors.muted, marginBottom: 8, fontWeight: '600' },
+  infoBannerText: { fontSize: 12, color: t.infoText, lineHeight: 17 },
+  infoBannerStrong: { fontWeight: '800' as const, color: t.text },
+  helperMeta: { fontSize: 11.5, color: t.textMuted, marginBottom: 8, fontWeight: '600' as const },
   quotaWarnBox: {
     marginTop: 8,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: t.amberBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: t.amberBorder,
     padding: 10,
   },
-  quotaWarnText: { fontSize: 11.5, color: '#92400E', lineHeight: 16 },
+  quotaWarnText: { fontSize: 11.5, color: t.amberText, lineHeight: 16 },
   modeToggleRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
     marginTop: 10,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.border,
     borderRadius: 12,
     padding: 4,
   },
   modeToggleChip: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 5,
     paddingVertical: 9,
     borderRadius: 9,
   },
-  modeToggleChipOn: { backgroundColor: '#FFFFFF' },
-  modeToggleText: { fontSize: 11.5, fontWeight: '700', color: colors.slate },
-  modeToggleTextOn: { color: colors.indigo, fontWeight: '800' },
+  modeToggleChipOn: { backgroundColor: t.card },
+  modeToggleText: { fontSize: 11.5, fontWeight: '700' as const, color: t.slate },
+  modeToggleTextOn: { color: t.primary, fontWeight: '800' as const },
   leaveNowBtn: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'flex-start' as const,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     marginBottom: 8,
     marginTop: -2,
   },
-  leaveNowText: { color: colors.indigo, fontWeight: '800', fontSize: 12 },
+  leaveNowText: { color: t.primary, fontWeight: '800' as const, fontSize: 12 },
   undertimeCard: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: t.amberBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: t.amberBorder,
     padding: 12,
     marginBottom: 8,
   },
-  undertimeLabel: { fontSize: 11, fontWeight: '700', color: colors.muted },
-  undertimeValue: { fontSize: 22, fontWeight: '800', color: colors.amber, marginTop: 2 },
-  undertimeHint: { fontSize: 11.5, color: colors.slate, marginTop: 6, lineHeight: 16 },
-  undertimeWarn: { fontSize: 11.5, color: colors.rose, fontWeight: '700', marginTop: 6 },
-  durationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  undertimeLabel: { fontSize: 11, fontWeight: '700' as const, color: t.textMuted },
+  undertimeValue: { fontSize: 22, fontWeight: '800' as const, color: t.amber, marginTop: 2 },
+  undertimeHint: { fontSize: 11.5, color: t.slate, marginTop: 6, lineHeight: 16 },
+  undertimeWarn: { fontSize: 11.5, color: t.rose, fontWeight: '700' as const, marginTop: 6 },
+  durationRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginBottom: 10 },
   durationChip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  durationChipOn: { backgroundColor: '#EEF2FF', borderColor: colors.indigo },
-  durationChipText: { fontSize: 12, fontWeight: '700', color: colors.slate },
-  durationChipTextOn: { color: colors.indigo, fontWeight: '800' },
+  durationChipOn: { backgroundColor: t.indigoBg, borderColor: t.primary },
+  durationChipText: { fontSize: 12, fontWeight: '700' as const, color: t.slate },
+  durationChipTextOn: { color: t.primary, fontWeight: '800' as const },
   note: {
-    backgroundColor: colors.card,
+    backgroundColor: t.inputBg,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
-    color: colors.text,
+    color: t.text,
   },
   btn: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingVertical: 14,
     borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: colors.indigo,
+    alignItems: 'center' as const,
+    shadowColor: t.shadowColor,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: t.isDark ? 0.35 : 0.2,
     shadowRadius: 6,
     elevation: 3,
   },
-  btnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  msg: { marginTop: 10, textAlign: 'center', color: colors.indigo, fontWeight: '700' },
+  btnText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 15 },
+  msg: { marginTop: 10, textAlign: 'center' as const, color: t.primary, fontWeight: '700' as const },
   card: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
-  cardTitle: { fontWeight: '800', fontSize: 15, color: colors.text },
+  cardHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'flex-start' as const, marginBottom: 6 },
+  cardTitle: { fontWeight: '800' as const, fontSize: 15, color: t.text },
   detailBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginTop: 4,
     marginBottom: 4,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderColor: t.border,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
   },
-  detailBoxText: { color: colors.slate, fontSize: 12, fontWeight: '700' },
+  detailBoxText: { color: t.slate, fontSize: 12, fontWeight: '700' as const },
   reasonContainer: { marginTop: 6, paddingVertical: 4 },
-  reasonLabel: { fontSize: 11, fontWeight: '700', color: colors.muted, marginBottom: 2 },
-  body: { color: colors.text, lineHeight: 19, fontSize: 13 },
-  expandLink: { color: colors.indigo, fontWeight: '700', fontSize: 11.5 },
+  reasonLabel: { fontSize: 11, fontWeight: '700' as const, color: t.textMuted, marginBottom: 2 },
+  body: { color: t.text, lineHeight: 19, fontSize: 13 },
+  expandLink: { color: t.primary, fontWeight: '700' as const, fontSize: 11.5 },
   clarifyBox: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: t.infoBg,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: t.infoBorder,
   },
-  clarifyBoxTitle: { fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' },
-  clarifyPromptText: { fontSize: 11.5, color: '#1E40AF', marginTop: 2 },
-  clarifyResponseText: { fontSize: 11.5, color: '#065F46', marginTop: 4 },
+  clarifyBoxTitle: { fontSize: 11.5, fontWeight: '800' as const, color: t.info },
+  clarifyPromptText: { fontSize: 11.5, color: t.infoText, marginTop: 2 },
+  clarifyResponseText: { fontSize: 11.5, color: t.emeraldText, marginTop: 4 },
   appealBox: {
-    backgroundColor: '#F3E8FF',
+    backgroundColor: t.violetBg,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#DDD6FE',
+    borderColor: t.violetBorder,
   },
-  appealBoxTitle: { fontSize: 11.5, fontWeight: '800', color: '#7C3AED' },
-  appealSubText: { fontSize: 11.5, color: '#5B21B6', marginTop: 2 },
+  appealBoxTitle: { fontSize: 11.5, fontWeight: '800' as const, color: t.violet },
+  appealSubText: { fontSize: 11.5, color: t.violetText, marginTop: 2 },
   actionHighlightBox: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: t.infoBg,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#93C5FD',
+    borderColor: t.infoBorder,
   },
   replyClarifyBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: t.infoSolid,
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 8,
-    alignSelf: 'flex-start',
+    alignSelf: 'flex-start' as const,
     marginTop: 4,
   },
-  replyClarifyBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
+  replyClarifyBtnText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 12 },
   rejectAppealBox: {
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: t.roseBorder,
   },
   appealActionBtn: {
-    backgroundColor: '#7C3AED',
+    backgroundColor: t.violetSolid,
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 8,
-    alignSelf: 'flex-start',
+    alignSelf: 'flex-start' as const,
     marginTop: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
   },
-  appealActionBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
+  appealActionBtnText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 12 },
   reviewCommentBox: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginTop: 6,
   },
-  reviewCommentText: { color: colors.slate, fontSize: 11, fontStyle: 'italic' },
+  reviewCommentText: { color: t.slate, fontSize: 11, fontStyle: 'italic' as const },
   historyBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: t.border,
   },
-  historyBoxTitle: { fontSize: 11, fontWeight: '800', color: colors.slate, marginBottom: 4 },
-  historyItem: { paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: '#E2E8F0' },
-  historyItemHead: { fontSize: 11, fontWeight: '700', color: colors.text },
-  historyItemReason: { fontSize: 10.5, color: colors.muted, fontStyle: 'italic' },
+  historyBoxTitle: { fontSize: 11, fontWeight: '800' as const, color: t.slate, marginBottom: 4 },
+  historyItem: { paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: t.border },
+  historyItemHead: { fontSize: 11, fontWeight: '700' as const, color: t.text },
+  historyItemReason: { fontSize: 10.5, color: t.textMuted, fontStyle: 'italic' as const },
   leadTrackerBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 10,
     padding: 10,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: t.border,
     gap: 6,
   },
   leadTrackerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     gap: 8,
   },
-  leadTrackerTitle: { fontSize: 11.5, fontWeight: '800', color: colors.slate },
-  leadTrackerCount: { fontSize: 11, fontWeight: '700', color: colors.indigo },
+  leadTrackerTitle: { fontSize: 11.5, fontWeight: '800' as const, color: t.slate },
+  leadTrackerCount: { fontSize: 11, fontWeight: '700' as const, color: t.primary },
   leadReadOnlyBanner: {
     fontSize: 11,
-    color: '#92400E',
-    backgroundColor: '#FEF3C7',
+    color: t.amberText,
+    backgroundColor: t.amberBg,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 6,
-    overflow: 'hidden',
+    overflow: 'hidden' as const,
   },
   leadRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    justifyContent: 'space-between' as const,
     gap: 8,
     paddingTop: 5,
     borderTopWidth: 0.5,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: t.border,
   },
-  leadName: { fontSize: 11.5, fontWeight: '700', color: colors.text },
-  leadMeta: { fontSize: 10.5, color: colors.muted, marginTop: 1 },
-  leadComment: { fontSize: 11, color: colors.text, marginTop: 2, fontStyle: 'italic' },
+  leadName: { fontSize: 11.5, fontWeight: '700' as const, color: t.text },
+  leadMeta: { fontSize: 10.5, color: t.textMuted, marginTop: 1 },
+  leadComment: { fontSize: 11, color: t.text, marginTop: 2, fontStyle: 'italic' as const },
   leadStatusPill: {
     fontSize: 10.5,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
-    overflow: 'hidden',
+    overflow: 'hidden' as const,
   },
-  leadStatusApproved: { backgroundColor: '#DCFCE7', color: '#166534' },
-  leadStatusRejected: { backgroundColor: '#FFE4E6', color: '#9F1239' },
-  leadStatusPending: { backgroundColor: '#FEF3C7', color: '#92400E' },
-  actions: { flexDirection: 'row', gap: 6, marginTop: 12 },
-  actionBtn: { flex: 1, paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
-  approve: { backgroundColor: colors.emerald },
-  askInfo: { backgroundColor: '#2563EB' },
-  reject: { backgroundColor: colors.rose },
-  actionText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
+  leadStatusApproved: { backgroundColor: t.emeraldBg, color: t.emerald },
+  leadStatusRejected: { backgroundColor: t.roseBg, color: t.rose },
+  leadStatusPending: { backgroundColor: t.amberBg, color: t.amber },
+  actions: { flexDirection: 'row' as const, gap: 6, marginTop: 12 },
+  actionBtn: { flex: 1, paddingVertical: 9, borderRadius: 8, alignItems: 'center' as const },
+  approve: { backgroundColor: t.emeraldSolid },
+  askInfo: { backgroundColor: t.infoSolid },
+  reject: { backgroundColor: t.roseSolid },
+  actionText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 12.5 },
   editStatusBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
   },
-  editStatusBtnText: { color: colors.indigo, fontWeight: '800', fontSize: 11.5 },
+  editStatusBtnText: { color: t.primary, fontWeight: '800' as const, fontSize: 11.5 },
   empty: {
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 36,
-    backgroundColor: colors.card,
+    paddingHorizontal: 20,
+    backgroundColor: t.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  emptyTitle: { fontWeight: '800', color: colors.text, marginTop: 10 },
-  emptyBody: { color: colors.muted, marginTop: 4 },
+  emptyTitle: { fontWeight: '800' as const, color: t.text, marginTop: 10, textAlign: 'center' as const },
+  emptyBody: { color: t.textMuted, marginTop: 6, textAlign: 'center' as const, lineHeight: 19 },
   centerModalWrapper: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 20,
   },
   backdropPressable: { ...StyleSheet.absoluteFill },
   centerCard: {
-    width: '100%',
+    width: '100%' as const,
     maxWidth: 400,
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
     borderRadius: 22,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.5 : 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 12,
   },
   modalHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: 12,
   },
   modalTitle: {
     flex: 1,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     fontSize: 16,
-    color: colors.text,
+    color: t.text,
   },
   modalSubtitle: {
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 4,
     fontSize: 13,
   },
@@ -2554,9 +2579,9 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   inputWrap: {
     marginVertical: 10,
@@ -2565,16 +2590,17 @@ const styles = StyleSheet.create({
     minHeight: 85,
     maxHeight: 130,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 14,
     padding: 12,
-    color: colors.text,
+    color: t.text,
+    backgroundColor: t.inputBg,
     fontSize: 14,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top' as const,
   },
   counter: {
-    alignSelf: 'flex-end',
-    color: colors.muted,
+    alignSelf: 'flex-end' as const,
+    color: t.textMuted,
     fontSize: 11,
     marginTop: 4,
   },
@@ -2582,20 +2608,20 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 16,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginTop: 4,
   },
   modalSubmitBtnText: {
-    color: '#fff',
+    color: t.onPrimary,
     fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontWeight: '600' as const,
+    textAlign: 'center' as const,
   },
   cancelText: {
-    color: colors.muted,
-    textAlign: 'center',
-    fontWeight: '700',
+    color: t.textMuted,
+    textAlign: 'center' as const,
+    fontWeight: '700' as const,
     fontSize: 13,
   },
 });

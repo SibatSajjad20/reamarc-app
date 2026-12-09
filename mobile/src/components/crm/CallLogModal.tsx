@@ -2,15 +2,15 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import type { CrmLead } from '../../types/crm';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 interface CallLogModalProps {
   visible: boolean;
@@ -19,11 +19,16 @@ interface CallLogModalProps {
   onLogOutcome: (outcome: string, note?: string) => Promise<void>;
 }
 
-const CALL_OUTCOMES = [
-  { id: 'connected', label: 'Connected & Interested', icon: 'checkmark-circle', color: colors.emerald },
-  { id: 'voicemail', label: 'Left Voicemail', icon: 'mic-outline', color: colors.indigo },
-  { id: 'no_answer', label: 'No Answer / Busy', icon: 'call-outline', color: colors.amber },
-  { id: 'wrong_number', label: 'Wrong Number / Not Interested', icon: 'close-circle', color: colors.rose },
+const CALL_OUTCOMES: {
+  id: string;
+  label: string;
+  icon: string;
+  tone: 'emerald' | 'primary' | 'amber' | 'rose';
+}[] = [
+  { id: 'connected', label: 'Connected & Interested', icon: 'checkmark-circle', tone: 'emerald' },
+  { id: 'voicemail', label: 'Left Voicemail', icon: 'mic-outline', tone: 'primary' },
+  { id: 'no_answer', label: 'No Answer / Busy', icon: 'call-outline', tone: 'amber' },
+  { id: 'wrong_number', label: 'Wrong Number / Not Interested', icon: 'close-circle', tone: 'rose' },
 ];
 
 export const CallLogModal: React.FC<CallLogModalProps> = ({
@@ -32,6 +37,8 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
   onClose,
   onLogOutcome,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [selectedOutcome, setSelectedOutcome] = useState<string>('connected');
   const [customNote, setCustomNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -51,11 +58,12 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.card}>
+          <KeyboardAwareScrollView showsVerticalScrollIndicator={false} extraScrollHeight={24} extraBottomPadding={16}>
           <View style={styles.header}>
             <View style={styles.iconContainer}>
-              <Ionicons name="call" size={20} color="#4F46E5" />
+              <Ionicons name="call" size={20} color={theme.primary} />
             </View>
             <View style={styles.headerTextContainer}>
               <Text style={styles.title}>Log Call Result</Text>
@@ -64,7 +72,7 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#71717A" />
+              <Ionicons name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -78,12 +86,12 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
                   style={[styles.outcomeRow, active ? styles.outcomeRowActive : null]}
                   onPress={() => setSelectedOutcome(o.id)}
                 >
-                  <Ionicons name={o.icon as any} size={18} color={o.color} />
+                  <Ionicons name={o.icon as any} size={18} color={theme[o.tone]} />
                   <Text style={[styles.outcomeLabel, active ? styles.outcomeLabelActive : null]}>
                     {o.label}
                   </Text>
                   {active ? (
-                    <Ionicons name="checkmark" size={16} color="#4F46E5" style={{ marginLeft: 'auto' }} />
+                    <Ionicons name="checkmark" size={16} color={theme.primary} style={{ marginLeft: 'auto' }} />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -94,7 +102,8 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
           <TextInput
             style={styles.input}
             placeholder="Key points discussed, next steps..."
-            placeholderTextColor="#A1A1AA"
+            placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             multiline
             numberOfLines={2}
             value={customNote}
@@ -107,46 +116,51 @@ export const CallLogModal: React.FC<CallLogModalProps> = ({
             </TouchableOpacity>
             <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
               {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color={theme.onPrimary} size="small" />
               ) : (
                 <Text style={styles.saveText}>Save Call Log</Text>
               )}
             </TouchableOpacity>
           </View>
+          </KeyboardAwareScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'center',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
     padding: 20,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderRadius: 24,
     padding: 20,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.15,
+    borderWidth: 1,
+    borderColor: t.borderStrong,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.45 : 0.15,
     shadowRadius: 20,
     elevation: 20,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginBottom: 16,
   },
   iconContainer: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.indigoBg,
+    borderWidth: 1,
+    borderColor: t.indigoBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginRight: 12,
   },
   headerTextContainer: {
@@ -154,12 +168,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#18181B',
+    fontWeight: '800' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 12,
-    color: '#71717A',
+    color: t.textMuted,
     marginTop: 2,
   },
   closeBtn: {
@@ -167,9 +181,9 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    color: t.textMuted,
     marginBottom: 8,
   },
   outcomesList: {
@@ -177,70 +191,72 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   outcomeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
   },
   outcomeRowActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#4F46E5',
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   outcomeLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#3F3F46',
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   outcomeLabelActive: {
-    color: '#4F46E5',
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   input: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    color: '#18181B',
+    color: t.text,
     minHeight: 56,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.borderStrong,
     marginBottom: 16,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top' as const,
   },
   footer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 10,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    borderWidth: 1,
+    borderColor: t.neutralBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   cancelText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   saveBtn: {
     flex: 2,
     paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: '#4F46E5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.primarySolid,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   saveText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: '700' as const,
+    color: t.onPrimary,
   },
 });

@@ -7,16 +7,19 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { API_URL, colors } from '../../src/theme';
+import { API_URL, useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../src/ui/KeyboardAware';
 
 interface Attachment {
   id: string;
@@ -45,6 +48,8 @@ interface ReviewItem {
 }
 
 export default function MobileClientReviewScreen() {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const params = useLocalSearchParams<{ token?: string }>();
   const router = useRouter();
   const token = typeof params.token === 'string' ? params.token : '';
@@ -182,7 +187,7 @@ export default function MobileClientReviewScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }} edges={['top']}>
         <TaskListSkeleton rows={5} />
       </SafeAreaView>
     );
@@ -193,7 +198,7 @@ export default function MobileClientReviewScreen() {
       <SafeAreaView style={styles.centerContainer}>
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>
-            <Ionicons name="alert-circle-outline" size={32} color={colors.rose} />
+            <Ionicons name="alert-circle-outline" size={32} color={theme.rose} />
           </View>
           <Text style={styles.errorTitle}>Review Unavailable</Text>
           <Text style={styles.errorSubtitle}>{error || 'The requested item could not be found.'}</Text>
@@ -228,16 +233,22 @@ export default function MobileClientReviewScreen() {
           </View>
         </View>
         <View style={styles.secureBadge}>
-          <Ionicons name="shield-checkmark" size={13} color={colors.indigo} />
+          <Ionicons name="shield-checkmark" size={13} color={theme.primary} />
           <Text style={styles.secureText}>Client</Text>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingContainer style={{ flex: 1 }}>
+        <KeyboardAwareScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          extraScrollHeight={36}
+          extraBottomPadding={32}
+        >
         {/* Success Banner */}
         {Boolean(actionSuccess) && (
           <View style={styles.successBanner}>
-            <Ionicons name="checkmark-circle" size={20} color={colors.indigo} />
+            <Ionicons name="checkmark-circle" size={20} color={theme.info} />
             <Text style={styles.successBannerText}>{actionSuccess}</Text>
           </View>
         )}
@@ -253,7 +264,7 @@ export default function MobileClientReviewScreen() {
 
           {isApproved && (
             <View style={styles.approvedNotice}>
-              <Ionicons name="checkmark-circle" size={16} color={colors.indigo} />
+              <Ionicons name="checkmark-circle" size={16} color={theme.info} />
               <Text style={styles.approvedNoticeText}>
                 Approved! Deliverable is progressing in production.
               </Text>
@@ -262,7 +273,7 @@ export default function MobileClientReviewScreen() {
 
           {Boolean(item.publish_date) && (
             <View style={styles.metaRow}>
-              <Ionicons name="calendar-outline" size={14} color={colors.muted} />
+              <Ionicons name="calendar-outline" size={14} color={theme.textMuted} />
               <Text style={styles.metaText}>
                 Scheduled Publish: <Text style={styles.metaTextBold}>{item.publish_date}</Text>
               </Text>
@@ -271,7 +282,7 @@ export default function MobileClientReviewScreen() {
 
           {Boolean(item.platform) && (
             <View style={styles.metaRow}>
-              <Ionicons name="globe-outline" size={14} color={colors.muted} />
+              <Ionicons name="globe-outline" size={14} color={theme.textMuted} />
               <Text style={styles.metaText}>
                 Target Platform: <Text style={styles.metaTextBold}>{item.platform}</Text>
               </Text>
@@ -284,7 +295,7 @@ export default function MobileClientReviewScreen() {
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
               <View style={styles.rowAlign}>
-                <Ionicons name="images-outline" size={16} color={colors.indigo} />
+                <Ionicons name="images-outline" size={16} color={theme.primary} />
                 <Text style={[styles.cardLabel, { marginLeft: 6 }]}>
                   Visual Deliverables ({assets.length})
                 </Text>
@@ -310,7 +321,7 @@ export default function MobileClientReviewScreen() {
                     <Ionicons
                       name={activeAsset.kind === 'video' ? 'videocam-outline' : 'document-text-outline'}
                       size={40}
-                      color={colors.indigo}
+                      color={theme.primary}
                     />
                     <Text style={styles.filenameText} numberOfLines={2}>
                       {activeAsset.filename}
@@ -322,7 +333,7 @@ export default function MobileClientReviewScreen() {
                       <Text style={styles.openAssetBtnText}>
                         {activeAsset.kind === 'video' ? 'Play / View Video' : 'Open Document'}
                       </Text>
-                      <Ionicons name="open-outline" size={14} color="#FFFFFF" style={{ marginLeft: 4 }} />
+                      <Ionicons name="open-outline" size={14} color={theme.onPrimary} style={{ marginLeft: 4 }} />
                     </Pressable>
                   </View>
                 )}
@@ -348,7 +359,7 @@ export default function MobileClientReviewScreen() {
                         <Ionicons
                           name={asset.kind === 'video' ? 'videocam' : 'document'}
                           size={18}
-                          color={colors.indigo}
+                          color={theme.primary}
                         />
                       </View>
                     )}
@@ -362,7 +373,7 @@ export default function MobileClientReviewScreen() {
         {/* Option 2 Info Message if in Content stage */}
         {isContentStage && (
           <View style={styles.infoCallout}>
-            <Ionicons name="information-circle-outline" size={18} color={colors.indigo} />
+            <Ionicons name="information-circle-outline" size={18} color={theme.primary} />
             <Text style={styles.infoCalloutText}>
               Creative media & visual production will begin right after content copy approval.
             </Text>
@@ -372,7 +383,7 @@ export default function MobileClientReviewScreen() {
         {/* Content Brief & Copy */}
         <View style={styles.card}>
           <View style={styles.rowAlign}>
-            <Ionicons name="document-text-outline" size={16} color={colors.indigo} />
+            <Ionicons name="document-text-outline" size={16} color={theme.primary} />
             <Text style={[styles.cardLabel, { marginLeft: 6 }]}>Content Details</Text>
           </View>
 
@@ -430,7 +441,8 @@ export default function MobileClientReviewScreen() {
               value={reviewerName}
               onChangeText={setReviewerName}
               placeholder="e.g. Sarah Jenkins"
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             />
           </View>
 
@@ -441,10 +453,10 @@ export default function MobileClientReviewScreen() {
             onPress={handleApprove}
           >
             {isSubmitting ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={theme.onPrimary} size="small" />
             ) : (
               <>
-                <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                <Ionicons name="checkmark-circle" size={18} color={theme.onPrimary} />
                 <Text style={styles.approveBtnText}>
                   {item.stage === 'Content Client Review'
                     ? 'Approve Content Copy'
@@ -462,11 +474,12 @@ export default function MobileClientReviewScreen() {
             disabled={isSubmitting}
             onPress={() => setIsRevisionModalOpen(true)}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.rose} />
+            <Ionicons name="chatbubble-ellipses-outline" size={16} color={theme.rose} />
             <Text style={styles.revisionBtnText}>Request Changes / Revision</Text>
           </Pressable>
         </View>
-      </ScrollView>
+        </KeyboardAwareScrollView>
+      </KeyboardAvoidingContainer>
 
       {/* Revision Modal */}
       <Modal
@@ -475,15 +488,15 @@ export default function MobileClientReviewScreen() {
         transparent
         onRequestClose={() => setIsRevisionModalOpen(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingContainer style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View style={styles.rowAlign}>
-                <Ionicons name="create-outline" size={20} color={colors.rose} />
+                <Ionicons name="create-outline" size={20} color={theme.rose} />
                 <Text style={[styles.modalTitle, { marginLeft: 8 }]}>Request Changes</Text>
               </View>
               <Pressable onPress={() => setIsRevisionModalOpen(false)}>
-                <Ionicons name="close" size={22} color={colors.muted} />
+                <Ionicons name="close" size={22} color={theme.textMuted} />
               </Pressable>
             </View>
 
@@ -496,7 +509,8 @@ export default function MobileClientReviewScreen() {
               value={revisionNote}
               onChangeText={setRevisionNote}
               placeholder="e.g., Please change the offer in the second paragraph, or make the logo larger..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               multiline
               numberOfLines={4}
               textAlignVertical="top"
@@ -517,531 +531,536 @@ export default function MobileClientReviewScreen() {
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <ActivityIndicator color={theme.onPrimary} size="small" />
                 ) : (
                   <Text style={styles.modalSubmitBtnText}>Submit Revision</Text>
                 )}
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingContainer>
       </Modal>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: colors.muted,
-    fontWeight: '500',
-  },
-  errorCard: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    padding: 24,
-    alignItems: 'center',
-    width: '100%',
-    maxWidth: 360,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  errorIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#FFE4E6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  errorSubtitle: {
-    fontSize: 13,
-    color: colors.muted,
-    textAlign: 'center',
-    marginBottom: 16,
-    lineHeight: 18,
-  },
-  retryButton: {
-    backgroundColor: colors.indigo,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  navBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  navLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 10,
-  },
-  brandIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.indigo,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  brandIconText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 16,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  clientLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.indigo,
-    textTransform: 'uppercase',
-  },
-  dot: {
-    marginHorizontal: 4,
-    color: colors.muted,
-    fontSize: 10,
-  },
-  serialPill: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.muted,
-  },
-  headerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-    marginTop: 1,
-  },
-  secureBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-    gap: 4,
-  },
-  secureText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.indigo,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-    gap: 16,
-  },
-  successBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    gap: 8,
-  },
-  successBannerText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1E40AF',
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  stageHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  cardLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  stagePill: {
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  stagePillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.indigo,
-  },
-  approvedNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    padding: 10,
-    borderRadius: 12,
-    marginTop: 6,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    gap: 6,
-  },
-  approvedNoticeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1E40AF',
-    flex: 1,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-  },
-  metaText: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-  metaTextBold: {
-    fontWeight: '600',
-    color: colors.text,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  rowAlign: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  typeBadge: {
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  typeBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.indigo,
-  },
-  mediaContainer: {
-    backgroundColor: '#000000',
-    borderRadius: 16,
-    overflow: 'hidden',
-    minHeight: 220,
-    maxHeight: 360,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mediaImage: {
-    width: '100%',
-    height: 280,
-  },
-  filePlaceholder: {
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filenameText: {
-    color: '#D4D4D8',
-    fontSize: 13,
-    marginTop: 8,
-    marginBottom: 14,
-    textAlign: 'center',
-  },
-  openAssetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.indigo,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  openAssetBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 12,
-  },
-  thumbScroll: {
-    marginTop: 10,
-  },
-  thumbItem: {
-    width: 56,
-    height: 56,
-    borderRadius: 10,
-    overflow: 'hidden',
-    marginRight: 8,
-    borderWidth: 2,
-    borderColor: colors.line,
-  },
-  thumbItemActive: {
-    borderColor: colors.indigo,
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  thumbFallback: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#EEF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  infoCallout: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 8,
-  },
-  infoCalloutText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.muted,
-    lineHeight: 17,
-  },
-  hookBox: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.indigo,
-  },
-  hookLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.muted,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  hookText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
-    fontStyle: 'italic',
-  },
-  secondaryHookBox: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: '#93C5FD',
-  },
-  secondaryHookText: {
-    fontSize: 13,
-    color: colors.slate,
-    fontStyle: 'italic',
-  },
-  copySection: {
-    marginTop: 12,
-  },
-  copyContainer: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  copyText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.text,
-  },
-  hashtagSection: {
-    marginTop: 12,
-  },
-  hashtagBox: {
-    backgroundColor: '#F4F4F5',
-    borderRadius: 10,
-    padding: 10,
-  },
-  hashtagText: {
-    fontSize: 12,
-    color: colors.indigo,
-    fontWeight: '500',
-  },
-  actionCardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  actionCardSub: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-    marginBottom: 14,
-  },
-  inputGroup: {
-    marginBottom: 14,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  textInput: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: colors.text,
-  },
-  approveBtn: {
-    backgroundColor: colors.indigo,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 10,
-  },
-  approveBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  revisionBtn: {
-    backgroundColor: '#FFF1F2',
-    borderWidth: 1,
-    borderColor: '#FECDD3',
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  revisionBtnText: {
-    color: colors.rose,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 32,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  modalDescription: {
-    fontSize: 13,
-    color: colors.muted,
-    marginBottom: 14,
-    lineHeight: 18,
-  },
-  textArea: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 12,
-    fontSize: 13,
-    color: colors.text,
-    minHeight: 100,
-    marginBottom: 16,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalCancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F4F4F5',
-  },
-  modalCancelBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  modalSubmitBtn: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.rose,
-  },
-  modalSubmitBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: {
+      flex: 1,
+      backgroundColor: t.bg,
+    },
+    centerContainer: {
+      flex: 1,
+      backgroundColor: t.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    },
+    loadingText: {
+      marginTop: 12,
+      fontSize: 14,
+      color: t.textMuted,
+      fontWeight: '500',
+    },
+    errorCard: {
+      backgroundColor: t.card,
+      borderRadius: 24,
+      padding: 24,
+      alignItems: 'center',
+      width: '100%',
+      maxWidth: 360,
+      borderWidth: 1,
+      borderColor: t.border,
+    },
+    errorIconCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: t.roseBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
+    errorTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: t.text,
+      marginBottom: 6,
+    },
+    errorSubtitle: {
+      fontSize: 13,
+      color: t.textMuted,
+      textAlign: 'center',
+      marginBottom: 16,
+      lineHeight: 18,
+    },
+    retryButton: {
+      backgroundColor: t.primarySolid,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 12,
+    },
+    retryButtonText: {
+      color: t.onPrimary,
+      fontWeight: '600',
+      fontSize: 13,
+    },
+    navBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: t.surface,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: t.border,
+    },
+    navLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flex: 1,
+      marginRight: 10,
+    },
+    brandIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: t.primarySolid,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 10,
+    },
+    brandIconText: {
+      color: t.onPrimary,
+      fontWeight: '800',
+      fontSize: 16,
+    },
+    badgeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    clientLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: t.primary,
+      textTransform: 'uppercase',
+    },
+    dot: {
+      marginHorizontal: 4,
+      color: t.textMuted,
+      fontSize: 10,
+    },
+    serialPill: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: t.textMuted,
+    },
+    headerTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: t.text,
+      marginTop: 1,
+    },
+    secureBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: t.indigoBg,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: t.indigoBorder,
+      gap: 4,
+    },
+    secureText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: t.primary,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 40,
+      gap: 16,
+    },
+    successBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: t.infoBg,
+      padding: 12,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: t.infoBorder,
+      gap: 8,
+    },
+    successBannerText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '600',
+      color: t.infoText,
+    },
+    card: {
+      backgroundColor: t.card,
+      borderRadius: 20,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: t.border,
+    },
+    stageHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    cardLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: t.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    stagePill: {
+      backgroundColor: t.indigoBg,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
+    },
+    stagePillText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: t.primary,
+    },
+    approvedNotice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: t.infoBg,
+      padding: 10,
+      borderRadius: 12,
+      marginTop: 6,
+      marginBottom: 6,
+      borderWidth: 1,
+      borderColor: t.infoBorder,
+      gap: 6,
+    },
+    approvedNoticeText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: t.infoText,
+      flex: 1,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 8,
+    },
+    metaText: {
+      fontSize: 12,
+      color: t.textMuted,
+    },
+    metaTextBold: {
+      fontWeight: '600',
+      color: t.text,
+    },
+    cardHeaderRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    rowAlign: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    typeBadge: {
+      backgroundColor: t.indigoBg,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 8,
+    },
+    typeBadgeText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: t.primary,
+    },
+    mediaContainer: {
+      backgroundColor: t.surfaceSunken,
+      borderWidth: 1,
+      borderColor: t.border,
+      borderRadius: 16,
+      overflow: 'hidden',
+      minHeight: 220,
+      maxHeight: 360,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mediaImage: {
+      width: '100%',
+      height: 280,
+    },
+    filePlaceholder: {
+      padding: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filenameText: {
+      color: t.text,
+      fontSize: 13,
+      marginTop: 8,
+      marginBottom: 14,
+      textAlign: 'center',
+    },
+    openAssetBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: t.primarySolid,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 10,
+    },
+    openAssetBtnText: {
+      color: t.onPrimary,
+      fontWeight: '600',
+      fontSize: 12,
+    },
+    thumbScroll: {
+      marginTop: 10,
+    },
+    thumbItem: {
+      width: 56,
+      height: 56,
+      borderRadius: 10,
+      overflow: 'hidden',
+      marginRight: 8,
+      borderWidth: 2,
+      borderColor: t.border,
+    },
+    thumbItemActive: {
+      borderColor: t.primary,
+    },
+    thumbImage: {
+      width: '100%',
+      height: '100%',
+    },
+    thumbFallback: {
+      width: '100%',
+      height: '100%',
+      backgroundColor: t.indigoBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    infoCallout: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: t.surfaceSunken,
+      padding: 14,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: t.border,
+      gap: 8,
+    },
+    infoCalloutText: {
+      flex: 1,
+      fontSize: 12,
+      color: t.textMuted,
+      lineHeight: 17,
+    },
+    hookBox: {
+      backgroundColor: t.surfaceSunken,
+      borderRadius: 12,
+      padding: 12,
+      marginTop: 10,
+      borderLeftWidth: 3,
+      borderLeftColor: t.primary,
+    },
+    hookLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: t.textMuted,
+      textTransform: 'uppercase',
+      marginBottom: 4,
+    },
+    hookText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: t.text,
+      fontStyle: 'italic',
+    },
+    secondaryHookBox: {
+      backgroundColor: t.surfaceSunken,
+      borderRadius: 12,
+      padding: 12,
+      marginTop: 10,
+      borderLeftWidth: 3,
+      borderLeftColor: t.info,
+    },
+    secondaryHookText: {
+      fontSize: 13,
+      color: t.slate,
+      fontStyle: 'italic',
+    },
+    copySection: {
+      marginTop: 12,
+    },
+    copyContainer: {
+      backgroundColor: t.surfaceSunken,
+      borderRadius: 12,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: t.border,
+    },
+    copyText: {
+      fontSize: 13,
+      lineHeight: 20,
+      color: t.text,
+    },
+    hashtagSection: {
+      marginTop: 12,
+    },
+    hashtagBox: {
+      backgroundColor: t.neutralBg,
+      borderRadius: 10,
+      padding: 10,
+    },
+    hashtagText: {
+      fontSize: 12,
+      color: t.primary,
+      fontWeight: '500',
+    },
+    actionCardTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: t.text,
+    },
+    actionCardSub: {
+      fontSize: 12,
+      color: t.textMuted,
+      marginTop: 2,
+      marginBottom: 14,
+    },
+    inputGroup: {
+      marginBottom: 14,
+    },
+    inputLabel: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: t.text,
+      marginBottom: 6,
+    },
+    textInput: {
+      backgroundColor: t.inputBg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 13,
+      color: t.text,
+    },
+    approveBtn: {
+      backgroundColor: t.primarySolid,
+      borderRadius: 14,
+      paddingVertical: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 10,
+    },
+    approveBtnText: {
+      color: t.onPrimary,
+      fontWeight: '700',
+      fontSize: 14,
+    },
+    revisionBtn: {
+      backgroundColor: t.roseBg,
+      borderWidth: 1,
+      borderColor: t.roseBorder,
+      borderRadius: 14,
+      paddingVertical: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexDirection: 'row',
+      gap: 6,
+    },
+    revisionBtnText: {
+      color: t.rose,
+      fontWeight: '700',
+      fontSize: 13,
+    },
+    btnDisabled: {
+      opacity: 0.6,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: t.overlay,
+      justifyContent: 'flex-end',
+    },
+    modalContent: {
+      backgroundColor: t.surfaceElevated,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      borderTopWidth: 1,
+      borderColor: t.borderStrong,
+      padding: 20,
+      paddingBottom: 32,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    modalTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: t.text,
+    },
+    modalDescription: {
+      fontSize: 13,
+      color: t.textMuted,
+      marginBottom: 14,
+      lineHeight: 18,
+    },
+    textArea: {
+      backgroundColor: t.inputBg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      padding: 12,
+      fontSize: 13,
+      color: t.text,
+      minHeight: 100,
+      marginBottom: 16,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    modalCancelBtn: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.neutralBg,
+    },
+    modalCancelBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: t.text,
+    },
+    modalSubmitBtn: {
+      flex: 2,
+      paddingVertical: 12,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.roseSolid,
+    },
+    modalSubmitBtnText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: t.onPrimary,
+    },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

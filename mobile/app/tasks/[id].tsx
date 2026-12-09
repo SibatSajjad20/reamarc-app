@@ -2,22 +2,22 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { Clock, MessageSquare, SquarePen, Trash2, Users } from 'lucide-react-native';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { Card } from '../../src/ui/Card';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
 import { useTabBarOffset } from '../../src/ui/layout';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../src/ui/KeyboardAware';
 import { TaskFormModal } from '../../src/components/tasks/TaskFormModal';
 import { LogWorkModal } from '../../src/components/daily-log/LogWorkModal';
 import { useAuth } from '../../src/context/AuthContext';
@@ -56,6 +56,7 @@ export default function TaskDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const tabOffset = useTabBarOffset();
   const [task, setTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
@@ -164,11 +165,12 @@ export default function TaskDetailScreen() {
   const assigneesCount = task.assignment_group?.total_count || peers.length;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: theme.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={[styles.pad, { paddingBottom: tabOffset + 24 }]}>
+    <KeyboardAvoidingContainer style={{ flex: 1, backgroundColor: theme.bg }}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={[styles.pad, { paddingBottom: tabOffset + 24 }]}
+        extraScrollHeight={40}
+        extraBottomPadding={28}
+      >
         <View style={styles.topRow}>
           <View style={styles.serialGroup}>
             <Text style={[styles.serial, { color: theme.textMuted }]}>{task.serial || 'TASK'}</Text>
@@ -176,7 +178,7 @@ export default function TaskDetailScreen() {
               <View
                 style={[
                   styles.groupBadge,
-                  { backgroundColor: theme.primaryLight, borderColor: theme.primary },
+                  { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder },
                 ]}
               >
                 <Users size={12} color={theme.primary} />
@@ -190,7 +192,7 @@ export default function TaskDetailScreen() {
             {canLog ? (
               <Pressable
                 onPress={() => setLogModalOpen(true)}
-                style={[styles.iconBtn, { backgroundColor: theme.primaryLight, borderColor: theme.primary }]}
+                style={[styles.iconBtn, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}
               >
                 <Clock size={20} color={theme.primary} strokeWidth={2.2} />
               </Pressable>
@@ -198,7 +200,7 @@ export default function TaskDetailScreen() {
             {canEdit ? (
               <Pressable
                 onPress={() => setFormOpen(true)}
-                style={[styles.iconBtn, { backgroundColor: theme.primaryLight, borderColor: theme.primary }]}
+                style={[styles.iconBtn, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}
               >
                 <SquarePen size={20} color={theme.primary} strokeWidth={2.2} />
               </Pressable>
@@ -207,7 +209,7 @@ export default function TaskDetailScreen() {
               <Pressable
                 onPress={onDelete}
                 disabled={busy}
-                style={[styles.iconBtn, { backgroundColor: theme.roseLight, borderColor: theme.rose }]}
+                style={[styles.iconBtn, { backgroundColor: theme.roseBg, borderColor: theme.roseBorder }]}
               >
                 <Trash2 size={20} color={theme.rose} strokeWidth={2.2} />
               </Pressable>
@@ -222,10 +224,10 @@ export default function TaskDetailScreen() {
           <Pressable
             onPress={confirmAdvance}
             disabled={busy}
-            style={[styles.nextBtn, { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 }]}
+            style={[styles.nextBtn, { opacity: busy ? 0.6 : 1 }]}
           >
             {busy ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={theme.onPrimary} />
             ) : (
               <Text style={styles.nextBtnText}>Move to {stageLabel(upcoming)}</Text>
             )}
@@ -249,7 +251,7 @@ export default function TaskDetailScreen() {
               <View style={styles.peersList}>
                 {peers.map((peer) => {
                   const isCurrent = peer.id === task.id;
-                  const tone = stageTone(peer.status);
+                  const tone = stageTone(peer.status, theme);
                   return (
                     <Pressable
                       key={peer.id}
@@ -258,7 +260,7 @@ export default function TaskDetailScreen() {
                       style={[
                         styles.peerRow,
                         {
-                          backgroundColor: isCurrent ? theme.bgSubtle : theme.surface,
+                          backgroundColor: isCurrent ? theme.surfaceSunken : theme.surface,
                           borderColor: isCurrent ? theme.primary : theme.border,
                         },
                       ]}
@@ -336,7 +338,7 @@ export default function TaskDetailScreen() {
         {subtaskProgressLabel(task) ? (
           <Card>
             <Text style={[styles.label, { color: theme.textMuted }]}>Sub-tasks</Text>
-            <View style={[styles.subProgressTrack, { backgroundColor: theme.bgSubtle }]} testID="task-subtask-progress">
+            <View style={[styles.subProgressTrack, { backgroundColor: theme.surfaceSunken }]} testID="task-subtask-progress">
               <View
                 style={[
                   styles.subProgressFill,
@@ -346,7 +348,7 @@ export default function TaskDetailScreen() {
             </View>
             <Text style={[styles.peerSerial, { color: theme.textMuted, marginBottom: 8 }]}>{subtaskProgressLabel(task)}</Text>
             {(task.subtasks || []).map((sub) => {
-              const tone = stageTone(sub.status);
+              const tone = stageTone(sub.status, theme);
               return (
                 <Pressable
                   key={sub.id}
@@ -392,7 +394,7 @@ export default function TaskDetailScreen() {
             comments.map((c) => (
               <View
                 key={c.id}
-                style={[styles.comment, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+                style={[styles.comment, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}
               >
                 <View style={styles.commentMeta}>
                   <Text style={[styles.commentName, { color: theme.text }]}>{c.user_name}</Text>
@@ -417,24 +419,22 @@ export default function TaskDetailScreen() {
               onChangeText={setCommentText}
               placeholder="Write a comment..."
               placeholderTextColor={theme.textMuted}
-              style={[
-                styles.commentInput,
-                { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface },
-              ]}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
+              style={styles.commentInput}
             />
             <Pressable
               onPress={() => void sendComment()}
               disabled={busy || !commentText.trim()}
               style={[
                 styles.sendBtn,
-                { backgroundColor: theme.primary, opacity: busy || !commentText.trim() ? 0.5 : 1 },
+                { opacity: busy || !commentText.trim() ? 0.5 : 1 },
               ]}
             >
-              {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.sendText}>Send</Text>}
+              {busy ? <ActivityIndicator color={theme.onPrimary} size="small" /> : <Text style={styles.sendText}>Send</Text>}
             </Pressable>
           </View>
         </Card>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <TaskFormModal
         visible={formOpen}
@@ -457,99 +457,109 @@ export default function TaskDetailScreen() {
           void load();
         }}
       />
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingContainer>
   );
 }
 
-const styles = StyleSheet.create({
-  subProgressTrack: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 6, marginBottom: 4 },
-  subProgressFill: { height: 6, borderRadius: 3 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  pad: { padding: 16, gap: 12 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  serialGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  serial: { fontSize: 12, fontWeight: '500' },
-  groupBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  groupBadgeText: { fontSize: 11, fontWeight: '700' },
-  actions: { flexDirection: 'row', gap: 8 },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  title: { fontSize: 22, fontWeight: '700' },
-  sectionLabel: { fontSize: 12, fontWeight: '500', marginTop: 4 },
-  statusNow: { fontSize: 16, fontWeight: '600' },
-  nextBtn: {
-    alignSelf: 'flex-start',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  nextBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
-  label: { fontSize: 12, fontWeight: '500' },
-  value: { fontSize: 15, fontWeight: '400', marginTop: 4 },
-  assigneesBlock: { gap: 8 },
-  assigneesHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  assigneeProgressText: { fontSize: 11, fontWeight: '600' },
-  peersList: { gap: 6 },
-  peerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  peerName: { fontSize: 13 },
-  peerCurrentBadge: { fontSize: 11, fontWeight: '600' },
-  peerSerial: { fontSize: 11, marginTop: 2 },
-  peerStatusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  peerStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  peerStatusText: { fontSize: 11, fontWeight: '700' },
-  body: { fontSize: 14, lineHeight: 20, marginTop: 6, fontWeight: '400' },
-  commentHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  emptyComments: { fontSize: 13, fontStyle: 'italic', marginBottom: 10 },
-  comment: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 },
-  commentMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  commentName: { fontSize: 13, fontWeight: '600' },
-  commentTime: { fontSize: 11 },
-  commentBody: { fontSize: 13, lineHeight: 18, marginTop: 6 },
-  commentBox: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  commentInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    fontSize: 14,
-  },
-  sendBtn: { borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
-  sendText: { color: '#fff', fontWeight: '600' },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    subProgressTrack: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 6, marginBottom: 4 },
+    subProgressFill: { height: 6, borderRadius: 3 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    pad: { padding: 16, gap: 12 },
+    topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    serialGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+    serial: { fontSize: 12, fontWeight: '500' },
+    groupBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    groupBadgeText: { fontSize: 11, fontWeight: '700' },
+    actions: { flexDirection: 'row', gap: 8 },
+    iconBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+    },
+    title: { fontSize: 22, fontWeight: '700' },
+    sectionLabel: { fontSize: 12, fontWeight: '500', marginTop: 4 },
+    statusNow: { fontSize: 16, fontWeight: '600' },
+    nextBtn: {
+      alignSelf: 'flex-start',
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      minHeight: 44,
+      justifyContent: 'center',
+      backgroundColor: t.primarySolid,
+    },
+    nextBtnText: { color: t.onPrimary, fontWeight: '600', fontSize: 14 },
+    label: { fontSize: 12, fontWeight: '500' },
+    value: { fontSize: 15, fontWeight: '400', marginTop: 4 },
+    assigneesBlock: { gap: 8 },
+    assigneesHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 4,
+    },
+    assigneeProgressText: { fontSize: 11, fontWeight: '600' },
+    peersList: { gap: 6 },
+    peerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+    },
+    peerName: { fontSize: 13 },
+    peerCurrentBadge: { fontSize: 11, fontWeight: '600' },
+    peerSerial: { fontSize: 11, marginTop: 2 },
+    peerStatusBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+    },
+    peerStatusDot: { width: 6, height: 6, borderRadius: 3 },
+    peerStatusText: { fontSize: 11, fontWeight: '700' },
+    body: { fontSize: 14, lineHeight: 20, marginTop: 6, fontWeight: '400' },
+    commentHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+    emptyComments: { fontSize: 13, fontStyle: 'italic', marginBottom: 10 },
+    comment: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 },
+    commentMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+    commentName: { fontSize: 13, fontWeight: '600' },
+    commentTime: { fontSize: 11 },
+    commentBody: { fontSize: 13, lineHeight: 18, marginTop: 6 },
+    commentBox: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    commentInput: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      color: t.text,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      minHeight: 44,
+      fontSize: 14,
+    },
+    sendBtn: {
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      justifyContent: 'center',
+      backgroundColor: t.primarySolid,
+    },
+    sendText: { color: t.onPrimary, fontWeight: '600' },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

@@ -32,15 +32,25 @@ const SHORTCUT_ICONS: Partial<Record<TabId, LucideIcon>> = {
   tasks: CheckSquare,
 };
 
-const SHORTCUT_TINTS: Partial<Record<TabId, { bg: string; fg: string }>> = {
-  daily_log: { bg: '#ECFDF5', fg: '#059669' },
-  sales: { bg: '#EEF2FF', fg: '#4F46E5' },
-  finance: { bg: '#FFFBEB', fg: '#D97706' },
-  content_calendar: { bg: '#F5F3FF', fg: '#7C3AED' },
-  website: { bg: '#EFF6FF', fg: '#2563EB' },
-  ads: { bg: '#FFF1F2', fg: '#E11D48' },
-  tasks: { bg: '#EEF2FF', fg: '#4F46E5' },
-};
+function shortcutTintFor(id: TabId, theme: ReturnType<typeof useTheme>): { bg: string; fg: string } {
+  switch (id) {
+    case 'daily_log':
+      return { bg: theme.emeraldBg, fg: theme.emerald };
+    case 'sales':
+    case 'tasks':
+      return { bg: theme.indigoBg, fg: theme.primary };
+    case 'finance':
+      return { bg: theme.amberBg, fg: theme.amber };
+    case 'content_calendar':
+      return { bg: theme.violetBg, fg: theme.violet };
+    case 'website':
+      return { bg: theme.infoBg, fg: theme.info };
+    case 'ads':
+      return { bg: theme.roseBg, fg: theme.rose };
+    default:
+      return { bg: theme.primaryLight, fg: theme.primary };
+  }
+}
 
 /** Bell + avatar only. Hamburger lives on the left of the screen title. */
 export function HomeHeaderActions() {
@@ -120,9 +130,7 @@ export function ModuleShortcutGrid({ shortcuts }: { shortcuts: TabSpec[] }) {
       <View style={styles.shortcutGrid}>
         {shortcuts.map((tab) => {
           const Icon = SHORTCUT_ICONS[tab.id] || Globe;
-          const tint = theme.isDark
-            ? { bg: theme.primaryLight, fg: theme.primary }
-            : SHORTCUT_TINTS[tab.id] || { bg: theme.primaryLight, fg: theme.primary };
+          const tint = shortcutTintFor(tab.id, theme);
           return (
             <PressScale
               key={tab.id}

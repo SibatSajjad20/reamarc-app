@@ -3,6 +3,7 @@ import { Tabs, type Href } from 'expo-router';
 import { useAuth } from '../../src/context/AuthContext';
 import { isAdmin as roleIsAdmin } from '../../src/lib/roles';
 import { allTabScreens, resolveTabs } from '../../src/lib/tabResolver';
+import { useTheme } from '../../src/theme';
 
 function tabTitle(route: string, isAdmin: boolean, fallback: string): string {
   if (route === 'index') return 'Home';
@@ -18,6 +19,7 @@ function tabTitle(route: string, isAdmin: boolean, fallback: string): string {
 
 export default function TabsLayout() {
   const { user } = useAuth();
+  const theme = useTheme();
   const isAdmin = roleIsAdmin(user?.role);
   const layout = useMemo(() => resolveTabs(user), [user]);
   const visibleRoutes = useMemo(() => new Set(layout.tabs.map((tab) => tab.route)), [layout.tabs]);
@@ -32,6 +34,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: 'none', height: 0 },
+        sceneStyle: { backgroundColor: theme.bg },
       }}
     >
       {screens.map((spec) => (

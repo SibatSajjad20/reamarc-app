@@ -12,7 +12,7 @@ import { InboxSync } from '../src/lib/inboxSync';
 import { shouldSwitchCompanyForPush } from '../src/lib/notificationCompany';
 import { isMobileRouteAllowed, resolveTabs, routeForNotification } from '../src/lib/tabResolver';
 import { TruckLoader } from '../src/ui/TruckLoader';
-import { ThemeProvider, useThemeMode, colors } from '../src/theme';
+import { ThemeProvider, useTheme, useThemeMode } from '../src/theme';
 import { FontProvider } from '../src/theme/FontProvider';
 import { APP_FONT } from '../src/theme/typography';
 
@@ -54,6 +54,7 @@ async function setupAndroidNotificationChannel() {
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { user, loading, switchCompany } = useAuth();
+  const theme = useTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -107,7 +108,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
         <TruckLoader label="Loading OneWorkLane..." size={1.05} />
       </View>
     );
@@ -116,7 +117,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   const onReview = segments[0] === 'review';
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
       {children}
       {user && !onLogin && !onReview ? <AppTabBar /> : null}
       {user ? <AppSidebar /> : null}
@@ -125,7 +126,10 @@ function Gate({ children }: { children: React.ReactNode }) {
 }
 
 function InnerApp() {
-  const { isDark, theme } = useThemeMode();
+  const { isDark, theme, hydrated } = useThemeMode();
+  if (!hydrated) {
+    return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
+  }
   return (
     <AuthProvider>
       <InboxProvider>

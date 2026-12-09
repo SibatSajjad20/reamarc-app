@@ -3,13 +3,12 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { formatCrmStage } from '../../ui/format';
 import type { CrmPipelineStage } from '../../types/crm';
 
@@ -38,6 +37,8 @@ export const StageSheet: React.FC<StageSheetProps> = ({
   onMarkWon,
   onMarkLost,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const isClosed = Boolean(outcome);
   const isUpdating = Boolean(updatingStageId);
 
@@ -78,9 +79,9 @@ export const StageSheet: React.FC<StageSheetProps> = ({
                     {formatCrmStage(st.id)}
                   </Text>
                   {isTargetUpdating ? (
-                    <ActivityIndicator size="small" color={colors.indigo} />
+                    <ActivityIndicator size="small" color={theme.primary} />
                   ) : active ? (
-                    <Ionicons name="checkmark" size={18} color={colors.indigo} />
+                    <Ionicons name="checkmark" size={18} color={theme.primary} />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -94,7 +95,7 @@ export const StageSheet: React.FC<StageSheetProps> = ({
                 onPress={onMarkWon}
                 disabled={isUpdating}
               >
-                <Ionicons name="trophy-outline" size={16} color={colors.emerald} />
+                <Ionicons name="trophy-outline" size={16} color={theme.emerald} />
                 <Text style={styles.wonText}>Mark won</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -102,7 +103,7 @@ export const StageSheet: React.FC<StageSheetProps> = ({
                 onPress={onMarkLost}
                 disabled={isUpdating}
               >
-                <Ionicons name="close-circle-outline" size={16} color={colors.rose} />
+                <Ionicons name="close-circle-outline" size={16} color={theme.rose} />
                 <Text style={styles.lostText}>Mark lost</Text>
               </TouchableOpacity>
             </View>
@@ -119,14 +120,16 @@ export const StageSheet: React.FC<StageSheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(24, 24, 27, 0.4)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   sheet: {
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
@@ -134,21 +137,21 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   handle: {
-    alignSelf: 'center',
+    alignSelf: 'center' as const,
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.line,
+    backgroundColor: t.borderStrong,
     marginBottom: 14,
   },
   title: {
     fontSize: 17,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 13,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 4,
     marginBottom: 16,
   },
@@ -156,69 +159,73 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   stageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingVertical: 14,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   stageRowActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: colors.indigo,
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   stageRowDisabled: {
     opacity: 0.5,
   },
   stageLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   stageLabelActive: {
-    color: colors.indigo,
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   stageLabelDisabled: {
-    color: colors.muted,
+    color: t.textMuted,
   },
   outcomeRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 10,
     marginTop: 16,
   },
   wonBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
+    borderWidth: 1,
+    borderColor: t.emeraldBorder,
     paddingVertical: 12,
     borderRadius: 12,
   },
   wonText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.emerald,
+    fontWeight: '700' as const,
+    color: t.emerald,
   },
   lostBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
+    borderWidth: 1,
+    borderColor: t.roseBorder,
     paddingVertical: 12,
     borderRadius: 12,
   },
   lostText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.rose,
+    fontWeight: '700' as const,
+    color: t.rose,
   },
   btnDisabled: {
     opacity: 0.5,
@@ -227,12 +234,14 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.border,
+    alignItems: 'center' as const,
   },
   closedText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.muted,
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
 });

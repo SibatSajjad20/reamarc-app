@@ -5,10 +5,12 @@ import {
   Linking,
   Pressable,
   RefreshControl,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -27,7 +29,7 @@ import {
 } from 'lucide-react-native';
 import { api } from '../../src/lib/api';
 import { peekModuleCache, setModuleCache } from '../../src/lib/moduleCache';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { Card } from '../../src/ui/Card';
 import { FilterChips } from '../../src/ui/FilterChips';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
@@ -77,6 +79,7 @@ const METRICS_CACHE = 'website:metrics';
 export default function WebsiteProjectsScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const [metrics, setMetrics] = useState<WebsiteSummaryMetrics | null>(
     () => peekModuleCache<WebsiteSummaryMetrics>(METRICS_CACHE),
@@ -150,30 +153,35 @@ export default function WebsiteProjectsScreen() {
 
   const renderHealthBadge = (health: string) => {
     const h = (health || 'on_track').toLowerCase();
-    let bg = '#DCFCE7';
-    let text = '#166534';
+    let bg = theme.emeraldBg;
+    let border = theme.emeraldBorder;
+    let text = theme.emeraldText;
     let label = 'On Track';
 
     if (h === 'at_risk') {
-      bg = '#FFE4E6';
-      text = '#9F1239';
+      bg = theme.roseBg;
+      border = theme.roseBorder;
+      text = theme.roseText;
       label = 'At Risk';
     } else if (h === 'waiting_on_client') {
-      bg = '#FEF3C7';
-      text = '#92400E';
+      bg = theme.amberBg;
+      border = theme.amberBorder;
+      text = theme.amberText;
       label = 'Waiting Client';
     } else if (h === 'on_hold') {
-      bg = '#F1F5F9';
-      text = '#475569';
+      bg = theme.neutralBg;
+      border = theme.neutralBorder;
+      text = theme.textMuted;
       label = 'On Hold';
     } else if (h === 'completed') {
-      bg = '#E0E7FF';
-      text = '#3730A3';
+      bg = theme.indigoBg;
+      border = theme.indigoBorder;
+      text = theme.indigoText;
       label = 'Completed';
     }
 
     return (
-      <View style={[styles.badge, { backgroundColor: bg }]}>
+      <View style={[styles.badge, { backgroundColor: bg, borderColor: border }]}>
         <Text style={[styles.badgeText, { color: text }]}>{label}</Text>
       </View>
     );
@@ -198,21 +206,21 @@ export default function WebsiteProjectsScreen() {
 
           {/* Type & Stage */}
           <View style={styles.metaRow}>
-            <View style={[styles.metaPill, { backgroundColor: theme.bgSubtle }]}>
+            <View style={[styles.metaPill, { backgroundColor: theme.surfaceSunken }]}>
               <Layout size={11} color={theme.textMuted} />
               <Text style={[styles.metaPillText, { color: theme.textMuted }]}>
                 {item.website_type.replace('_', ' ').toUpperCase()}
               </Text>
             </View>
 
-            <View style={[styles.metaPill, { backgroundColor: theme.primaryLight }]}>
-              <Text style={[styles.metaPillText, { color: theme.primaryDark, fontWeight: '700' }]}>
+            <View style={[styles.metaPill, { backgroundColor: theme.indigoBg }]}>
+              <Text style={[styles.metaPillText, { color: theme.indigoText, fontWeight: '700' }]}>
                 {item.stage.replace('_', ' ').toUpperCase()}
               </Text>
             </View>
 
             {item.target_launch_date ? (
-              <View style={[styles.metaPill, { backgroundColor: theme.bgSubtle }]}>
+              <View style={[styles.metaPill, { backgroundColor: theme.surfaceSunken }]}>
                 <Clock size={11} color={theme.textMuted} />
                 <Text style={[styles.metaPillText, { color: theme.textMuted }]}>
                   Launch: {item.target_launch_date}
@@ -249,7 +257,7 @@ export default function WebsiteProjectsScreen() {
             <View style={styles.linksRow}>
               {item.staging_url ? (
                 <Pressable
-                  style={[styles.linkBtn, { backgroundColor: theme.bgSubtle }]}
+                  style={[styles.linkBtn, { backgroundColor: theme.surfaceSunken }]}
                   onPress={(e) => {
                     e.stopPropagation();
                     handleOpenUrl(item.staging_url);
@@ -262,14 +270,14 @@ export default function WebsiteProjectsScreen() {
 
               {item.live_url ? (
                 <Pressable
-                  style={[styles.linkBtn, { backgroundColor: theme.bgSubtle }]}
+                  style={[styles.linkBtn, { backgroundColor: theme.emeraldBg }]}
                   onPress={(e) => {
                     e.stopPropagation();
                     handleOpenUrl(item.live_url);
                   }}
                 >
-                  <ArrowUpRight size={12} color="#059669" />
-                  <Text style={[styles.linkBtnText, { color: '#059669' }]}>Live Site</Text>
+                  <ArrowUpRight size={12} color={theme.emerald} />
+                  <Text style={[styles.linkBtnText, { color: theme.emerald }]}>Live Site</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -290,14 +298,14 @@ export default function WebsiteProjectsScreen() {
       <View style={[styles.topSection, { backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
         {metrics ? (
           <View style={styles.metricsGrid}>
-            <View style={[styles.metricCard, { backgroundColor: theme.bgSubtle }]}>
+            <View style={[styles.metricCard, { backgroundColor: theme.surfaceSunken }]}>
               <Text style={[styles.metricNumber, { color: theme.text }]}>
                 {metrics.active_projects}
               </Text>
               <Text style={[styles.metricLabel, { color: theme.textMuted }]}>Active</Text>
             </View>
 
-            <View style={[styles.metricCard, { backgroundColor: theme.bgSubtle }]}>
+            <View style={[styles.metricCard, { backgroundColor: theme.surfaceSunken }]}>
               <Text
                 style={[
                   styles.metricNumber,
@@ -309,7 +317,7 @@ export default function WebsiteProjectsScreen() {
               <Text style={[styles.metricLabel, { color: theme.textMuted }]}>At Risk</Text>
             </View>
 
-            <View style={[styles.metricCard, { backgroundColor: theme.bgSubtle }]}>
+            <View style={[styles.metricCard, { backgroundColor: theme.surfaceSunken }]}>
               <Text
                 style={[
                   styles.metricNumber,
@@ -321,7 +329,7 @@ export default function WebsiteProjectsScreen() {
               <Text style={[styles.metricLabel, { color: theme.textMuted }]}>Client Wait</Text>
             </View>
 
-            <View style={[styles.metricCard, { backgroundColor: theme.bgSubtle }]}>
+            <View style={[styles.metricCard, { backgroundColor: theme.surfaceSunken }]}>
               <Text style={[styles.metricNumber, { color: theme.text }]}>
                 {metrics.launches_next_30_days}
               </Text>
@@ -331,17 +339,13 @@ export default function WebsiteProjectsScreen() {
         ) : null}
 
         {/* Search */}
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: theme.isDark ? '#18181b' : '#FFFFFF', borderColor: theme.border },
-          ]}
-        >
+        <View style={styles.searchBox}>
           <Search size={16} color={theme.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
             placeholder="Search projects or clients..."
             placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -365,7 +369,16 @@ export default function WebsiteProjectsScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderProjectCard}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Globe size={42} color={theme.textMuted} />
@@ -383,91 +396,94 @@ export default function WebsiteProjectsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  topSection: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    gap: 10,
-  },
-  metricsGrid: { flexDirection: 'row', gap: 8 },
-  metricCard: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  metricNumber: { fontSize: 16, fontWeight: '800' },
-  metricLabel: { fontSize: 10, fontWeight: '600', marginTop: 2 },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 38,
-    gap: 8,
-  },
-  searchInput: { flex: 1, fontSize: 13, paddingVertical: 0 },
-  listContent: { padding: 16, paddingBottom: 140, gap: 12 },
-  card: { padding: 0, borderRadius: 16, overflow: 'hidden' },
-  cardPressable: { padding: 16 },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  cardHeaderLeft: { flex: 1, marginRight: 8 },
-  projectName: { fontSize: 16, fontWeight: '800' },
-  clientSub: { fontSize: 12, fontWeight: '600', marginTop: 2 },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '700' },
-  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  metaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  metaPillText: { fontSize: 11, fontWeight: '600' },
-  progressContainer: { marginBottom: 12 },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  progressLabel: { fontSize: 11, fontWeight: '600' },
-  progressTasks: { fontSize: 11, fontWeight: '600' },
-  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 3 },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    paddingTop: 10,
-  },
-  linksRow: { flexDirection: 'row', gap: 8 },
-  linkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  linkBtnText: { fontSize: 11, fontWeight: '700' },
-  detailsBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  detailsText: { fontSize: 13, fontWeight: '700' },
-  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 10 },
-  emptyTitle: { fontSize: 16, fontWeight: '700' },
-  emptySubtitle: { fontSize: 13, textAlign: 'center', maxWidth: 260 },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: { flex: 1 },
+    topSection: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      gap: 10,
+    },
+    metricsGrid: { flexDirection: 'row', gap: 8 },
+    metricCard: {
+      flex: 1,
+      paddingVertical: 8,
+      paddingHorizontal: 6,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    metricNumber: { fontSize: 16, fontWeight: '800' },
+    metricLabel: { fontSize: 10, fontWeight: '600', marginTop: 2 },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      height: 38,
+      gap: 8,
+    },
+    searchInput: { flex: 1, fontSize: 13, paddingVertical: 0 },
+    listContent: { padding: 16, paddingBottom: 140, gap: 12 },
+    card: { padding: 0, borderRadius: 16, overflow: 'hidden' },
+    cardPressable: { padding: 16 },
+    cardHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      marginBottom: 8,
+    },
+    cardHeaderLeft: { flex: 1, marginRight: 8 },
+    projectName: { fontSize: 16, fontWeight: '800' },
+    clientSub: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+    badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+    badgeText: { fontSize: 11, fontWeight: '700' },
+    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+    metaPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    metaPillText: { fontSize: 11, fontWeight: '600' },
+    progressContainer: { marginBottom: 12 },
+    progressHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 4,
+    },
+    progressLabel: { fontSize: 11, fontWeight: '600' },
+    progressTasks: { fontSize: 11, fontWeight: '600' },
+    progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+    progressFill: { height: '100%', borderRadius: 3 },
+    cardFooter: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      borderTopWidth: 1,
+      paddingTop: 10,
+    },
+    linksRow: { flexDirection: 'row', gap: 8 },
+    linkBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    linkBtnText: { fontSize: 11, fontWeight: '700' },
+    detailsBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+    detailsText: { fontSize: 13, fontWeight: '700' },
+    emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 10 },
+    emptyTitle: { fontSize: 16, fontWeight: '700' },
+    emptySubtitle: { fontSize: 13, textAlign: 'center', maxWidth: 260 },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

@@ -92,14 +92,16 @@ export function AppSidebar() {
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={closeDrawer}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: theme.overlay }]}>
         <Pressable style={styles.scrim} onPress={closeDrawer} accessibilityLabel="Close menu" />
         <Animated.View
           style={[
             styles.panel,
             {
               width,
-              backgroundColor: theme.surface,
+              backgroundColor: theme.surfaceElevated,
+              borderRightWidth: theme.isDark ? 1 : 0,
+              borderRightColor: theme.border,
               paddingTop: insets.top + 8,
               paddingBottom: insets.bottom + 12,
               transform: [

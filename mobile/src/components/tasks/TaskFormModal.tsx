@@ -2,15 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
@@ -26,8 +27,9 @@ import {
   Users,
   X,
 } from 'lucide-react-native';
-import { useTheme } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { SuccessBurst } from '../../ui/motion';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 import { SelectField } from '../../ui/SelectField';
 import { useAuth } from '../../context/AuthContext';
 import { getModuleCache, setModuleCache } from '../../lib/moduleCache';
@@ -107,6 +109,7 @@ function CalendarSheet({
   onSelect: (iso: string) => void;
 }) {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const selected = value ? parseIso(value) : null;
   const [cursor, setCursor] = useState(() => (selected ? new Date(selected) : new Date()));
 
@@ -142,7 +145,7 @@ function CalendarSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable style={styles.sheetFlex} onPress={onClose} />
-        <View style={[styles.calSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={[styles.calSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong }]}>
           <View style={styles.calHead}>
             <Text style={[styles.calTitle, { color: theme.text }]}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={8}>
@@ -152,14 +155,14 @@ function CalendarSheet({
           <View style={styles.calNav}>
             <Pressable
               onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-              style={[styles.navBtn, { backgroundColor: theme.bgSubtle }]}
+              style={[styles.navBtn, { backgroundColor: theme.surfaceSunken }]}
             >
               <ChevronLeft size={18} color={theme.text} />
             </Pressable>
             <Text style={[styles.monthLabel, { color: theme.text }]}>{monthLabel}</Text>
             <Pressable
               onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-              style={[styles.navBtn, { backgroundColor: theme.bgSubtle }]}
+              style={[styles.navBtn, { backgroundColor: theme.surfaceSunken }]}
             >
               <ChevronRight size={18} color={theme.text} />
             </Pressable>
@@ -186,14 +189,14 @@ function CalendarSheet({
                       style={[
                         styles.dayInner,
                         isToday && !isSelected ? { borderWidth: 1.5, borderColor: theme.primary } : null,
-                        isSelected ? { backgroundColor: theme.primary, borderColor: theme.primary } : null,
+                        isSelected ? { backgroundColor: theme.primarySolid, borderColor: theme.primarySolid } : null,
                       ]}
                     >
                       <Text
                         style={{
                           fontSize: 14,
                           fontWeight: isSelected || isToday ? '700' : '400',
-                          color: isSelected ? '#fff' : cell.inMonth ? theme.text : theme.textSubtle,
+                          color: isSelected ? theme.onPrimary : cell.inMonth ? theme.text : theme.textSubtle,
                         }}
                       >
                         {cell.day}
@@ -212,7 +215,7 @@ function CalendarSheet({
                 onSelect(toIsoDate(today));
                 onClose();
               }}
-              style={[styles.calActionBtn, { backgroundColor: theme.primaryLight }]}
+              style={[styles.calActionBtn, { backgroundColor: theme.indigoBg }]}
             >
               <Text style={{ color: theme.primary, fontWeight: '600' }}>Today</Text>
             </Pressable>
@@ -222,7 +225,7 @@ function CalendarSheet({
                   onSelect('');
                   onClose();
                 }}
-                style={[styles.calActionBtn, { backgroundColor: theme.bgSubtle }]}
+                style={[styles.calActionBtn, { backgroundColor: theme.surfaceSunken }]}
               >
                 <Text style={{ color: theme.text, fontWeight: '500' }}>Clear</Text>
               </Pressable>
@@ -236,6 +239,7 @@ function CalendarSheet({
 
 export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { user } = useAuth();
   const isCreate = !task;
   const stageOptions = !isCreate && task ? allowedTaskStages(user, task) : [];
@@ -403,24 +407,28 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
 
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView
+      <KeyboardAvoidingContainer
+        pageSheet
         style={[styles.sheet, { backgroundColor: theme.bg }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <SuccessBurst show={flashSuccess} />
-        <View style={[styles.header, { borderBottomColor: theme.border }]}>
+        <View style={[styles.header, { borderBottomColor: theme.border, backgroundColor: theme.surface }]}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: theme.text }]}>{isCreate ? 'Add task' : 'Edit task'}</Text>
             <Text style={[styles.sub, { color: theme.textMuted }]}>
               Title, assignee, dates, estimate, and related client
             </Text>
           </View>
-          <Pressable onPress={onClose} style={[styles.close, { backgroundColor: theme.bgSubtle }]}>
+          <Pressable onPress={onClose} style={[styles.close, { backgroundColor: theme.surfaceSunken }]}>
             <X size={18} color={theme.textMuted} />
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView
+          contentContainerStyle={styles.body}
+          extraScrollHeight={40}
+          extraBottomPadding={32}
+        >
           <View style={styles.field}>
             <Text style={[styles.label, { color: theme.textMuted }]}>
               Task Title <Text style={{ color: theme.rose }}>*</Text>
@@ -433,12 +441,13 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               }}
               placeholder="What needs to be done?"
               placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               style={[
                 styles.input,
                 {
                   color: theme.text,
-                  backgroundColor: theme.surface,
-                  borderColor: titleError ? theme.rose : theme.border,
+                  backgroundColor: theme.inputBg,
+                  borderColor: titleError ? theme.rose : theme.borderStrong,
                 },
               ]}
             />
@@ -449,7 +458,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
             statusLocked ? (
               <View style={styles.field}>
                 <Text style={[styles.label, { color: theme.textMuted }]}>Status</Text>
-                <Text style={[styles.lockedValue, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <Text style={[styles.lockedValue, { color: theme.text, backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}>
                   {stageLabel(task?.status)}
                 </Text>
               </View>
@@ -508,7 +517,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               }}
               style={[
                 styles.control,
-                { backgroundColor: theme.surface, borderColor: theme.border, minHeight: 46, paddingVertical: 8 },
+                { backgroundColor: theme.inputBg, borderColor: theme.borderStrong, minHeight: 46, paddingVertical: 8 },
               ]}
             >
               <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -525,7 +534,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
                         key={id}
                         style={[
                           styles.assigneeChip,
-                          { backgroundColor: theme.primaryLight, borderColor: theme.primary },
+                          { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder },
                         ]}
                       >
                         <Text style={[styles.assigneeChipText, { color: theme.primary }]}>{name}</Text>
@@ -558,7 +567,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
             <Text style={[styles.label, { color: theme.textMuted }]}>Start Date</Text>
             <Pressable
               onPress={() => setCal('start')}
-              style={[styles.control, { backgroundColor: theme.surface, borderColor: theme.border }]}
+              style={[styles.control, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}
             >
               <Calendar size={16} color={theme.primary} />
               <Text style={[styles.controlText, { color: startDate ? theme.text : theme.textMuted }]}>
@@ -573,7 +582,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
                 <Text style={[styles.label, { color: theme.textMuted }]}>Due Date</Text>
                 <Pressable
                   onPress={() => setCal('due')}
-                  style={[styles.control, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={[styles.control, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}
                 >
                   <Calendar size={16} color={theme.primary} />
                   <Text style={[styles.controlText, { color: dueDate ? theme.text : theme.textMuted }]}>
@@ -587,7 +596,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
                 <Text style={[styles.label, { color: theme.textMuted }]}>Due Time</Text>
                 <Pressable
                   onPress={() => setShowTime(true)}
-                  style={[styles.control, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={[styles.control, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}
                 >
                   <Clock size={16} color={theme.primary} />
                   <Text style={[styles.controlText, { color: dueTime ? theme.text : theme.textMuted }]}>
@@ -608,6 +617,9 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               value={timeDate}
               mode="time"
               display="default"
+              themeVariant={theme.isDark ? 'dark' : 'light'}
+              textColor={theme.text}
+              accentColor={theme.primary}
               onChange={(_, selected) => {
                 setShowTime(false);
                 if (selected) {
@@ -622,7 +634,7 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
             <Modal visible={showTime} transparent animationType="slide" onRequestClose={() => setShowTime(false)}>
               <View style={styles.sheetRoot}>
                 <Pressable style={styles.sheetFlex} onPress={() => setShowTime(false)} />
-                <View style={[styles.timeSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <View style={[styles.timeSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong }]}>
                   <View style={styles.calHead}>
                     <Text style={[styles.calTitle, { color: theme.text }]}>Due time</Text>
                     <Pressable onPress={() => setShowTime(false)}>
@@ -634,6 +646,8 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
                     mode="time"
                     display="spinner"
                     themeVariant={theme.isDark ? 'dark' : 'light'}
+                    textColor={theme.text}
+                    accentColor={theme.primary}
                     onChange={(_, selected) => {
                       if (selected) {
                         setDueTime(
@@ -658,12 +672,13 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               keyboardType="decimal-pad"
               placeholder="e.g. 4"
               placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               style={[
                 styles.input,
                 {
                   color: theme.text,
-                  backgroundColor: theme.surface,
-                  borderColor: estimateError ? theme.rose : theme.border,
+                  backgroundColor: theme.inputBg,
+                  borderColor: estimateError ? theme.rose : theme.borderStrong,
                 },
               ]}
             />
@@ -697,33 +712,34 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               onChangeText={setDescription}
               placeholder="Notes, context, or acceptance criteria..."
               placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               multiline
               style={[
                 styles.input,
                 styles.area,
-                { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border },
+                { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
               ]}
             />
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.surface }]}>
-          <Pressable onPress={onClose} style={[styles.btnGhost, { borderColor: theme.border }]}>
+          <Pressable onPress={onClose} style={[styles.btnGhost, { borderColor: theme.borderStrong }]}>
             <Text style={[styles.btnGhostText, { color: theme.text }]}>Cancel</Text>
           </Pressable>
           <Pressable
             onPress={() => void handleSave()}
             disabled={saving}
-            style={[styles.btnPrimary, { backgroundColor: theme.primary, opacity: saving ? 0.6 : 1 }]}
+            style={[styles.btnPrimary, { backgroundColor: theme.primarySolid, opacity: saving ? 0.6 : 1 }]}
           >
             {saving ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={theme.onPrimary} />
             ) : (
               <Text style={styles.btnPrimaryText}>{isCreate ? 'Create Task' : 'Save Changes'}</Text>
             )}
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingContainer>
 
       <CalendarSheet
         visible={cal === 'start'}
@@ -746,9 +762,9 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
         animationType="slide"
         onRequestClose={() => setAssigneePickerOpen(false)}
       >
-        <View style={styles.sheetRoot}>
+        <KeyboardAvoidingContainer style={styles.sheetRoot}>
           <Pressable style={styles.sheetFlex} onPress={() => setAssigneePickerOpen(false)} />
-          <View style={[styles.calSheet, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '82%' }]}>
+          <View style={[styles.calSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong, maxHeight: '82%' }]}>
             <View style={styles.calHead}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Users size={18} color={theme.primary} />
@@ -759,13 +775,14 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
               </Pressable>
             </View>
 
-            <View style={[styles.searchBox, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
+            <View style={[styles.searchBox, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}>
               <Search size={16} color={theme.textMuted} />
               <TextInput
                 value={assigneeQuery}
                 onChangeText={setAssigneeQuery}
                 placeholder="Search employees by name, role..."
-                placeholderTextColor={theme.textSubtle}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 style={[styles.searchInput, { color: theme.text }]}
                 autoCapitalize="none"
               />
@@ -800,8 +817,8 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
                       style={[
                         styles.assigneeOptionRow,
                         {
-                          backgroundColor: selected ? theme.primaryLight : 'transparent',
-                          borderColor: selected ? theme.primary : theme.border,
+                          backgroundColor: selected ? theme.indigoBg : 'transparent',
+                          borderColor: selected ? theme.indigoBorder : theme.border,
                         },
                       ]}
                     >
@@ -827,166 +844,167 @@ export function TaskFormModal({ visible, task, onClose, onSaved }: Props) {
             <View style={{ padding: 12, borderTopWidth: 1, borderTopColor: theme.border }}>
               <Pressable
                 onPress={() => setAssigneePickerOpen(false)}
-                style={{ backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
+                style={{ backgroundColor: theme.primarySolid, borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
               >
-                <Text style={{ color: '#fff', fontWeight: '700' }}>
+                <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>
                   Done ({assigneeIds.length} selected)
                 </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingContainer>
       </Modal>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  sheet: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-  },
-  title: { fontSize: 20, fontWeight: '700' },
-  sub: { fontSize: 12, fontWeight: '400', marginTop: 2 },
-  close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: 16, paddingBottom: 28 },
-  field: { marginBottom: 14 },
-  label: { fontSize: 12, fontWeight: '500', marginBottom: 6 },
-  control: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  controlText: { flex: 1, fontSize: 14, fontWeight: '400' },
-  input: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 15,
-    fontWeight: '400',
-  },
-  lockedValue: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  area: { minHeight: 100, textAlignVertical: 'top' },
-  error: { marginTop: 6, fontSize: 12, fontWeight: '500' },
-  row: { flexDirection: 'row', gap: 10 },
-  col: { flex: 1 },
-  footer: { flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: 1 },
-  btnGhost: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  btnGhostText: { fontWeight: '600', fontSize: 15 },
-  btnPrimary: {
-    flex: 1.2,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  btnPrimaryText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  sheetRoot: { flex: 1, justifyContent: 'flex-end' },
-  sheetFlex: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
-  calSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 16,
-    paddingBottom: 28,
-    paddingTop: 12,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-  },
-  calHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  calTitle: { fontSize: 16, fontWeight: '700' },
-  calNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  navBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  monthLabel: { fontSize: 16, fontWeight: '600' },
-  weekRow: { flexDirection: 'row', marginBottom: 4 },
-  weekCell: { flex: 1, alignItems: 'center' },
-  weekText: { fontSize: 11, fontWeight: '600' },
-  calRow: { flexDirection: 'row' },
-  dayWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
-  dayInner: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  calActions: { flexDirection: 'row', gap: 10, paddingTop: 12 },
-  calActionBtn: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  timeSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 16,
-    paddingBottom: 28,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-  },
-  assigneeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  assigneeChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    height: 40,
-    marginBottom: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    paddingVertical: 0,
-  },
-  assigneeOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-  },
-  assigneeOptionName: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  assigneeOptionSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    sheet: { flex: 1 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+    },
+    title: { fontSize: 20, fontWeight: '700' },
+    sub: { fontSize: 12, fontWeight: '400', marginTop: 2 },
+    close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+    body: { padding: 16, paddingBottom: 28 },
+    field: { marginBottom: 14 },
+    label: { fontSize: 12, fontWeight: '500', marginBottom: 6 },
+    control: {
+      minHeight: 48,
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    controlText: { flex: 1, fontSize: 14, fontWeight: '400' },
+    input: {
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      fontSize: 15,
+      fontWeight: '400',
+    },
+    lockedValue: {
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 14,
+      fontSize: 15,
+      fontWeight: '600',
+    },
+    area: { minHeight: 100, textAlignVertical: 'top' },
+    error: { marginTop: 6, fontSize: 12, fontWeight: '500' },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    footer: { flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: 1 },
+    btnGhost: {
+      flex: 1,
+      borderWidth: 1,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 48,
+    },
+    btnGhostText: { fontWeight: '600', fontSize: 15 },
+    btnPrimary: {
+      flex: 1.2,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 48,
+    },
+    btnPrimaryText: { color: t.onPrimary, fontWeight: '700', fontSize: 15 },
+    sheetRoot: { flex: 1, justifyContent: 'flex-end' },
+    sheetFlex: { flex: 1, backgroundColor: t.overlay },
+    calSheet: {
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 16,
+      paddingBottom: 28,
+      paddingTop: 12,
+      borderWidth: 1,
+      borderBottomWidth: 0,
+    },
+    calHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    calTitle: { fontSize: 16, fontWeight: '700' },
+    calNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    navBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    monthLabel: { fontSize: 16, fontWeight: '600' },
+    weekRow: { flexDirection: 'row', marginBottom: 4 },
+    weekCell: { flex: 1, alignItems: 'center' },
+    weekText: { fontSize: 11, fontWeight: '600' },
+    calRow: { flexDirection: 'row' },
+    dayWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
+    dayInner: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    calActions: { flexDirection: 'row', gap: 10, paddingTop: 12 },
+    calActionBtn: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    timeSheet: {
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      padding: 16,
+      paddingBottom: 28,
+      borderWidth: 1,
+      borderBottomWidth: 0,
+    },
+    assigneeChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+      borderWidth: 1,
+    },
+    assigneeChipText: {
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      height: 40,
+      marginBottom: 8,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      paddingVertical: 0,
+    },
+    assigneeOptionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+    },
+    assigneeOptionName: {
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    assigneeOptionSub: {
+      fontSize: 12,
+      marginTop: 2,
+    },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

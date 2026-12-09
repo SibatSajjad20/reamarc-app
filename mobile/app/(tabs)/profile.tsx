@@ -18,7 +18,7 @@ import {
 import { MenuButton } from '../../src/components/MenuButton';
 import { resolveTabs } from '../../src/lib/tabResolver';
 import { api } from '../../src/lib/api';
-import { colors, API_URL, useTheme, useThemeMode, type ThemeMode } from '../../src/theme';
+import { API_URL, useTheme, useThemeMode, type ThemeMode } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 import { FadeIn } from '../../src/ui/motion';
 import { employeeCode, prettyRole, relativeTime } from '../../src/ui/format';
@@ -261,8 +261,8 @@ export default function ProfileScreen() {
             style={[styles.moduleCard, { backgroundColor: theme.card, borderColor: theme.border }]}
             onPress={() => router.navigate('/(tabs)/content-calendar' as any)}
           >
-            <View style={[styles.moduleIconBox, { backgroundColor: isDark ? 'rgba(219, 39, 119, 0.2)' : '#FDF2F8' }]}>
-              <Ionicons name="calendar-outline" size={22} color="#DB2777" />
+            <View style={[styles.moduleIconBox, { backgroundColor: theme.violetBg }]}>
+              <Ionicons name="calendar-outline" size={22} color={theme.violet} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.moduleTitle, { color: theme.text }]}>Content Calendar</Text>
@@ -372,7 +372,7 @@ export default function ProfileScreen() {
             styles.logout,
             {
               backgroundColor: theme.card,
-              borderColor: isDark ? '#881337' : '#FECDD3',
+              borderColor: theme.roseBorder,
             },
           ]}
           onPress={confirmLogout}

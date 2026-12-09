@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChevronDown } from 'lucide-react-native';
 import { useTheme } from '../theme';
+import { KeyboardAvoidingContainer } from './KeyboardAware';
 
 export type SelectOption = { value: string; label: string; hint?: string };
 
@@ -48,7 +49,7 @@ export function SelectField({
           setQuery('');
           setOpen(true);
         }}
-        style={[styles.control, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        style={[styles.control, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}
       >
         <Text numberOfLines={1} style={[styles.controlText, { color: selected ? theme.text : theme.textMuted }]}>
           {selected?.label || placeholder || 'Select'}
@@ -57,9 +58,10 @@ export function SelectField({
       </Pressable>
       {open ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-          <Pressable style={styles.menuBackdrop} onPress={() => setOpen(false)}>
+          <KeyboardAvoidingContainer style={{ flex: 1 }}>
+            <Pressable style={[styles.menuBackdrop, { backgroundColor: theme.overlay }]} onPress={() => setOpen(false)}>
             <Pressable
-              style={[styles.menuCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+              style={[styles.menuCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong }]}
               onPress={(e) => e.stopPropagation()}
             >
               <Text style={[styles.menuTitle, { color: theme.text }]}>{label}</Text>
@@ -69,9 +71,10 @@ export function SelectField({
                   onChangeText={setQuery}
                   placeholder="Search…"
                   placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   style={[
                     styles.search,
-                    { color: theme.text, backgroundColor: theme.bgSubtle, borderColor: theme.border },
+                    { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
                   ]}
                 />
               ) : null}
@@ -106,6 +109,7 @@ export function SelectField({
               </ScrollView>
             </Pressable>
           </Pressable>
+          </KeyboardAvoidingContainer>
         </Modal>
       ) : null}
     </View>

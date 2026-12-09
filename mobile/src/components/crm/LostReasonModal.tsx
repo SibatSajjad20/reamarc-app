@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 interface LostReasonModalProps {
   visible: boolean;
@@ -34,6 +34,8 @@ export const LostReasonModal: React.FC<LostReasonModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [selectedReason, setSelectedReason] = useState<string>('budget');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -51,18 +53,19 @@ export const LostReasonModal: React.FC<LostReasonModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.card}>
+          <KeyboardAwareScrollView showsVerticalScrollIndicator={false} extraScrollHeight={24} extraBottomPadding={16}>
           <View style={styles.header}>
             <View style={styles.iconContainer}>
-              <Ionicons name="alert-circle" size={20} color={colors.rose} />
+              <Ionicons name="alert-circle" size={20} color={theme.rose} />
             </View>
             <View style={styles.headerTextContainer}>
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>Select the primary reason for tracking</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#71717A" />
+              <Ionicons name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -80,7 +83,7 @@ export const LostReasonModal: React.FC<LostReasonModalProps> = ({
                     {r.label}
                   </Text>
                   {active ? (
-                    <Ionicons name="checkmark-circle" size={16} color={colors.rose} />
+                    <Ionicons name="checkmark-circle" size={16} color={theme.rose} />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -91,7 +94,8 @@ export const LostReasonModal: React.FC<LostReasonModalProps> = ({
           <TextInput
             style={styles.input}
             placeholder="Additional context or competitor details..."
-            placeholderTextColor="#A1A1AA"
+            placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             multiline
             numberOfLines={2}
             value={note}
@@ -104,46 +108,51 @@ export const LostReasonModal: React.FC<LostReasonModalProps> = ({
             </TouchableOpacity>
             <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={saving}>
               {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color={theme.onPrimary} size="small" />
               ) : (
                 <Text style={styles.submitText}>Confirm</Text>
               )}
             </TouchableOpacity>
           </View>
+          </KeyboardAwareScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'center',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
     padding: 20,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderRadius: 24,
     padding: 20,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.15,
+    borderWidth: 1,
+    borderColor: t.borderStrong,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.45 : 0.15,
     shadowRadius: 20,
     elevation: 20,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginBottom: 14,
   },
   iconContainer: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#FFF1F2',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.roseBg,
+    borderWidth: 1,
+    borderColor: t.roseBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginRight: 12,
   },
   headerTextContainer: {
@@ -151,12 +160,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#18181B',
+    fontWeight: '800' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 12,
-    color: '#71717A',
+    color: t.textMuted,
     marginTop: 2,
   },
   closeBtn: {
@@ -164,9 +173,9 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    color: t.textMuted,
     marginBottom: 8,
   },
   reasonsList: {
@@ -174,70 +183,72 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   reasonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
   },
   reasonRowActive: {
-    backgroundColor: '#FFF1F2',
-    borderColor: colors.rose,
+    backgroundColor: t.roseBg,
+    borderColor: t.roseBorder,
   },
   reasonLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#3F3F46',
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   reasonLabelActive: {
-    color: colors.rose,
-    fontWeight: '700',
+    color: t.rose,
+    fontWeight: '700' as const,
   },
   input: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    color: '#18181B',
+    color: t.text,
     minHeight: 50,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.borderStrong,
     marginBottom: 14,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top' as const,
   },
   footer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 10,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    borderWidth: 1,
+    borderColor: t.neutralBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   cancelText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   submitBtn: {
     flex: 2,
     paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: colors.rose,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.roseSolid,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   submitText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: '700' as const,
+    color: t.onPrimary,
   },
 });

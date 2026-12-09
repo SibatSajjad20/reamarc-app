@@ -26,15 +26,20 @@ export const Card: React.FC<CardProps> = ({
   const theme = useTheme();
 
   const containerStyle: ViewStyle = {
-    backgroundColor: variant === 'subtle' ? theme.bgSubtle : theme.card,
-    borderColor: theme.border,
-    borderWidth: variant === 'elevated' ? 0 : 1,
+    backgroundColor:
+      variant === 'subtle'
+        ? theme.surfaceSunken
+        : variant === 'elevated'
+          ? theme.surfaceElevated
+          : theme.card,
+    borderColor: variant === 'elevated' ? theme.borderStrong : theme.border,
+    borderWidth: variant === 'elevated' ? (theme.isDark ? 1 : 0) : 1,
     borderRadius: radii['2xl'],
     padding: 16,
     ...(variant === 'elevated'
       ? {
-          shadowColor: '#0F172A',
-          shadowOpacity: theme.isDark ? 0.28 : 0.06,
+          shadowColor: theme.shadowColor,
+          shadowOpacity: theme.isDark ? 0.36 : 0.06,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 4 },
           elevation: 3,

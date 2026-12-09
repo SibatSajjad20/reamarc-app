@@ -6,7 +6,6 @@ import {
   Linking,
   Platform,
   RefreshControl,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -15,7 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { useAuth } from '../../src/context/AuthContext';
 import { MenuButton } from '../../src/components/MenuButton';
 import { canAccessCrm, canAssignCrmLeads } from '../../src/lib/roles';
@@ -65,6 +64,8 @@ import {
 
 export default function PipelineScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { user } = useAuth();
   const hasAccess = canAccessCrm(user);
   const canAssign = canAssignCrmLeads(user);
@@ -432,7 +433,7 @@ export default function PipelineScreen() {
   if (!hasAccess) {
     return (
       <SafeAreaView style={styles.centerContainer}>
-        <Ionicons name="lock-closed" size={48} color={colors.muted} />
+        <Ionicons name="lock-closed" size={48} color={theme.textMuted} />
         <Text style={styles.deniedTitle}>Access Restricted</Text>
         <Text style={styles.deniedSubtitle}>
           The Sales Pipeline is reserved for Sales Team, Admin, and Operations personnel only.
@@ -465,12 +466,12 @@ export default function PipelineScreen() {
             <Ionicons
               name={isSearchOpen ? 'close' : 'search'}
               size={20}
-              color={isSearchOpen ? colors.indigo : '#52525B'}
+              color={isSearchOpen ? theme.primary : theme.slate}
             />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.iconBtn} onPress={handleRefresh}>
-            <Ionicons name="refresh" size={20} color="#52525B" />
+            <Ionicons name="refresh" size={20} color={theme.slate} />
           </TouchableOpacity>
         </View>
       </View>
@@ -478,18 +479,19 @@ export default function PipelineScreen() {
       {/* Search Input Bar */}
       {isSearchOpen && (
         <View style={styles.searchBar}>
-          <Ionicons name="search" size={16} color="#71717A" style={{ marginRight: 8 }} />
+          <Ionicons name="search" size={16} color={theme.textMuted} style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search leads, companies, phones..."
-            placeholderTextColor="#A1A1AA"
+            placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
             autoFocus
           />
           {search ? (
             <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={16} color="#71717A" />
+              <Ionicons name="close-circle" size={16} color={theme.textMuted} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -498,7 +500,7 @@ export default function PipelineScreen() {
       {/* Error Alert Banner */}
       {loadError ? (
         <View style={styles.errorBanner}>
-          <Ionicons name="alert-circle" size={16} color={colors.rose} />
+          <Ionicons name="alert-circle" size={16} color={theme.rose} />
           <Text style={styles.errorBannerText} numberOfLines={2}>
             {loadError}
           </Text>
@@ -520,7 +522,7 @@ export default function PipelineScreen() {
           <Ionicons
             name="people"
             size={16}
-            color={activeTab === 'leads' ? colors.indigo : colors.muted}
+            color={activeTab === 'leads' ? theme.primary : theme.textMuted}
           />
           <Text
             style={[
@@ -542,7 +544,7 @@ export default function PipelineScreen() {
           <Ionicons
             name="briefcase"
             size={16}
-            color={activeTab === 'deals' ? colors.indigo : colors.muted}
+            color={activeTab === 'deals' ? theme.primary : theme.textMuted}
           />
           <Text
             style={[
@@ -572,8 +574,8 @@ export default function PipelineScreen() {
             color={
               (activeTab === 'leads' && filterSummary(quickFilter, selectedStage)) ||
               selectedStage !== 'all'
-                ? colors.indigo
-                : colors.muted
+                ? theme.primary
+                : theme.textMuted
             }
           />
           <Text
@@ -615,11 +617,20 @@ export default function PipelineScreen() {
           data={filteredLeads}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.feedContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           initialNumToRender={8}
           maxToRenderPerBatch={10}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
+            />
+          }
           renderItem={({ item }) => (
             <LeadCard
               lead={item}
@@ -636,7 +647,7 @@ export default function PipelineScreen() {
             <View style={styles.emptyContainer}>
               {debouncedSearch.trim() ? (
                 <>
-                  <Ionicons name="search-outline" size={44} color={colors.muted} />
+                  <Ionicons name="search-outline" size={44} color={theme.textMuted} />
                   <Text style={styles.emptyTitle}>No matching leads</Text>
                   <Text style={styles.emptySubtitle}>
                     No leads found matching "{debouncedSearch.trim()}". Check spelling or try clearing search.
@@ -647,7 +658,7 @@ export default function PipelineScreen() {
                 </>
               ) : selectedStage !== 'all' ? (
                 <>
-                  <Ionicons name="filter-outline" size={44} color={colors.muted} />
+                  <Ionicons name="filter-outline" size={44} color={theme.textMuted} />
                   <Text style={styles.emptyTitle}>No leads in this stage</Text>
                   <Text style={styles.emptySubtitle}>
                     There are currently no active leads in the "{formatCrmStage(selectedStage)}" stage.
@@ -658,7 +669,7 @@ export default function PipelineScreen() {
                 </>
               ) : quickFilter !== 'all' ? (
                 <>
-                  <Ionicons name="funnel-outline" size={44} color={colors.muted} />
+                  <Ionicons name="funnel-outline" size={44} color={theme.textMuted} />
                   <Text style={styles.emptyTitle}>No {quickFilter} leads</Text>
                   <Text style={styles.emptySubtitle}>
                     No leads currently match the "{quickFilter}" quick filter.
@@ -669,7 +680,7 @@ export default function PipelineScreen() {
                 </>
               ) : (
                 <>
-                  <Ionicons name="folder-open-outline" size={48} color={colors.muted} />
+                  <Ionicons name="folder-open-outline" size={48} color={theme.textMuted} />
                   <Text style={styles.emptyTitle}>No leads in pipeline</Text>
                   <Text style={styles.emptySubtitle}>
                     Get started by adding your first lead to begin tracking opportunities.
@@ -678,7 +689,7 @@ export default function PipelineScreen() {
                     style={styles.emptyBtnPrimary}
                     onPress={() => setCreateLeadOpen(true)}
                   >
-                    <Ionicons name="add" size={16} color="#FFFFFF" />
+                    <Ionicons name="add" size={16} color={theme.onPrimary} />
                     <Text style={styles.emptyBtnPrimaryText}>Create lead</Text>
                   </TouchableOpacity>
                 </>
@@ -691,11 +702,20 @@ export default function PipelineScreen() {
           data={filteredDeals}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.feedContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           initialNumToRender={8}
           maxToRenderPerBatch={10}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
+            />
+          }
           renderItem={({ item }) => (
             <View style={styles.dealCard}>
               <View style={styles.dealCardHeader}>
@@ -729,7 +749,7 @@ export default function PipelineScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="briefcase-outline" size={48} color={colors.muted} />
+              <Ionicons name="briefcase-outline" size={48} color={theme.textMuted} />
               <Text style={styles.emptyTitle}>No commercial deals</Text>
               <Text style={styles.emptySubtitle}>
                 Deals can only be created for leads that have been marked won.
@@ -748,7 +768,7 @@ export default function PipelineScreen() {
           else setCreateLeadOpen(true);
         }}
       >
-        <Ionicons name="add" size={24} color="#FFFFFF" />
+        <Ionicons name="add" size={24} color={theme.onPrimary} />
         <Text style={styles.fabText}>{activeTab === 'deals' ? 'New deal' : 'New Lead'}</Text>
       </TouchableOpacity>
       ) : null}
@@ -854,130 +874,132 @@ export default function PipelineScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: t.bg,
   },
   topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 18,
     paddingTop: 8,
     paddingBottom: 10,
   },
   screenTitle: {
     fontSize: 22,
-    fontWeight: '800',
-    color: colors.text,
+    fontWeight: '800' as const,
+    color: t.text,
     letterSpacing: -0.5,
   },
   screenSubtitle: {
     fontSize: 12,
-    color: colors.muted,
-    fontWeight: '500',
+    color: t.textMuted,
+    fontWeight: '500' as const,
     marginTop: 2,
   },
   topActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
   },
   iconBtn: {
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: t.border,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.inputBg,
     marginHorizontal: 16,
     marginBottom: 8,
     paddingHorizontal: 12,
     height: 40,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: t.borderStrong,
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
-    color: '#0F172A',
+    color: t.text,
   },
   viewModeContainer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     marginHorizontal: 16,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.border,
     borderRadius: 14,
     padding: 3,
     marginBottom: 8,
   },
   viewModeBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     paddingVertical: 7,
     borderRadius: 11,
   },
   viewModeBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
+    backgroundColor: t.card,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.25 : 0.05,
     shadowRadius: 4,
     elevation: 2,
   },
   viewModeText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   viewModeTextActive: {
-    color: colors.indigo,
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 12,
     paddingHorizontal: 16,
     marginBottom: 8,
   },
   filterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
-    maxWidth: '80%',
+    borderColor: t.border,
+    maxWidth: '80%' as const,
   },
   filterBtnActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#C7D2FE',
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   filterBtnText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   filterBtnTextActive: {
-    color: colors.indigo,
+    color: t.primary,
   },
   clearFilterText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.indigo,
+    fontWeight: '600' as const,
+    color: t.primary,
   },
   feedContent: {
     paddingHorizontal: 16,
@@ -986,44 +1008,45 @@ const styles = StyleSheet.create({
   },
   centerContainer: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.bg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     padding: 24,
   },
   loadingText: {
     fontSize: 13,
-    color: '#64748B',
+    color: t.textMuted,
     marginTop: 10,
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   deniedTitle: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontWeight: '800' as const,
+    color: t.text,
     marginTop: 16,
   },
   deniedSubtitle: {
     fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
+    color: t.textMuted,
+    textAlign: 'center' as const,
     marginTop: 8,
     lineHeight: 18,
   },
   emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingVertical: 50,
   },
   emptyTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontWeight: '700' as const,
+    color: t.text,
     marginTop: 12,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: '#64748B',
-    textAlign: 'center',
+    color: t.textMuted,
+    textAlign: 'center' as const,
     marginTop: 6,
     maxWidth: 280,
     lineHeight: 18,
@@ -1033,127 +1056,132 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
   },
   emptyBtnText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   emptyBtnPrimary: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     marginTop: 14,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
   },
   emptyBtnPrimaryText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: '700' as const,
+    color: t.onPrimary,
   },
   fab: {
-    position: 'absolute',
+    position: 'absolute' as const,
     right: 20,
     bottom: Platform.OS === 'ios' ? 96 : 86,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 30,
+    shadowColor: t.shadowColor,
     elevation: 6,
   },
   fabText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   dealCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   dealCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'flex-start' as const,
     marginBottom: 10,
   },
   dealTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontWeight: '700' as const,
+    color: t.text,
   },
   dealClient: {
     fontSize: 12,
-    color: '#64748B',
+    color: t.textMuted,
     marginTop: 2,
   },
   dealValueBadge: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
+    borderWidth: 1,
+    borderColor: t.emeraldBorder,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
   },
   dealValueText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: '#059669',
+    fontWeight: '800' as const,
+    color: t.emerald,
   },
   dealMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: t.borderSubtle,
     paddingTop: 8,
   },
   dealStageTag: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: t.surfaceSunken,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
   dealStageText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#475569',
-    textTransform: 'capitalize',
+    fontWeight: '700' as const,
+    color: t.slate,
+    textTransform: 'capitalize' as const,
   },
   dealBillingTag: {
     fontSize: 11,
-    color: '#64748B',
-    fontWeight: '500',
+    color: t.textMuted,
+    fontWeight: '500' as const,
   },
   pendingApprovalTag: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: t.amberBg,
+    borderWidth: 1,
+    borderColor: t.amberBorder,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
-    marginLeft: 'auto',
+    marginLeft: 'auto' as const,
   },
   pendingApprovalText: {
     fontSize: 10,
-    fontWeight: '800',
-    color: '#B45309',
+    fontWeight: '800' as const,
+    color: t.amberText,
   },
   errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: t.roseBorder,
     borderRadius: 12,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -1163,18 +1191,18 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 11,
-    color: '#BE123C',
-    fontWeight: '600',
+    color: t.roseText,
+    fontWeight: '600' as const,
   },
   retryBtn: {
-    backgroundColor: '#BE123C',
+    backgroundColor: t.roseSolid,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
   retryText: {
     fontSize: 11,
-    color: '#FFFFFF',
-    fontWeight: '700',
+    color: t.onPrimary,
+    fontWeight: '700' as const,
   },
 });

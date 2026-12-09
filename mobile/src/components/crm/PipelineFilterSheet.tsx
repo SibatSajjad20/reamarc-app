@@ -3,13 +3,12 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { formatCrmStage } from '../../ui/format';
 import type { CrmPipelineStage } from '../../types/crm';
 
@@ -64,6 +63,8 @@ export const PipelineFilterSheet: React.FC<PipelineFilterSheetProps> = ({
   onChangeStage,
   onClear,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const hasFilters =
     (mode === 'leads' && quickFilter !== 'all') || selectedStage !== 'all';
 
@@ -74,7 +75,7 @@ export const PipelineFilterSheet: React.FC<PipelineFilterSheetProps> = ({
           <View style={styles.handle} />
           <View style={styles.headerRow}>
             <View style={styles.titleRow}>
-              <Ionicons name="options-outline" size={18} color={colors.text} />
+              <Ionicons name="options-outline" size={18} color={theme.text} />
               <Text style={styles.title}>Filters</Text>
             </View>
             {hasFilters ? (
@@ -164,66 +165,68 @@ export const PipelineFilterSheet: React.FC<PipelineFilterSheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(24, 24, 27, 0.4)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   sheet: {
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 28,
-    maxHeight: '80%',
+    maxHeight: '80%' as const,
   },
   handle: {
-    alignSelf: 'center',
+    alignSelf: 'center' as const,
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.line,
+    backgroundColor: t.borderStrong,
     marginBottom: 14,
   },
   headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'flex-start' as const,
     marginBottom: 16,
   },
   titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
   },
   title: {
     fontSize: 17,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 13,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 4,
   },
   clearText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.indigo,
+    fontWeight: '600' as const,
+    color: t.primary,
     marginTop: 4,
   },
   sectionLabel: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.muted,
+    fontWeight: '700' as const,
+    color: t.textMuted,
     marginBottom: 8,
     marginTop: 4,
   },
   chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 8,
     marginBottom: 16,
   },
@@ -231,35 +234,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   chipActive: {
-    backgroundColor: colors.indigo,
-    borderColor: colors.indigo,
+    backgroundColor: t.primarySolid,
+    borderColor: t.primarySolid,
   },
   chipText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   chipTextActive: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
   },
   stageScroll: {
     maxHeight: 180,
   },
   doneBtn: {
     marginTop: 8,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     borderRadius: 14,
     paddingVertical: 14,
-    alignItems: 'center',
+    alignItems: 'center' as const,
   },
   doneBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
 });

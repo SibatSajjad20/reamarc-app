@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from '../theme';
 
 export function FadeIn({
   children,
@@ -80,13 +81,16 @@ export function useSheetMotion(visible: boolean, duration = 180) {
 
 export function SuccessBurst({
   show,
-  color = '#059669',
-  backgroundColor = '#ECFDF5',
+  color,
+  backgroundColor,
 }: {
   show: boolean;
   color?: string;
   backgroundColor?: string;
 }) {
+  const theme = useTheme();
+  const resolvedColor = color ?? theme.emerald;
+  const resolvedBg = backgroundColor ?? theme.emeraldBg;
   const scale = useRef(new Animated.Value(0.7)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
@@ -128,7 +132,7 @@ export function SuccessBurst({
           width: 56,
           height: 56,
           borderRadius: 28,
-          backgroundColor,
+          backgroundColor: resolvedBg,
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -139,7 +143,7 @@ export function SuccessBurst({
             height: 10,
             borderLeftWidth: 3,
             borderBottomWidth: 3,
-            borderColor: color,
+            borderColor: resolvedColor,
             transform: [{ rotate: '-45deg' }, { translateY: -2 }],
           }}
         />

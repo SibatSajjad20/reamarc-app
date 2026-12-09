@@ -34,8 +34,8 @@ export function FilterChips({ items, value, onChange }: FilterChipsProps) {
             style={[
               styles.pill,
               {
-                backgroundColor: selected ? theme.primary : theme.surface,
-                borderColor: selected ? theme.primary : theme.border,
+                backgroundColor: selected ? theme.primarySolid : theme.surface,
+                borderColor: selected ? theme.primarySolid : theme.border,
               },
             ]}
           >
@@ -43,7 +43,7 @@ export function FilterChips({ items, value, onChange }: FilterChipsProps) {
               style={[
                 styles.text,
                 {
-                  color: selected ? '#ffffff' : theme.textMuted,
+                  color: selected ? theme.onPrimary : theme.textMuted,
                   fontWeight: selected ? '600' : '500',
                 },
               ]}

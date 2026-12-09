@@ -2,12 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -16,11 +13,12 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../../src/theme';
 import { useAuth } from '../../../src/context/AuthContext';
 import { canAccessCrm, canAssignCrmLeads, canReopenCrmLeads } from '../../../src/lib/roles';
 import { toSafeHttpsUrl } from '../../../src/lib/safeUrl';
 import { crmApi } from '../../../src/lib/crmApi';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../../src/ui/KeyboardAware';
 import type {
   CrmDeal,
   CrmDealCreatePayload,
@@ -57,13 +55,8 @@ import {
   updateCachedLeadStage,
 } from '../../../src/lib/crmCache';
 
-const OUTREACH_COLOR = {
-  muted: colors.muted,
-  amber: colors.amber,
-  emerald: colors.emerald,
-} as const;
-
 function Field({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -74,6 +67,8 @@ function Field({ label, value, valueColor }: { label: string; value: string; val
 
 export default function LeadDetailScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const id = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : '';
   const { user } = useAuth();
@@ -425,6 +420,12 @@ export default function LeadDetailScreen() {
   }
 
   const outreach = getOutreachStatus(lead);
+  const outreachColor =
+    outreach.tone === 'emerald'
+      ? theme.emerald
+      : outreach.tone === 'amber'
+        ? theme.amber
+        : theme.textMuted;
   const displayName = titleCaseName(lead.name);
   const closed = Boolean(lead.outcome);
   const canReopen = canReopenCrmLeads(user);
@@ -434,17 +435,14 @@ export default function LeadDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingContainer style={styles.flex}>
         <View style={styles.topBar}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => router.back()}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="arrow-back" size={22} color={colors.text} />
+            <Ionicons name="arrow-back" size={22} color={theme.text} />
           </TouchableOpacity>
 
           <View style={styles.topBarTitleContainer}>
@@ -460,11 +458,11 @@ export default function LeadDetailScreen() {
 
           {!lead.outcome && canAssign ? (
             <TouchableOpacity
-              style={styles.stagePickerBtn}
+              style={styles.trashIconBtn}
               onPress={() => setTrashOpen(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="trash-outline" size={18} color="#BE123C" />
+              <Ionicons name="trash-outline" size={18} color={theme.rose} />
             </TouchableOpacity>
           ) : null}
 
@@ -482,7 +480,7 @@ export default function LeadDetailScreen() {
               <Text style={styles.stagePickerText} numberOfLines={1}>
                 {stageLabel}
               </Text>
-              <Ionicons name="chevron-down" size={14} color={colors.indigo} />
+              <Ionicons name="chevron-down" size={14} color={theme.primary} />
             </TouchableOpacity>
           )}
         </View>
@@ -509,7 +507,7 @@ export default function LeadDetailScreen() {
                 <Ionicons
                   name={tab.icon}
                   size={16}
-                  color={active ? colors.indigo : colors.muted}
+                  color={active ? theme.primary : theme.textMuted}
                 />
                 <Text style={[styles.tabItemText, active ? styles.tabItemTextActive : null]}>
                   {tab.label}
@@ -519,22 +517,23 @@ export default function LeadDetailScreen() {
           })}
         </View>
 
-        <ScrollView
+        <KeyboardAwareScrollView
           style={styles.bodyScroll}
           contentContainerStyle={styles.bodyContent}
-          keyboardShouldPersistTaps="handled"
+          extraScrollHeight={40}
+          extraBottomPadding={32}
         >
           {activeTab === 'overview' && (
             <View style={styles.sectionContainer}>
               {lead.outcome === 'won' && !lead.converted_workspace_id ? (
                 <TouchableOpacity style={styles.formBtn} onPress={() => setClientFormOpen(true)}>
-                  <Ionicons name="business-outline" size={16} color={colors.indigo} />
+                  <Ionicons name="business-outline" size={16} color={theme.primary} />
                   <Text style={styles.formBtnText}>Complete client workspace</Text>
                 </TouchableOpacity>
               ) : null}
               {!closed ? (
                 <TouchableOpacity style={styles.formBtn} onPress={() => setFormOpen(true)}>
-                  <Ionicons name="document-text-outline" size={16} color={colors.indigo} />
+                  <Ionicons name="document-text-outline" size={16} color={theme.primary} />
                   <Text style={styles.formBtnText}>
                     {lead.form_completed_at ? 'Edit form' : 'Fill form'}
                   </Text>
@@ -562,7 +561,7 @@ export default function LeadDetailScreen() {
                       <Ionicons
                         name="videocam"
                         size={12}
-                        color={lead.meeting.status === 'canceled' ? '#BE123C' : '#047857'}
+                        color={lead.meeting.status === 'canceled' ? theme.rose : theme.emerald}
                       />
                       <Text
                         style={[
@@ -605,9 +604,9 @@ export default function LeadDetailScreen() {
                         }}
                         activeOpacity={0.8}
                       >
-                        <Ionicons name="videocam" size={13} color="#FFFFFF" />
+                        <Ionicons name="videocam" size={13} color={theme.onPrimary} />
                         <Text style={styles.joinCallBtnText}>Join Call</Text>
-                        <Ionicons name="open-outline" size={11} color="rgba(255,255,255,0.85)" />
+                        <Ionicons name="open-outline" size={11} color={theme.onPrimary} style={{ opacity: 0.85 }} />
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -624,7 +623,7 @@ export default function LeadDetailScreen() {
                       <Ionicons
                         name="time-outline"
                         size={14}
-                        color={lead.meeting.status === 'canceled' ? '#BE123C' : '#047857'}
+                        color={lead.meeting.status === 'canceled' ? theme.rose : theme.emerald}
                       />
                       <Text
                         style={[
@@ -695,7 +694,7 @@ export default function LeadDetailScreen() {
                         Linking.openURL(url).catch(() => {});
                       }}
                     >
-                      <Text style={[styles.fieldValue, { color: colors.indigo }]}>{lead.website}</Text>
+                      <Text style={[styles.fieldValue, { color: theme.primary }]}>{lead.website}</Text>
                     </TouchableOpacity>
                   </View>
                 ) : null}
@@ -727,7 +726,7 @@ export default function LeadDetailScreen() {
                 <Field
                   label="Outreach"
                   value={outreach.label}
-                  valueColor={OUTREACH_COLOR[outreach.tone]}
+                  valueColor={outreachColor}
                 />
               </View>
 
@@ -739,7 +738,7 @@ export default function LeadDetailScreen() {
                       style={styles.inlineAction}
                       onPress={() => setFollowUpSheetOpen(true)}
                     >
-                      <Ionicons name="calendar-outline" size={14} color={colors.indigo} />
+                      <Ionicons name="calendar-outline" size={14} color={theme.primary} />
                       <Text style={styles.inlineActionText}>
                         {lead.next_follow_up_at ? 'Change' : 'Set'}
                       </Text>
@@ -762,7 +761,7 @@ export default function LeadDetailScreen() {
             <View style={styles.sectionContainer}>
               {lead.outcome === 'won' && canAssign ? (
                 <TouchableOpacity style={styles.addDealBtn} onPress={() => setDealModalOpen(true)}>
-                  <Ionicons name="add-circle" size={18} color={colors.indigo} />
+                  <Ionicons name="add-circle" size={18} color={theme.primary} />
                   <Text style={styles.addDealText}>Create deal</Text>
                 </TouchableOpacity>
               ) : lead.outcome !== 'won' ? (
@@ -793,7 +792,7 @@ export default function LeadDetailScreen() {
 
               {deals.length === 0 && lead.outcome === 'won' ? (
                 <View style={styles.emptyTabBox}>
-                  <Ionicons name="briefcase-outline" size={32} color={colors.muted} />
+                  <Ionicons name="briefcase-outline" size={32} color={theme.textMuted} />
                   <Text style={styles.emptyTabText}>No deals yet. Create one for this won lead.</Text>
                 </View>
               ) : null}
@@ -806,7 +805,8 @@ export default function LeadDetailScreen() {
                 <TextInput
                   style={styles.noteInput}
                   placeholder="Add a note, call summary, or next action..."
-                  placeholderTextColor={colors.muted}
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   multiline
                   value={newNote}
                   onChangeText={setNewNote}
@@ -820,9 +820,9 @@ export default function LeadDetailScreen() {
                   disabled={!newNote.trim() || postingNote}
                 >
                   {postingNote ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
-                    <Ionicons name="send" size={16} color="#FFFFFF" />
+                    <Ionicons name="send" size={16} color={theme.onPrimary} />
                   )}
                 </TouchableOpacity>
               </View>
@@ -847,7 +847,7 @@ export default function LeadDetailScreen() {
                 ))}
                 {activities.length === 0 ? (
                   <View style={styles.emptyTabBox}>
-                    <Ionicons name="time-outline" size={32} color={colors.muted} />
+                    <Ionicons name="time-outline" size={32} color={theme.textMuted} />
                     <Text style={styles.emptyTabText}>No activity yet.</Text>
                     <Text style={styles.emptyTabHint}>
                       Log a note, call summary, or next action above to start tracking this lead.
@@ -857,13 +857,13 @@ export default function LeadDetailScreen() {
               </View>
             </View>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={styles.bottomBar}>
           {closed ? (
             canReopen ? (
               <TouchableOpacity style={styles.reopenBtn} onPress={handleReopen}>
-                <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                <Ionicons name="refresh" size={18} color={theme.onPrimary} />
                 <Text style={styles.heroBtnText}>Reopen</Text>
               </TouchableOpacity>
             ) : (
@@ -871,14 +871,14 @@ export default function LeadDetailScreen() {
             )
           ) : isUnassigned ? (
             <TouchableOpacity style={styles.claimHeroBtn} onPress={handleClaim}>
-              <Ionicons name="hand-right" size={18} color="#FFFFFF" />
+              <Ionicons name="hand-right" size={18} color={theme.onPrimary} />
               <Text style={styles.heroBtnText}>Claim lead</Text>
             </TouchableOpacity>
           ) : (
             <>
               {!lead.contacted ? (
                 <TouchableOpacity style={styles.markContactedBtn} onPress={handleMarkContacted}>
-                  <Ionicons name="checkmark-done" size={16} color={colors.slate} />
+                  <Ionicons name="checkmark-done" size={16} color={theme.slate} />
                   <Text style={styles.markContactedText}>Mark contacted</Text>
                 </TouchableOpacity>
               ) : null}
@@ -886,14 +886,14 @@ export default function LeadDetailScreen() {
               <View style={styles.primaryActions}>
                 {lead.phone_valid ? (
                   <TouchableOpacity style={styles.whatsappHeroBtn} onPress={openWhatsAppSheet}>
-                    <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
+                    <Ionicons name="logo-whatsapp" size={18} color={theme.onPrimary} />
                     <Text style={styles.heroBtnText}>WhatsApp</Text>
                   </TouchableOpacity>
                 ) : null}
 
                 {lead.phone_e164 ? (
                   <TouchableOpacity style={styles.callHeroBtn} onPress={handleCall}>
-                    <Ionicons name="call" size={18} color="#FFFFFF" />
+                    <Ionicons name="call" size={18} color={theme.onPrimary} />
                     <Text style={styles.heroBtnText}>Call</Text>
                   </TouchableOpacity>
                 ) : null}
@@ -960,7 +960,7 @@ export default function LeadDetailScreen() {
         />
 
         <Modal visible={trashOpen} transparent animationType="fade" onRequestClose={() => setTrashOpen(false)}>
-          <View style={styles.trashBackdrop}>
+          <KeyboardAvoidingContainer style={styles.trashBackdrop}>
             <View style={styles.trashCard}>
               <Text style={styles.trashTitle}>Trash {displayName}</Text>
               <Text style={styles.trashHint}>Write why this lead is being trashed. This is not a lost deal.</Text>
@@ -969,7 +969,8 @@ export default function LeadDetailScreen() {
                 value={trashReason}
                 onChangeText={setTrashReason}
                 placeholder="Reason"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 multiline
               />
               <View style={styles.trashActions}>
@@ -986,7 +987,7 @@ export default function LeadDetailScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingContainer>
         </Modal>
 
         <ClientWorkspaceModal
@@ -1008,49 +1009,49 @@ export default function LeadDetailScreen() {
           onClose={() => setDealModalOpen(false)}
           onSubmit={handleCreateDeal}
         />
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingContainer>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   flex: { flex: 1 },
   safeArea: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: t.bg,
   },
   centerContainer: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     padding: 24,
-    backgroundColor: colors.bg,
+    backgroundColor: t.bg,
   },
   loadingText: {
     fontSize: 13,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 12,
   },
   deniedTitle: {
     fontSize: 17,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    backgroundColor: colors.card,
+    borderBottomColor: t.border,
+    backgroundColor: t.card,
     gap: 8,
   },
   backBtn: {
     width: 40,
     height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     borderRadius: 12,
   },
   topBarTitleContainer: {
@@ -1059,19 +1060,32 @@ const styles = StyleSheet.create({
   },
   topBarTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   topBarSubtitle: {
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 1,
   },
+  trashIconBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.roseBg,
+    borderWidth: 1,
+    borderColor: t.roseBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
   stagePickerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
+    borderWidth: 1,
+    borderColor: t.indigoBorder,
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
@@ -1079,36 +1093,36 @@ const styles = StyleSheet.create({
   },
   stagePickerText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    backgroundColor: t.card,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: t.border,
   },
   tabItem: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 4,
     paddingVertical: 12,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
   tabItemActive: {
-    borderBottomColor: colors.indigo,
+    borderBottomColor: t.primary,
   },
   tabItemText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   tabItemTextActive: {
-    color: colors.indigo,
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   bodyScroll: {
     flex: 1,
@@ -1121,144 +1135,144 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   infoCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     gap: 12,
   },
   cardHeader: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
   },
   inlineAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingVertical: 4,
     paddingHorizontal: 6,
   },
   inlineActionText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.indigo,
+    fontWeight: '600' as const,
+    color: t.primary,
   },
   field: {
     gap: 2,
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
   },
   fieldValue: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
+    fontWeight: '600' as const,
+    color: t.text,
   },
   addDealBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     paddingVertical: 12,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
   },
   addDealText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   dealLockedText: {
     fontSize: 12,
     lineHeight: 18,
-    color: colors.muted,
-    backgroundColor: colors.bg,
+    color: t.textMuted,
+    backgroundColor: t.surfaceSunken,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   dealCardItem: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   dealItemHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 6,
     gap: 8,
   },
   dealItemTitle: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   dealItemValue: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.emerald,
+    fontWeight: '700' as const,
+    color: t.emerald,
   },
   dealItemMeta: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 6,
-    alignItems: 'center',
+    alignItems: 'center' as const,
   },
   dealItemStage: {
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   dealItemBilling: {
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
   dealPendingText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.amber,
-    marginLeft: 'auto',
+    fontWeight: '700' as const,
+    color: t.amber,
+    marginLeft: 'auto' as const,
   },
   emptyTabBox: {
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 30,
     gap: 6,
     paddingHorizontal: 24,
   },
   emptyTabText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.slate,
-    textAlign: 'center',
+    fontWeight: '600' as const,
+    color: t.slate,
+    textAlign: 'center' as const,
   },
   emptyTabHint: {
     fontSize: 12,
-    color: colors.muted,
-    textAlign: 'center',
+    color: t.textMuted,
+    textAlign: 'center' as const,
     lineHeight: 17,
     maxWidth: 260,
   },
   noteComposer: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    backgroundColor: t.inputBg,
     borderRadius: 14,
     padding: 8,
     borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'flex-end',
+    borderColor: t.borderStrong,
+    alignItems: 'flex-end' as const,
     gap: 8,
   },
   noteInput: {
@@ -1266,17 +1280,17 @@ const styles = StyleSheet.create({
     minHeight: 44,
     maxHeight: 90,
     fontSize: 14,
-    color: colors.text,
+    color: t.text,
     paddingHorizontal: 8,
     paddingVertical: 8,
   },
   notePostBtn: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     width: 36,
     height: 36,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   disabledBtn: {
     opacity: 0.5,
@@ -1286,25 +1300,25 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   activityItem: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 12,
     minHeight: 56,
   },
   timelineRail: {
     width: 12,
-    alignItems: 'center',
+    alignItems: 'center' as const,
   },
   activityDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primary,
     marginTop: 6,
   },
   timelineLine: {
     flex: 1,
     width: 2,
-    backgroundColor: colors.line,
+    backgroundColor: t.border,
     marginTop: 4,
     marginBottom: 0,
   },
@@ -1313,33 +1327,33 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   activityHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
     gap: 8,
     marginBottom: 2,
   },
   activityActor: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   activityTime: {
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
   activityText: {
     fontSize: 13,
-    color: colors.slate,
+    color: t.slate,
     lineHeight: 18,
   },
   bottomBar: {
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 12 : 10,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderTopWidth: 1,
-    borderTopColor: colors.line,
+    borderTopColor: t.border,
     gap: 8,
   },
   closedStatusPill: {
@@ -1347,82 +1361,82 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.neutralBorder,
   },
   closedStatusText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.slate,
+    fontWeight: '700' as const,
+    color: t.slate,
   },
   closedHint: {
-    textAlign: 'center',
+    textAlign: 'center' as const,
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
     paddingVertical: 8,
   },
   reopenBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingVertical: 14,
     borderRadius: 14,
   },
   markContactedBtn: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'center' as const,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     paddingVertical: 4,
     paddingHorizontal: 8,
   },
   markContactedText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   primaryActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
   },
   claimHeroBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.amber,
+    backgroundColor: t.amberSolid,
     paddingVertical: 14,
     borderRadius: 14,
   },
   whatsappHeroBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.emerald,
+    backgroundColor: t.emeraldSolid,
     paddingVertical: 14,
     borderRadius: 14,
   },
   callHeroBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingVertical: 14,
     borderRadius: 14,
   },
   heroBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   meetingCard: {
     borderRadius: 16,
@@ -1431,22 +1445,22 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   meetingCardActive: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#86EFAC',
+    backgroundColor: t.emeraldBg,
+    borderColor: t.emeraldBorder,
   },
   meetingCardCanceled: {
-    backgroundColor: '#FFF1F2',
-    borderColor: '#FECDD3',
+    backgroundColor: t.roseBg,
+    borderColor: t.roseBorder,
   },
   meetingCardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 8,
   },
   meetingStatusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1454,140 +1468,143 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   meetingStatusBadgeActive: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#BBF7D0',
+    backgroundColor: t.emeraldBg,
+    borderColor: t.emeraldBorder,
   },
   meetingStatusBadgeCanceled: {
-    backgroundColor: '#FFE4E6',
-    borderColor: '#FECDD3',
+    backgroundColor: t.roseBg,
+    borderColor: t.roseBorder,
   },
   meetingStatusText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '800' as const,
     letterSpacing: 0.5,
   },
   meetingStatusActiveText: {
-    color: '#15803D',
+    color: t.emeraldText,
   },
   meetingStatusCanceledText: {
-    color: '#BE123C',
+    color: t.roseText,
   },
   meetingTzText: {
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
   meetingTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginVertical: 4,
   },
   meetingTitleText: {
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   meetingHostText: {
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 2,
   },
   meetingHostName: {
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   joinCallBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
-    backgroundColor: '#059669',
+    backgroundColor: t.emeraldSolid,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
   },
   joinCallBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   meetingTimeBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
     marginTop: 8,
+    borderWidth: 1,
   },
   meetingTimeBannerActive: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: t.surface,
+    borderColor: t.emeraldBorder,
   },
   meetingTimeBannerCanceled: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: t.surface,
+    borderColor: t.roseBorder,
   },
   meetingTimeBannerText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     flex: 1,
   },
   meetingTimeBannerTextActive: {
-    color: '#14532D',
+    color: t.emeraldText,
   },
   meetingTimeBannerTextCanceled: {
-    color: '#991B1B',
+    color: t.roseText,
   },
   cancellationBox: {
     marginTop: 8,
     padding: 10,
     borderRadius: 10,
-    backgroundColor: '#FFE4E6',
+    backgroundColor: t.roseBg,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: t.roseBorder,
   },
   cancellationText: {
     fontSize: 12,
-    color: '#9F1239',
+    color: t.roseText,
   },
   bookingQaContainer: {
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16, 185, 129, 0.2)',
+    borderTopColor: t.emeraldBorder,
     gap: 6,
   },
   bookingQaHeader: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '800' as const,
     letterSpacing: 0.6,
-    color: '#047857',
+    color: t.emeraldText,
     marginBottom: 2,
   },
   bookingQaItem: {
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: t.surface,
     padding: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: t.emeraldBorder,
   },
   bookingQaQuestion: {
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   bookingQaAnswer: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.text,
+    fontWeight: '600' as const,
+    color: t.text,
     marginTop: 2,
   },
   formBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.card,
+    alignSelf: 'flex-start' as const,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1595,53 +1612,56 @@ const styles = StyleSheet.create({
   },
   formBtnText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   trashBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    justifyContent: 'center',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
     padding: 24,
   },
   trashCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
     borderRadius: 16,
     padding: 16,
+    borderWidth: 1,
+    borderColor: t.borderStrong,
     gap: 10,
   },
   trashTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   trashHint: {
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
   },
   trashInput: {
     minHeight: 90,
+    backgroundColor: t.inputBg,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 10,
     padding: 10,
-    color: colors.text,
-    textAlignVertical: 'top',
+    color: t.text,
+    textAlignVertical: 'top' as const,
   },
   trashActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    flexDirection: 'row' as const,
+    justifyContent: 'flex-end' as const,
     gap: 16,
   },
   trashCancel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   trashSubmit: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#BE123C',
+    fontWeight: '700' as const,
+    color: t.rose,
   },
   trashSubmitDisabled: {
     opacity: 0.4,

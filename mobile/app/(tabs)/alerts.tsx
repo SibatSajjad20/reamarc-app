@@ -4,7 +4,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,7 +20,7 @@ import { useInbox } from '../../src/context/InboxContext';
 import { useAuth } from '../../src/context/AuthContext';
 import { canBroadcast as roleCanBroadcast } from '../../src/lib/roles';
 import { MenuButton } from '../../src/components/MenuButton';
-import { colors, useTheme } from '../../src/theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../../src/theme';
 import { isMissedAlert, relativeTime } from '../../src/ui/format';
 import { getClearedNotificationsCutoff, setClearedNotificationsCutoff } from '../../src/lib/secure';
 
@@ -37,15 +36,15 @@ type Item = {
   read?: boolean;
 };
 
-function getNotificationMeta(n: Item) {
+function getNotificationMeta(n: Item, theme: ThemeTokens) {
   const key = String(n.kind || 'custom').toLowerCase();
   if (key.startsWith('leave_')) {
     return {
       label: key === 'leave_lead_requested' ? 'Team Approval' : 'Leave Request',
       sender: n.sender_name || 'Leave Requests',
       icon: 'calendar-outline' as const,
-      color: colors.indigo,
-      bg: '#EEF2FF',
+      color: theme.primary,
+      bg: theme.indigoBg,
     };
   }
   if (key === 'late_checkin' || key === 'employee_late') {
@@ -53,8 +52,8 @@ function getNotificationMeta(n: Item) {
       label: 'Late',
       sender: 'Attendance System',
       icon: 'time-outline' as const,
-      color: colors.rose,
-      bg: '#FFF1F2',
+      color: theme.rose,
+      bg: theme.roseBg,
     };
   }
   if (key === 'attendance_check_in' || key === 'attendance_check_out' || key.includes('attendance_check')) {
@@ -62,8 +61,8 @@ function getNotificationMeta(n: Item) {
       label: 'Attendance',
       sender: 'Attendance System',
       icon: 'checkmark-circle-outline' as const,
-      color: colors.indigo,
-      bg: '#EEF2FF',
+      color: theme.primary,
+      bg: theme.indigoBg,
     };
   }
   if (key.includes('missed')) {
@@ -71,8 +70,8 @@ function getNotificationMeta(n: Item) {
       label: 'Missed Punch',
       sender: 'Attendance System',
       icon: 'warning-outline' as const,
-      color: colors.rose,
-      bg: '#FFF1F2',
+      color: theme.rose,
+      bg: theme.roseBg,
     };
   }
   if (key.includes('daily_log') || key.includes('log_reminder')) {
@@ -80,8 +79,8 @@ function getNotificationMeta(n: Item) {
       label: 'Daily Log',
       sender: 'Daily Log Reminder',
       icon: 'document-text-outline' as const,
-      color: colors.indigo,
-      bg: '#EEF2FF',
+      color: theme.primary,
+      bg: theme.indigoBg,
     };
   }
   if (key.includes('pre_shift') || key.includes('shift') || key.includes('checkout') || key.includes('reminder')) {
@@ -89,8 +88,8 @@ function getNotificationMeta(n: Item) {
       label: 'Reminder',
       sender: 'Automated Reminder',
       icon: 'alarm-outline' as const,
-      color: '#D97706',
-      bg: '#FFFBEB',
+      color: theme.amber,
+      bg: theme.amberBg,
     };
   }
 
@@ -99,8 +98,8 @@ function getNotificationMeta(n: Item) {
       label: 'Sales Pipeline',
       sender: 'Sales Lead Alert',
       icon: 'funnel-outline' as const,
-      color: '#059669',
-      bg: '#ECFDF5',
+      color: theme.emerald,
+      bg: theme.emeraldBg,
     };
   }
 
@@ -115,8 +114,8 @@ function getNotificationMeta(n: Item) {
     label: 'Announcement',
     sender: `From ${roleLabel}`,
     icon: 'megaphone-outline' as const,
-    color: colors.indigo,
-    bg: '#EEF2FF',
+    color: theme.primary,
+    bg: theme.indigoBg,
   };
 }
 
@@ -124,8 +123,8 @@ export default function AlertsScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { markAllRead, refreshUnread, rows, rowsKey } = useInbox();
-  // undefined until the saved clear-all cutoff is read, so cleared alerts never flash.
   const [cutoff, setCutoff] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -138,8 +137,6 @@ export default function AlertsScreen() {
 
   const canBroadcast = roleCanBroadcast(user);
 
-  // The list comes from the shared inbox fetch (same /mobile/notifications call that sets the badge),
-  // so this screen no longer downloads the list twice per refresh.
   const items = useMemo(() => {
     if (cutoff === undefined || !user || rowsKey !== `${user.id}:${user.company_id || ''}`) return [];
     return (rows as Item[]).filter((n) => !cutoff || !n.created_at || n.created_at > cutoff);
@@ -209,7 +206,7 @@ export default function AlertsScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.head}>
         <View style={styles.headTop}>
           <MenuButton />
@@ -222,20 +219,20 @@ export default function AlertsScreen() {
                 }}
                 style={styles.broadcastBtn}
               >
-                <Ionicons name="megaphone" size={13} color="#FFFFFF" />
+                <Ionicons name="megaphone" size={13} color={theme.onPrimary} />
                 <Text style={styles.broadcastBtnText}>Announce</Text>
               </Pressable>
             )}
             {items.length > 0 && (
               <Pressable onPress={handleClearAll} disabled={clearing} style={[styles.clearBtn, clearing && { opacity: 0.5 }]}>
-                <Ionicons name="trash-outline" size={13} color={colors.rose} />
+                <Ionicons name="trash-outline" size={13} color={theme.rose} />
                 <Text style={styles.clearText}>{clearing ? 'Clearing…' : 'Clear'}</Text>
               </Pressable>
             )}
           </View>
         </View>
-        <Text style={[styles.title, { color: theme.text }]}>{canBroadcast ? 'Broadcasts & Alerts' : 'Alerts'}</Text>
-        <Text style={[styles.muted, { color: theme.textMuted }]}>
+        <Text style={styles.title}>{canBroadcast ? 'Broadcasts & Alerts' : 'Alerts'}</Text>
+        <Text style={styles.muted}>
           {canBroadcast
             ? 'Company announcements, executive notices & team alerts.'
             : 'Stay updated with announcements and automated shift reminders.'}
@@ -243,25 +240,32 @@ export default function AlertsScreen() {
       </View>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(true)} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => load(true)}
+            tintColor={theme.primary}
+            colors={[theme.primarySolid]}
+          />
+        }
       >
         {items.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
-              <Ionicons name="notifications-outline" size={32} color={colors.indigo} />
+              <Ionicons name="notifications-outline" size={32} color={theme.primary} />
             </View>
             <Text style={styles.emptyTitle}>All caught up!</Text>
             <Text style={styles.emptyBody}>
               No new alerts or shift reminders. Company announcements and automated notices will appear here.
             </Text>
             <View style={styles.emptyStatusPill}>
-              <Ionicons name="sparkles" size={12} color="#059669" />
+              <Ionicons name="sparkles" size={12} color={theme.emerald} />
               <Text style={styles.emptyStatusText}>Inbox is clean & quiet</Text>
             </View>
           </View>
         ) : (
           items.map((n) => {
-            const meta = getNotificationMeta(n);
+            const meta = getNotificationMeta(n, theme);
             return (
               <View key={n.id} style={[styles.card, !n.read && styles.unread]}>
                 <View style={styles.cardHead}>
@@ -274,7 +278,7 @@ export default function AlertsScreen() {
                 <Text style={styles.cardTitle}>{n.title}</Text>
                 <Text style={styles.body}>{n.body}</Text>
                 <View style={styles.senderRow}>
-                  <Ionicons name="shield-outline" size={12} color={colors.muted} />
+                  <Ionicons name="shield-outline" size={12} color={theme.textMuted} />
                   <Text style={styles.senderText}>{meta.sender}</Text>
                 </View>
                 {isMissedAlert(n.kind) ? (
@@ -283,7 +287,7 @@ export default function AlertsScreen() {
                     onPress={() => router.push({ pathname: '/(tabs)/requests', params: { form: 'regularization' } })}
                   >
                     <Text style={styles.ctaText}>Submit Correction</Text>
-                    <Ionicons name="arrow-forward" size={14} color={colors.indigo} />
+                    <Ionicons name="arrow-forward" size={14} color={theme.primary} />
                   </Pressable>
                 ) : null}
                 {n.kind === 'crm_lead' || String(n.kind).includes('crm') ? (
@@ -299,7 +303,7 @@ export default function AlertsScreen() {
                     }}
                   >
                     <Text style={styles.ctaText}>Open in Sales Pipeline</Text>
-                    <Ionicons name="arrow-forward" size={14} color={colors.indigo} />
+                    <Ionicons name="arrow-forward" size={14} color={theme.primary} />
                   </Pressable>
                 ) : null}
                 {n.kind === 'daily_log_reminder' || String(n.kind).includes('daily_log') || String(n.kind).includes('log_reminder') ? (
@@ -315,7 +319,7 @@ export default function AlertsScreen() {
                     }}
                   >
                     <Text style={styles.ctaText}>Open Daily Log</Text>
-                    <Ionicons name="arrow-forward" size={14} color={colors.indigo} />
+                    <Ionicons name="arrow-forward" size={14} color={theme.primary} />
                   </Pressable>
                 ) : null}
               </View>
@@ -334,10 +338,7 @@ export default function AlertsScreen() {
           setBroadcastOpen(false);
         }}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.centerModalWrapper}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.centerModalWrapper}>
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
           <View style={styles.centerCard}>
             <View style={styles.modalHeaderRow}>
@@ -355,7 +356,7 @@ export default function AlertsScreen() {
                 hitSlop={12}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.slate} />
+                <Ionicons name="close" size={20} color={theme.slate} />
               </Pressable>
             </View>
 
@@ -364,7 +365,8 @@ export default function AlertsScreen() {
               <TextInput
                 style={styles.titleInput}
                 placeholder="e.g. Office Event / Important Announcement"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={bTitle}
                 onChangeText={setBTitle}
                 maxLength={100}
@@ -376,7 +378,8 @@ export default function AlertsScreen() {
               <TextInput
                 style={styles.centerInput}
                 placeholder="Write your announcement details here..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={bBody}
                 onChangeText={setBBody}
                 multiline
@@ -394,7 +397,7 @@ export default function AlertsScreen() {
               style={[
                 styles.modalSubmitBtn,
                 {
-                  backgroundColor: colors.indigo,
+                  backgroundColor: theme.primarySolid,
                   opacity: !bTitle.trim() || !bBody.trim() || sendingBroadcast ? 0.45 : 1,
                 },
               ]}
@@ -402,7 +405,7 @@ export default function AlertsScreen() {
               disabled={!bTitle.trim() || !bBody.trim() || sendingBroadcast}
             >
               {sendingBroadcast ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Send Push Broadcast</Text>
               )}
@@ -424,208 +427,229 @@ export default function AlertsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+const createStyles = (t: ThemeTokens) => ({
+  safe: { flex: 1, backgroundColor: t.bg },
   scroll: { paddingHorizontal: 16, paddingBottom: 140 },
   head: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
-  headTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  headActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, flexShrink: 1 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.text },
-  muted: { color: colors.muted, marginTop: 4, lineHeight: 18 },
+  headTop: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8 },
+  headActions: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'flex-end' as const,
+    gap: 6,
+    flexShrink: 1,
+  },
+  title: { fontSize: 26, fontWeight: '800' as const, color: t.text },
+  muted: { color: t.textMuted, marginTop: 4, lineHeight: 18 },
   clearBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: t.roseBorder,
   },
-  clearText: { color: colors.rose, fontWeight: '800', fontSize: 12 },
+  clearText: { color: t.rose, fontWeight: '800' as const, fontSize: 12 },
   card: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  unread: { borderColor: '#C7D2FE', backgroundColor: '#F8FAFF' },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
-  tagText: { fontWeight: '800', fontSize: 11 },
-  time: { color: colors.muted, fontSize: 12 },
-  cardTitle: { fontWeight: '800', color: colors.text, marginTop: 8, fontSize: 15 },
-  body: { marginTop: 6, color: colors.text, lineHeight: 20 },
-  senderRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
-  senderText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
-  cta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
-  ctaText: { color: colors.indigo, fontWeight: '800' },
+  unread: {
+    borderColor: t.indigoBorder,
+    backgroundColor: t.isDark ? t.surfaceElevated : t.indigoBg,
+  },
+  cardHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const },
+  tag: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  tagText: { fontWeight: '800' as const, fontSize: 11 },
+  time: { color: t.textMuted, fontSize: 12 },
+  cardTitle: { fontWeight: '800' as const, color: t.text, marginTop: 8, fontSize: 15 },
+  body: { marginTop: 6, color: t.text, lineHeight: 20 },
+  senderRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, marginTop: 10 },
+  senderText: { color: t.textMuted, fontSize: 11, fontWeight: '600' as const },
+  cta: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, marginTop: 12 },
+  ctaText: { color: t.primary, fontWeight: '800' as const },
   emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingVertical: 44,
     paddingHorizontal: 20,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     marginTop: 10,
   },
   emptyIconCircle: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#EEF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.indigoBg,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.indigoBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginBottom: 16,
   },
   emptyTitle: {
-    fontWeight: '800',
-    color: colors.text,
+    fontWeight: '800' as const,
+    color: t.text,
     fontSize: 18,
-    textAlign: 'center',
+    textAlign: 'center' as const,
   },
   emptyBody: {
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 6,
     fontSize: 13,
     lineHeight: 19,
-    textAlign: 'center',
+    textAlign: 'center' as const,
     maxWidth: 280,
   },
   emptyStatusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     marginTop: 18,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: t.emeraldBorder,
   },
   emptyStatusText: {
-    color: '#059669',
+    color: t.emerald,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   broadcastBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
   broadcastBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    color: t.onPrimary,
+    fontWeight: '800' as const,
     fontSize: 12,
   },
   centerModalWrapper: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 20,
   },
   backdropPressable: { ...StyleSheet.absoluteFill },
   centerCard: {
-    width: '100%',
+    width: '100%' as const,
     maxWidth: 400,
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
     borderRadius: 22,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.5 : 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 12,
   },
   modalHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 8,
     gap: 8,
   },
   modalTitle: {
-    fontWeight: '800',
+    fontWeight: '800' as const,
     fontSize: 16,
-    color: colors.text,
+    color: t.text,
   },
   modalSubtitle: {
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 4,
     fontSize: 13,
   },
   modalCloseBtn: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
     borderRadius: 999,
     padding: 4,
   },
   inputLabel: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.slate,
+    fontWeight: '700' as const,
+    color: t.slate,
     marginBottom: 4,
   },
   titleInput: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: colors.text,
-    backgroundColor: '#FAFAFA',
+    color: t.text,
+    backgroundColor: t.inputBg,
   },
   centerInput: {
     minHeight: 85,
     maxHeight: 130,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     padding: 12,
-    color: colors.text,
+    color: t.text,
     fontSize: 14,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: t.inputBg,
   },
   counter: {
-    alignSelf: 'flex-end',
-    color: colors.muted,
+    alignSelf: 'flex-end' as const,
+    color: t.textMuted,
     fontSize: 11,
     marginTop: 4,
   },
   broadcastErrorText: {
-    color: colors.rose,
+    color: t.rose,
     fontSize: 12,
-    fontWeight: '700',
-    textAlign: 'center',
+    fontWeight: '700' as const,
+    textAlign: 'center' as const,
     marginBottom: 8,
   },
   modalSubmitBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginTop: 4,
   },
   modalSubmitBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '800' as const,
   },
   cancelText: {
-    color: colors.muted,
-    textAlign: 'center',
-    fontWeight: '700',
+    color: t.textMuted,
+    textAlign: 'center' as const,
+    fontWeight: '700' as const,
     fontSize: 13,
   },
 });

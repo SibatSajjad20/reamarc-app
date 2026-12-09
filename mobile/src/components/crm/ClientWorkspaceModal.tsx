@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   Modal,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import type { CrmLead } from '../../types/crm';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 const SERVICES = [
   'Branding',
@@ -63,6 +62,8 @@ export const ClientWorkspaceModal: React.FC<ClientWorkspaceModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [name, setName] = useState('');
   const [services, setServices] = useState<string[]>([]);
   const [cycle, setCycle] = useState<'Retainer' | 'One-Time Project'>('Retainer');
@@ -157,7 +158,7 @@ export const ClientWorkspaceModal: React.FC<ClientWorkspaceModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
@@ -165,10 +166,10 @@ export const ClientWorkspaceModal: React.FC<ClientWorkspaceModalProps> = ({
               <Text style={styles.subtitle}>This registers the lead as an active client.</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <Ionicons name="close" size={22} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={styles.body} extraScrollHeight={40} extraBottomPadding={32}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <Field label="Client / brand name" value={name} onChangeText={setName} />
             <Text style={styles.label}>Services</Text>
@@ -224,12 +225,12 @@ export const ClientWorkspaceModal: React.FC<ClientWorkspaceModalProps> = ({
             <Field label="Billing name" value={billingName} onChangeText={setBillingName} />
             <Field label="Billing email" value={billingEmail} onChangeText={setBillingEmail} />
             <Field label="Billing phone" value={billingPhone} onChangeText={setBillingPhone} />
-          </ScrollView>
+          </KeyboardAwareScrollView>
           <TouchableOpacity style={styles.save} onPress={() => void save()} disabled={saving}>
             <Text style={styles.saveText}>{saving ? 'Creating…' : 'Create workspace'}</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
@@ -244,19 +245,24 @@ const Field = ({
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
-}) => (
-  <View style={{ marginBottom: 10 }}>
-    <Text style={styles.label}>{label}</Text>
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor={colors.muted}
-      style={styles.input}
-      autoCapitalize="none"
-    />
-  </View>
-);
+}) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textMuted}
+        keyboardAppearance={theme.isDark ? 'dark' : 'light'}
+        style={styles.input}
+        autoCapitalize="none"
+      />
+    </View>
+  );
+};
 
 const Choice = ({
   options,
@@ -266,77 +272,82 @@ const Choice = ({
   options: string[];
   value: string;
   onChange: (value: string) => void;
-}) => (
-  <View style={styles.chips}>
-    {options.map((option) => {
-      const on = option === value;
-      return (
-        <TouchableOpacity
-          key={option}
-          style={[styles.chip, on ? styles.chipOn : null]}
-          onPress={() => onChange(option)}
-        >
-          <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>{option}</Text>
-        </TouchableOpacity>
-      );
-    })}
-  </View>
-);
+}) => {
+  const styles = useThemedStyles(createStyles);
+  return (
+    <View style={styles.chips}>
+      {options.map((option) => {
+        const on = option === value;
+        return (
+          <TouchableOpacity
+            key={option}
+            style={[styles.chip, on ? styles.chipOn : null]}
+            onPress={() => onChange(option)}
+          >
+            <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>{option}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+};
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '92%',
+    maxHeight: '92%' as const,
     paddingBottom: 16,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 8,
     gap: 12,
   },
-  title: { fontSize: 18, fontWeight: '800', color: colors.text },
-  subtitle: { marginTop: 2, fontSize: 12, color: colors.muted },
+  title: { fontSize: 18, fontWeight: '800' as const, color: t.text },
+  subtitle: { marginTop: 2, fontSize: 12, color: t.textMuted },
   body: { paddingHorizontal: 20, paddingBottom: 12 },
-  label: { fontSize: 12, fontWeight: '700', color: colors.slate, marginBottom: 6 },
+  label: { fontSize: 12, fontWeight: '700' as const, color: t.slate, marginBottom: 6 },
   input: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     paddingHorizontal: 12,
     height: 42,
-    color: colors.text,
-    backgroundColor: colors.bg,
+    color: t.text,
+    backgroundColor: t.inputBg,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  chips: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginBottom: 12 },
   chip: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
   },
-  chipOn: { backgroundColor: '#EEF2FF', borderColor: '#C7D2FE' },
-  chipText: { fontSize: 12, color: colors.slate, fontWeight: '600' },
-  chipTextOn: { color: colors.indigo },
-  error: { color: colors.rose, fontSize: 13, marginBottom: 10 },
+  chipOn: { backgroundColor: t.indigoBg, borderColor: t.indigoBorder },
+  chipText: { fontSize: 12, color: t.slate, fontWeight: '600' as const },
+  chipTextOn: { color: t.primary },
+  error: { color: t.rose, fontSize: 13, marginBottom: 10 },
   save: {
     marginHorizontal: 20,
     marginTop: 8,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     borderRadius: 14,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 14,
   },
-  saveText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  saveText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 15 },
 });

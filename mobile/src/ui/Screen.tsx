@@ -44,6 +44,8 @@ export const Screen: React.FC<ScreenProps> = ({
       {scrollable ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={[styles.scrollContent, { paddingBottom: tabOffset }, contentContainerStyle]}
         >
           {children}

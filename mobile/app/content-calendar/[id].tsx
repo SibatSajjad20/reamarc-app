@@ -5,16 +5,18 @@ import {
   Pressable,
   ScrollView,
   Share,
-  StyleSheet,
   Text,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, Copy, ExternalLink, RotateCcw, Share2, Undo2 } from 'lucide-react-native';
 import { api } from '../../src/lib/api';
 import { invalidateModuleCache } from '../../src/lib/moduleCache';
 import { isGenericFileIcon } from '../../src/lib/mediaUrl';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { AuthImage } from '../../src/ui/AuthImage';
 import { Card } from '../../src/ui/Card';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
@@ -76,6 +78,7 @@ export default function ContentCalendarDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const tabOffset = useTabBarOffset();
   const [item, setItem] = useState<ContentCalendarDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,10 +155,10 @@ export default function ContentCalendarDetailScreen() {
   };
 
   const actionColors = (tone: 'primary' | 'muted' | 'success' | 'warn') => {
-    if (tone === 'primary') return { bg: '#EEF2FF', fg: '#4338CA', border: '#C7D2FE', icon: Check };
-    if (tone === 'success') return { bg: '#ECFDF5', fg: '#047857', border: '#A7F3D0', icon: Check };
-    if (tone === 'warn') return { bg: '#FFF7ED', fg: '#C2410C', border: '#FED7AA', icon: RotateCcw };
-    return { bg: '#F8FAFC', fg: '#475569', border: '#E2E8F0', icon: Undo2 };
+    if (tone === 'primary') return { bg: theme.indigoBg, fg: theme.indigoText, border: theme.indigoBorder, icon: Check };
+    if (tone === 'success') return { bg: theme.emeraldBg, fg: theme.emeraldText, border: theme.emeraldBorder, icon: Check };
+    if (tone === 'warn') return { bg: theme.amberBg, fg: theme.amberText, border: theme.amberBorder, icon: RotateCcw };
+    return { bg: theme.surfaceSunken, fg: theme.textMuted, border: theme.border, icon: Undo2 };
   };
 
   if (loading && !item) {
@@ -170,7 +173,7 @@ export default function ContentCalendarDetailScreen() {
     return (
       <View style={[styles.center, { backgroundColor: theme.bg }]}>
         <Text style={{ color: theme.textMuted }}>Brief not found.</Text>
-        <Pressable style={[styles.backBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
+        <Pressable style={[styles.backBtn, { backgroundColor: theme.primarySolid }]} onPress={() => router.back()}>
           <Text style={styles.backBtnText}>Go back</Text>
         </Pressable>
       </View>
@@ -187,13 +190,13 @@ export default function ContentCalendarDetailScreen() {
       <Text style={[styles.serial, { color: theme.textMuted }]}>{item.serial || 'BRIEF'}</Text>
       <Text style={[styles.title, { color: theme.text }]}>{item.content_concept}</Text>
       <View style={styles.pills}>
-        <View style={[styles.pill, { backgroundColor: theme.primaryLight }]}>
-          <Text style={[styles.pillText, { color: theme.primary }]} numberOfLines={1}>
+        <View style={[styles.pill, { backgroundColor: theme.indigoBg }]}>
+          <Text style={[styles.pillText, { color: theme.indigoText }]} numberOfLines={1}>
             {item.stage}
           </Text>
         </View>
         {item.creative_category ? (
-          <View style={[styles.pill, { backgroundColor: theme.bgSubtle }]}>
+          <View style={[styles.pill, { backgroundColor: theme.surfaceSunken }]}>
             <Text style={[styles.pillText, { color: theme.textMuted }]} numberOfLines={1}>
               {item.creative_category}
             </Text>
@@ -244,7 +247,7 @@ export default function ContentCalendarDetailScreen() {
                   },
                 ]}
               >
-                <View style={[styles.actionIcon, { backgroundColor: '#ffffff' }]}>
+                <View style={[styles.actionIcon, { backgroundColor: theme.surface }]}>
                   <Icon size={16} color={tone.fg} />
                 </View>
                 <View style={styles.actionCopy}>
@@ -258,10 +261,10 @@ export default function ContentCalendarDetailScreen() {
         {item.share_token ? (
           <Pressable
             onPress={handleShareReview}
-            style={[styles.shareBtn, { borderColor: '#DDD6FE', backgroundColor: '#F5F3FF' }]}
+            style={[styles.shareBtn, { borderColor: theme.violetBorder, backgroundColor: theme.violetBg }]}
           >
-            <Share2 size={16} color={theme.primary} />
-            <Text style={[styles.shareBtnText, { color: theme.primary }]} numberOfLines={1}>
+            <Share2 size={16} color={theme.violet} />
+            <Text style={[styles.shareBtnText, { color: theme.violetText }]} numberOfLines={1}>
               Share client review link
             </Text>
           </Pressable>
@@ -283,7 +286,7 @@ export default function ContentCalendarDetailScreen() {
                   onPress={() => {
                     if (openUrl) void Linking.openURL(openUrl.startsWith('http') ? openUrl : `https://${openUrl}`);
                   }}
-                  style={[styles.assetRow, { borderColor: theme.border, backgroundColor: theme.bgSubtle }]}
+                  style={[styles.assetRow, { borderColor: theme.border, backgroundColor: theme.surfaceSunken }]}
                 >
                   <AuthImage uri={preview} width={200} style={styles.assetThumb} wrapStyle={styles.assetThumb} />
                   <View style={styles.assetInfo}>
@@ -346,73 +349,74 @@ export default function ContentCalendarDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  pad: { padding: 16, gap: 12 },
-  serial: { fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
-  title: { fontSize: 22, fontWeight: '700', lineHeight: 28, letterSpacing: -0.3 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: '100%' },
-  pillText: { fontSize: 12, fontWeight: '600' },
-  card: { padding: 16 },
-  label: { fontSize: 12, fontWeight: '500', marginBottom: 4 },
-  value: { fontSize: 15, fontWeight: '600' },
-  datesRow: { flexDirection: 'row', gap: 16, marginTop: 14 },
-  dateCol: { flex: 1, minWidth: 0 },
-  metaLine: { marginTop: 12, fontSize: 12, fontWeight: '500' },
-  section: { fontSize: 16, fontWeight: '600', marginBottom: 6 },
-  hint: { fontSize: 13, fontWeight: '400', marginBottom: 12 },
-  workflowList: { gap: 8 },
-  actionBtn: {
-    width: '100%',
-    minHeight: 56,
-    borderRadius: 14,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 12,
-  },
-  actionIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionCopy: { flex: 1, minWidth: 0 },
-  actionBtnText: { fontSize: 14, fontWeight: '600' },
-  actionHint: { fontSize: 12, fontWeight: '400', marginTop: 2 },
-  shareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 14,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    marginTop: 8,
-  },
-  shareBtnText: { fontSize: 13, fontWeight: '600' },
-  assets: { gap: 8, marginTop: 4 },
-  assetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 8,
-  },
-  assetThumb: { width: 52, height: 52, borderRadius: 8, overflow: 'hidden' },
-  assetInfo: { flex: 1, minWidth: 0 },
-  assetName: { fontSize: 14, fontWeight: '600' },
-  assetKind: { fontSize: 12, fontWeight: '500', marginTop: 2 },
-  captionsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  copyBtnText: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  backBtn: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 8 },
-  backBtnText: { color: '#ffffff', fontWeight: '700' },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    pad: { padding: 16, gap: 12 },
+    serial: { fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
+    title: { fontSize: 22, fontWeight: '700', lineHeight: 28, letterSpacing: -0.3 },
+    pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+    pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: '100%' },
+    pillText: { fontSize: 12, fontWeight: '600' },
+    card: { padding: 16 },
+    label: { fontSize: 12, fontWeight: '500', marginBottom: 4 },
+    value: { fontSize: 15, fontWeight: '600' },
+    datesRow: { flexDirection: 'row', gap: 16, marginTop: 14 },
+    dateCol: { flex: 1, minWidth: 0 },
+    metaLine: { marginTop: 12, fontSize: 12, fontWeight: '500' },
+    section: { fontSize: 16, fontWeight: '600', marginBottom: 6 },
+    hint: { fontSize: 13, fontWeight: '400', marginBottom: 12 },
+    workflowList: { gap: 8 },
+    actionBtn: {
+      width: '100%',
+      minHeight: 56,
+      borderRadius: 14,
+      borderWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      gap: 12,
+    },
+    actionIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionCopy: { flex: 1, minWidth: 0 },
+    actionBtnText: { fontSize: 14, fontWeight: '600' },
+    actionHint: { fontSize: 12, fontWeight: '400', marginTop: 2 },
+    shareBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderRadius: 14,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      marginTop: 8,
+    },
+    shareBtnText: { fontSize: 13, fontWeight: '600' },
+    assets: { gap: 8, marginTop: 4 },
+    assetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 8,
+    },
+    assetThumb: { width: 52, height: 52, borderRadius: 8, overflow: 'hidden' },
+    assetInfo: { flex: 1, minWidth: 0 },
+    assetName: { fontSize: 14, fontWeight: '600' },
+    assetKind: { fontSize: 12, fontWeight: '500', marginTop: 2 },
+    captionsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    copyBtnText: { fontSize: 13, fontWeight: '600' },
+    body: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+    backBtn: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 8 },
+    backBtnText: { color: t.onPrimary, fontWeight: '700' },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

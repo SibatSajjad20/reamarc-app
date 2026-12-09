@@ -4,9 +4,11 @@ import {
   Linking,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -29,7 +31,7 @@ import {
 } from 'lucide-react-native';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { Card } from '../../src/ui/Card';
 import { PressScale } from '../../src/ui/motion';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
@@ -74,6 +76,7 @@ export default function WebsiteProjectDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const [project, setProject] = useState<WebsiteProjectDetail | null>(null);
   const [gates, setGates] = useState<WebsiteGate[]>([]);
@@ -123,26 +126,30 @@ export default function WebsiteProjectDetailScreen() {
 
   const renderGateStatusBadge = (status: string) => {
     const s = (status || 'draft').toLowerCase();
-    let bg = '#F1F5F9';
-    let text = '#64748B';
+    let bg = theme.neutralBg;
+    let border = theme.neutralBorder;
+    let text = theme.textMuted;
     let label = 'Draft';
 
     if (s === 'approved') {
-      bg = '#DCFCE7';
-      text = '#166534';
+      bg = theme.emeraldBg;
+      border = theme.emeraldBorder;
+      text = theme.emeraldText;
       label = 'Approved';
     } else if (s === 'in_review') {
-      bg = '#FEF3C7';
-      text = '#92400E';
+      bg = theme.amberBg;
+      border = theme.amberBorder;
+      text = theme.amberText;
       label = 'In Review';
     } else if (s === 'changes_requested') {
-      bg = '#FFE4E6';
-      text = '#9F1239';
+      bg = theme.roseBg;
+      border = theme.roseBorder;
+      text = theme.roseText;
       label = 'Changes Req.';
     }
 
     return (
-      <View style={[styles.badge, { backgroundColor: bg }]}>
+      <View style={[styles.badge, { backgroundColor: bg, borderColor: border }]}>
         <Text style={[styles.badgeText, { color: text }]}>{label}</Text>
       </View>
     );
@@ -161,7 +168,7 @@ export default function WebsiteProjectDetailScreen() {
       <View style={[styles.centerContainer, { backgroundColor: theme.bg }]}>
         <Text style={[styles.emptyTitle, { color: theme.text }]}>Project Not Found</Text>
         <Pressable
-          style={[styles.backBtn, { backgroundColor: theme.primary }]}
+          style={[styles.backBtn, { backgroundColor: theme.primarySolid }]}
           onPress={() => router.back()}
         >
           <Text style={styles.backBtnText}>Return to Projects</Text>
@@ -185,8 +192,8 @@ export default function WebsiteProjectDetailScreen() {
               {project.client_name}
             </Text>
           </View>
-          <View style={[styles.badge, { backgroundColor: theme.primaryLight }]}>
-            <Text style={[styles.badgeText, { color: theme.primaryDark }]}>
+          <View style={[styles.badge, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}>
+            <Text style={[styles.badgeText, { color: theme.indigoText }]}>
               {project.stage.replace('_', ' ').toUpperCase()}
             </Text>
           </View>
@@ -223,7 +230,7 @@ export default function WebsiteProjectDetailScreen() {
         <View style={styles.sitesRow}>
           {project.staging_url ? (
             <Pressable
-              style={[styles.siteBtn, { backgroundColor: theme.bgSubtle }]}
+              style={[styles.siteBtn, { backgroundColor: theme.surfaceSunken }]}
               onPress={() => handleOpenUrl(project.staging_url)}
             >
               <Globe size={14} color={theme.primary} />
@@ -234,22 +241,22 @@ export default function WebsiteProjectDetailScreen() {
 
           {project.live_url ? (
             <Pressable
-              style={[styles.siteBtn, { backgroundColor: '#ECFDF5' }]}
+              style={[styles.siteBtn, { backgroundColor: theme.emeraldBg }]}
               onPress={() => handleOpenUrl(project.live_url)}
             >
-              <ArrowUpRight size={14} color="#059669" />
-              <Text style={[styles.siteBtnText, { color: '#059669' }]}>Open Production Site</Text>
+              <ArrowUpRight size={14} color={theme.emerald} />
+              <Text style={[styles.siteBtnText, { color: theme.emerald }]}>Open Production Site</Text>
             </Pressable>
           ) : null}
         </View>
       </Card>
 
       {/* Segmented Tab: Gates vs Tasks */}
-      <View style={[styles.segmentContainer, { backgroundColor: theme.isDark ? '#27272a' : '#F1F5F9' }]}>
+      <View style={styles.segmentContainer}>
         <Pressable
           style={[
             styles.segmentTab,
-            activeTab === 'gates' && [styles.segmentTabActive, { backgroundColor: theme.surface }],
+            activeTab === 'gates' && styles.segmentTabActive,
           ]}
           onPress={() => setActiveTab('gates')}
         >
@@ -267,7 +274,7 @@ export default function WebsiteProjectDetailScreen() {
         <Pressable
           style={[
             styles.segmentTab,
-            activeTab === 'tasks' && [styles.segmentTabActive, { backgroundColor: theme.surface }],
+            activeTab === 'tasks' && styles.segmentTabActive,
           ]}
           onPress={() => setActiveTab('tasks')}
         >
@@ -295,7 +302,7 @@ export default function WebsiteProjectDetailScreen() {
             {gates.map((g, idx) => (
               <View
                 key={g.id || idx}
-                style={[styles.gateItem, { borderColor: theme.border, backgroundColor: theme.bgSubtle }]}
+                style={[styles.gateItem, { borderColor: theme.border, backgroundColor: theme.surfaceSunken }]}
               >
                 <View style={styles.gateLeft}>
                   <View style={styles.gateNumber}>
@@ -322,9 +329,9 @@ export default function WebsiteProjectDetailScreen() {
                 setOpenTask(null);
                 setFormOpen(true);
               }}
-              style={[styles.addTaskBtn, { backgroundColor: theme.primary }]}
+              style={[styles.addTaskBtn, { backgroundColor: theme.primarySolid }]}
             >
-              <Plus size={16} color="#fff" />
+              <Plus size={16} color={theme.onPrimary} />
               <Text style={styles.addTaskBtnText}>Add task</Text>
             </Pressable>
           ) : null}
@@ -338,10 +345,8 @@ export default function WebsiteProjectDetailScreen() {
                     styles.taskKindPill,
                     {
                       backgroundColor: isSelected
-                        ? theme.primary
-                        : theme.isDark
-                        ? '#27272a'
-                        : '#F1F5F9',
+                        ? theme.primarySolid
+                        : theme.surfaceSunken,
                     },
                   ]}
                   onPress={() => setTaskKindFilter(kind)}
@@ -349,7 +354,7 @@ export default function WebsiteProjectDetailScreen() {
                   <Text
                     style={[
                       styles.taskKindPillText,
-                      { color: isSelected ? '#ffffff' : theme.textMuted },
+                      { color: isSelected ? theme.onPrimary : theme.textMuted },
                     ]}
                   >
                     {kind.toUpperCase()}
@@ -379,9 +384,9 @@ export default function WebsiteProjectDetailScreen() {
                   >
                     <View style={styles.taskCheckbox}>
                       {isCompleted ? (
-                        <CheckCircle2 size={20} color="#059669" />
+                        <CheckCircle2 size={20} color={theme.emerald} />
                       ) : (
-                        <Circle size={20} color={theme.border} />
+                        <Circle size={20} color={theme.borderStrong} />
                       )}
                     </View>
 
@@ -405,17 +410,17 @@ export default function WebsiteProjectDetailScreen() {
                             {
                               backgroundColor:
                                 t.kind === 'bug'
-                                  ? '#FFE4E6'
+                                  ? theme.roseBg
                                   : t.kind === 'revision'
-                                  ? '#FEF3C7'
-                                  : theme.bgSubtle,
+                                  ? theme.amberBg
+                                  : theme.surfaceSunken,
                             },
                           ]}
                         >
                           {t.kind === 'bug' ? (
-                            <Bug size={10} color="#9F1239" />
+                            <Bug size={10} color={theme.roseText} />
                           ) : (
-                            <GitPullRequest size={10} color={theme.textMuted} />
+                            <GitPullRequest size={10} color={t.kind === 'revision' ? theme.amberText : theme.textMuted} />
                           )}
                           <Text
                             style={[
@@ -423,9 +428,9 @@ export default function WebsiteProjectDetailScreen() {
                               {
                                 color:
                                   t.kind === 'bug'
-                                    ? '#9F1239'
+                                    ? theme.roseText
                                     : t.kind === 'revision'
-                                    ? '#92400E'
+                                    ? theme.amberText
                                     : theme.textMuted,
                               },
                             ]}
@@ -479,123 +484,126 @@ export default function WebsiteProjectDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  pad: { padding: 16, paddingBottom: 100, gap: 12 },
-  card: { padding: 16, borderRadius: 16 },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  projectName: { fontSize: 18, fontWeight: '600' },
-  clientSub: { fontSize: 13, fontWeight: '400', marginTop: 2 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexShrink: 0 },
-  badgeText: { fontSize: 11, fontWeight: '600' },
-  descriptionText: { fontSize: 13, lineHeight: 19, marginTop: 10, fontWeight: '400' },
-  metaGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, paddingTop: 12, marginTop: 12, gap: 16 },
-  metaCol: { flexGrow: 1, flexBasis: '40%', minWidth: 0 },
-  metaLabel: { fontSize: 11, fontWeight: '500' },
-  metaVal: { fontSize: 13, fontWeight: '600', marginTop: 2 },
-  sitesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  siteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  siteBtnText: { fontSize: 12, fontWeight: '600' },
-  segmentContainer: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    padding: 3,
-    gap: 4,
-  },
-  segmentTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    gap: 6,
-    borderRadius: 10,
-    minWidth: 0,
-  },
-  segmentTabActive: {
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  segmentLabel: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  sectionTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
-  sectionDesc: { fontSize: 12, lineHeight: 17, marginBottom: 12, fontWeight: '400' },
-  gatesList: { gap: 10 },
-  gateItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 10,
-  },
-  gateLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  gateNumber: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#EEF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 1,
-  },
-  gateNumText: { fontSize: 12, fontWeight: '600' },
-  gateName: { fontSize: 13, fontWeight: '600' },
-  gateStage: { fontSize: 11, marginTop: 2, fontWeight: '400' },
-  taskFilterRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  taskKindPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  taskKindPillText: { fontSize: 11, fontWeight: '600' },
-  tasksList: { gap: 8 },
-  taskItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 10,
-  },
-  taskCheckbox: { width: 24, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  taskContent: { flex: 1, minWidth: 0 },
-  taskTitle: { fontSize: 14, fontWeight: '500' },
-  taskMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
-  kindBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  kindBadgeText: { fontSize: 10, fontWeight: '600' },
-  assigneePill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  assigneeText: { fontSize: 11 },
-  taskDueDate: { fontSize: 11 },
-  emptyTasks: { textAlign: 'center', paddingVertical: 20, fontSize: 13 },
-  addTaskBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 10,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  addTaskBtnText: { color: '#ffffff', fontWeight: '600', fontSize: 13 },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
-  loadingText: { fontSize: 14 },
-  emptyTitle: { fontSize: 18, fontWeight: '700' },
-  backBtn: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, marginTop: 10 },
-  backBtnText: { color: '#ffffff', fontWeight: '700' },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: { flex: 1 },
+    pad: { padding: 16, paddingBottom: 100, gap: 12 },
+    card: { padding: 16, borderRadius: 16 },
+    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+    projectName: { fontSize: 18, fontWeight: '600' },
+    clientSub: { fontSize: 13, fontWeight: '400', marginTop: 2 },
+    badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, flexShrink: 0 },
+    badgeText: { fontSize: 11, fontWeight: '600' },
+    descriptionText: { fontSize: 13, lineHeight: 19, marginTop: 10, fontWeight: '400' },
+    metaGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, paddingTop: 12, marginTop: 12, gap: 16 },
+    metaCol: { flexGrow: 1, flexBasis: '40%', minWidth: 0 },
+    metaLabel: { fontSize: 11, fontWeight: '500' },
+    metaVal: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+    sitesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+    siteBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+    },
+    siteBtnText: { fontSize: 12, fontWeight: '600' },
+    segmentContainer: {
+      flexDirection: 'row',
+      borderRadius: 12,
+      padding: 3,
+      gap: 4,
+      backgroundColor: t.surfaceSunken,
+    },
+    segmentTab: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      paddingHorizontal: 6,
+      gap: 6,
+      borderRadius: 10,
+      minWidth: 0,
+    },
+    segmentTabActive: {
+      backgroundColor: t.surface,
+      shadowColor: t.shadowColor,
+      shadowOpacity: 0.08,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
+    },
+    segmentLabel: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
+    sectionTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+    sectionDesc: { fontSize: 12, lineHeight: 17, marginBottom: 12, fontWeight: '400' },
+    gatesList: { gap: 10 },
+    gateItem: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+      gap: 10,
+    },
+    gateLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    gateNumber: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: t.indigoBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+      marginTop: 1,
+    },
+    gateNumText: { fontSize: 12, fontWeight: '600' },
+    gateName: { fontSize: 13, fontWeight: '600' },
+    gateStage: { fontSize: 11, marginTop: 2, fontWeight: '400' },
+    taskFilterRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+    taskKindPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
+    taskKindPillText: { fontSize: 11, fontWeight: '600' },
+    tasksList: { gap: 8 },
+    taskItem: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+      gap: 10,
+    },
+    taskCheckbox: { width: 24, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+    taskContent: { flex: 1, minWidth: 0 },
+    taskTitle: { fontSize: 14, fontWeight: '500' },
+    taskMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
+    kindBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4,
+    },
+    kindBadgeText: { fontSize: 10, fontWeight: '600' },
+    assigneePill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    assigneeText: { fontSize: 11 },
+    taskDueDate: { fontSize: 11 },
+    emptyTasks: { textAlign: 'center', paddingVertical: 20, fontSize: 13 },
+    addTaskBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      borderRadius: 10,
+      paddingVertical: 10,
+      marginBottom: 12,
+    },
+    addTaskBtnText: { color: t.onPrimary, fontWeight: '600', fontSize: 13 },
+    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
+    loadingText: { fontSize: 14 },
+    emptyTitle: { fontSize: 18, fontWeight: '700' },
+    backBtn: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, marginTop: 10 },
+    backBtnText: { color: t.onPrimary, fontWeight: '700' },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

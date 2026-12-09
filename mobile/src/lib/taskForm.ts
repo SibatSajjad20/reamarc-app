@@ -190,14 +190,50 @@ export function stageLabel(status?: string): string {
 
 export function stageTone(
   status?: string,
-  theme?: { isDark?: boolean; text?: string; textMuted?: string },
+  theme?: {
+    isDark?: boolean;
+    text?: string;
+    textMuted?: string;
+    emerald?: string;
+    emeraldBg?: string;
+    amber?: string;
+    amberBg?: string;
+    primary?: string;
+    indigoBg?: string;
+    rose?: string;
+    roseBg?: string;
+    neutralBg?: string;
+  },
 ): { bg: string; color: string } {
   const s = String(status || '').toLowerCase();
-  if (s === 'completed') return { bg: '#ECFDF5', color: '#059669' };
-  if (s === 'review' || s === 'in_review') return { bg: '#FEF3C7', color: '#B45309' };
-  if (s === 'in_progress') return { bg: '#EEF2FF', color: '#4338CA' };
-  if (s === 'cancelled') return { bg: '#FFF1F2', color: '#E11D48' };
-  return { bg: theme?.isDark ? '#27272a' : '#F1F5F9', color: theme?.textMuted || '#6B7280' };
+  if (s === 'completed') {
+    return {
+      bg: theme?.emeraldBg || (theme?.isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5'),
+      color: theme?.emerald || (theme?.isDark ? '#34D399' : '#059669'),
+    };
+  }
+  if (s === 'review' || s === 'in_review') {
+    return {
+      bg: theme?.amberBg || (theme?.isDark ? 'rgba(245, 158, 11, 0.14)' : '#FEF3C7'),
+      color: theme?.amber || (theme?.isDark ? '#FBBF24' : '#B45309'),
+    };
+  }
+  if (s === 'in_progress') {
+    return {
+      bg: theme?.indigoBg || (theme?.isDark ? 'rgba(99, 102, 241, 0.15)' : '#EEF2FF'),
+      color: theme?.primary || (theme?.isDark ? '#93A3FF' : '#4338CA'),
+    };
+  }
+  if (s === 'cancelled') {
+    return {
+      bg: theme?.roseBg || (theme?.isDark ? 'rgba(244, 63, 94, 0.14)' : '#FFF1F2'),
+      color: theme?.rose || (theme?.isDark ? '#FB7185' : '#E11D48'),
+    };
+  }
+  return {
+    bg: theme?.neutralBg || (theme?.isDark ? '#1E2433' : '#F1F5F9'),
+    color: theme?.textMuted || '#6B7280',
+  };
 }
 
 function normalizeStatus(raw: string | undefined): TaskStatus {

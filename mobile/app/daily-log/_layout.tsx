@@ -3,7 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useAuth } from '../../src/context/AuthContext';
 import { canAccessDailyLog, isDailyLogTracked } from '../../src/lib/roles';
 import { resolveTabs } from '../../src/lib/tabResolver';
-import { colors, useTheme } from '../../src/theme';
+import { useTheme } from '../../src/theme';
 import { APP_FONT } from '../../src/theme/typography';
 
 export default function DailyLogLayout() {
@@ -26,7 +26,7 @@ export default function DailyLogLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerTintColor: colors.indigo,
+        headerTintColor: theme.primary,
         headerTitleStyle: { fontFamily: APP_FONT.semibold, color: theme.text },
         headerStyle: { backgroundColor: theme.bg },
         headerShadowVisible: false,

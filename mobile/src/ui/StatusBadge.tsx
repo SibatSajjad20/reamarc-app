@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 export function StatusBadge({
   status,
@@ -9,23 +9,34 @@ export function StatusBadge({
   status?: string | null;
   clarified?: boolean;
 }) {
+  const theme = useTheme();
   const value = String(status || 'pending').toLowerCase();
   const tone =
     clarified && value === 'pending'
-      ? { bg: '#ECFDF5', fg: colors.emerald, label: 'Clarified' }
+      ? { bg: theme.emeraldBg, border: theme.emeraldBorder, fg: theme.emerald, label: 'Clarified' }
       : value === 'approved'
-        ? { bg: '#ECFDF5', fg: colors.emerald, label: 'Approved' }
+        ? { bg: theme.emeraldBg, border: theme.emeraldBorder, fg: theme.emerald, label: 'Approved' }
         : value === 'rejected'
-          ? { bg: '#FFF1F2', fg: colors.rose, label: 'Rejected' }
+          ? { bg: theme.roseBg, border: theme.roseBorder, fg: theme.rose, label: 'Rejected' }
           : value === 'appealed'
-            ? { bg: '#F3E8FF', fg: '#7C3AED', label: 'Appealed' }
+            ? { bg: theme.violetBg, border: theme.violetBorder, fg: theme.violet, label: 'Appealed' }
             : value === 'needs_info'
-              ? { bg: '#EFF6FF', fg: '#2563EB', label: 'Needs Info' }
+              ? { bg: theme.infoBg, border: theme.infoBorder, fg: theme.info, label: 'Needs Info' }
               : value === 'cancelled'
-                ? { bg: '#F4F4F5', fg: '#71717A', label: 'Cancelled' }
-                : { bg: '#FFFBEB', fg: colors.amber, label: 'Pending' };
+                ? { bg: theme.neutralBg, border: theme.neutralBorder, fg: theme.textMuted, label: 'Cancelled' }
+                : { bg: theme.amberBg, border: theme.amberBorder, fg: theme.amber, label: 'Pending' };
+
   return (
-    <View style={[styles.badge, { backgroundColor: tone.bg }]}>
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor: tone.bg,
+          borderColor: theme.isDark ? tone.border : 'transparent',
+          borderWidth: theme.isDark ? 1 : 0,
+        },
+      ]}
+    >
       <Text style={[styles.text, { color: tone.fg }]}>{tone.label}</Text>
     </View>
   );

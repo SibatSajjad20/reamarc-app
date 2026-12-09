@@ -3,17 +3,19 @@ import {
   ActivityIndicator,
   Animated,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 import {
   AlertCircle,
   Building2,
@@ -28,7 +30,7 @@ import {
   Timer,
   X,
 } from 'lucide-react-native';
-import { useTheme } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { getModuleCache, setModuleCache } from '../../lib/moduleCache';
 import { SelectField } from '../../ui/SelectField';
 import {
@@ -136,6 +138,7 @@ function CalendarModal({
   onSelect: (iso: string) => void;
 }) {
   const theme = useTheme();
+  const calStyles = useThemedStyles(createCalStyles);
   const selected = value ? parseIso(value) : null;
   const [cursor, setCursor] = useState(() => (selected ? new Date(selected) : new Date()));
 
@@ -173,10 +176,10 @@ function CalendarModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={calStyles.sheetRoot}>
         <Pressable style={calStyles.sheetFlex} onPress={onClose} />
-        <View style={[calStyles.calSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={[calStyles.calSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong }]}>
           <View style={[calStyles.calHead, { borderBottomColor: theme.border }]}>
             <Text style={[calStyles.calTitle, { color: theme.text }]}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={[calStyles.iconBtn, { backgroundColor: theme.bgSubtle }]}>
+            <Pressable onPress={onClose} hitSlop={10} style={[calStyles.iconBtn, { backgroundColor: theme.surfaceSunken }]}>
               <X size={16} color={theme.textMuted} />
             </Pressable>
           </View>
@@ -184,7 +187,7 @@ function CalendarModal({
           <View style={calStyles.calNav}>
             <Pressable
               onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-              style={[calStyles.navBtn, { backgroundColor: theme.bgSubtle }]}
+              style={[calStyles.navBtn, { backgroundColor: theme.surfaceSunken }]}
               hitSlop={8}
             >
               <ChevronLeft size={18} color={theme.text} />
@@ -192,7 +195,7 @@ function CalendarModal({
             <Text style={[calStyles.monthLabel, { color: theme.text }]}>{monthLabel}</Text>
             <Pressable
               onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-              style={[calStyles.navBtn, { backgroundColor: theme.bgSubtle }]}
+              style={[calStyles.navBtn, { backgroundColor: theme.surfaceSunken }]}
               hitSlop={8}
             >
               <ChevronRight size={18} color={theme.text} />
@@ -222,14 +225,14 @@ function CalendarModal({
                       style={[
                         calStyles.dayInner,
                         isToday && !isSelected ? { borderWidth: 1.5, borderColor: theme.primary } : null,
-                        isSelected ? { backgroundColor: theme.primary, borderColor: theme.primary } : null,
+                        isSelected ? { backgroundColor: theme.primarySolid, borderColor: theme.primarySolid } : null,
                       ]}
                     >
                       <Text
                         style={{
                           fontSize: 13,
                           fontWeight: isSelected || isToday ? '700' : '500',
-                          color: isSelected ? '#fff' : cell.inMonth ? theme.text : theme.textSubtle,
+                          color: isSelected ? theme.onPrimary : cell.inMonth ? theme.text : theme.textSubtle,
                         }}
                       >
                         {cell.day}
@@ -248,7 +251,7 @@ function CalendarModal({
                   onSelect('');
                   onClose();
                 }}
-                style={[calStyles.clearBtn, { borderColor: theme.border }]}
+                style={[calStyles.clearBtn, { borderColor: theme.borderStrong }]}
               >
                 <Text style={[calStyles.clearBtnText, { color: theme.textMuted }]}>Clear Date</Text>
               </Pressable>
@@ -258,7 +261,7 @@ function CalendarModal({
                 onSelect(todayIso);
                 onClose();
               }}
-              style={[calStyles.todayBtn, { backgroundColor: theme.primaryLight }]}
+              style={[calStyles.todayBtn, { backgroundColor: theme.indigoBg }]}
             >
               <Text style={[calStyles.todayBtnText, { color: theme.primary }]}>Select Today</Text>
             </Pressable>
@@ -270,10 +273,10 @@ function CalendarModal({
 }
 
 class VoiceTaskErrorBoundary extends React.Component<
-  { onClose: () => void; children: React.ReactNode },
+  { onClose: () => void; theme: ThemeTokens; children: React.ReactNode },
   { hasError: boolean; error: Error | null }
 > {
-  constructor(props: { onClose: () => void; children: React.ReactNode }) {
+  constructor(props: { onClose: () => void; theme: ThemeTokens; children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null };
   }
@@ -288,15 +291,27 @@ class VoiceTaskErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const t = this.props.theme;
       return (
         <Modal visible animationType="fade" transparent onRequestClose={this.props.onClose}>
-          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-            <View style={{ width: '100%', maxWidth: 360, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 24, alignItems: 'center' }}>
-              <AlertCircle size={44} color="#E11D48" style={{ marginBottom: 14 }} />
-              <Text style={{ fontSize: 17, fontWeight: '700', marginBottom: 8, color: '#111827', textAlign: 'center' }}>
+          <View style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 360,
+                backgroundColor: t.surfaceElevated,
+                borderWidth: 1,
+                borderColor: t.borderStrong,
+                borderRadius: 16,
+                padding: 24,
+                alignItems: 'center',
+              }}
+            >
+              <AlertCircle size={44} color={t.rose} style={{ marginBottom: 14 }} />
+              <Text style={{ fontSize: 17, fontWeight: '700', marginBottom: 8, color: t.text, textAlign: 'center' }}>
                 Voice Assistant Unavailable
               </Text>
-              <Text style={{ fontSize: 13, color: '#6B7280', textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
+              <Text style={{ fontSize: 13, color: t.textMuted, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
                 {this.state.error?.message || 'An unexpected rendering error occurred. Please try typing or reopening.'}
               </Text>
               <Pressable
@@ -304,13 +319,13 @@ class VoiceTaskErrorBoundary extends React.Component<
                 style={{
                   width: '100%',
                   height: 44,
-                  backgroundColor: '#4F46E5',
+                  backgroundColor: t.primarySolid,
                   borderRadius: 10,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 14 }}>Dismiss</Text>
+                <Text style={{ color: t.onPrimary, fontWeight: '600', fontSize: 14 }}>Dismiss</Text>
               </Pressable>
             </View>
           </View>
@@ -323,6 +338,8 @@ class VoiceTaskErrorBoundary extends React.Component<
 
 function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const calStyles = useThemedStyles(createCalStyles);
 
   const [hasNativeAudio, setHasNativeAudio] = useState(false);
   const [step, setStep] = useState<Step>('idle');
@@ -718,9 +735,9 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
       presentationStyle="pageSheet"
       onRequestClose={handleCancel}
     >
-      <KeyboardAvoidingView
+      <KeyboardAvoidingContainer
+        pageSheet
         style={[styles.sheet, { backgroundColor: theme.bg }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: theme.border, backgroundColor: theme.surface }]}>
@@ -749,27 +766,27 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
         </View>
 
         {/* Body Content */}
-        <ScrollView
+        <KeyboardAwareScrollView
           ref={scrollViewRef}
           style={styles.body}
           contentContainerStyle={styles.bodyContent}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={true}
-          >
+          extraScrollHeight={40}
+          extraBottomPadding={32}
+          showsVerticalScrollIndicator={true}
+        >
             {errorMsg && (
               <View
                 style={[
                   styles.errorBox,
                   {
-                    backgroundColor: theme.roseLight,
-                    borderColor: theme.rose,
+                    backgroundColor: theme.roseBg,
+                    borderColor: theme.roseBorder,
                   },
                 ]}
               >
                 <AlertCircle size={16} color={theme.rose} style={{ marginTop: 2 }} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.errorText, { color: theme.rose }]}>{errorMsg}</Text>
+                  <Text style={[styles.errorText, { color: theme.roseText }]}>{errorMsg}</Text>
                   <Text style={[styles.errorSub, { color: theme.rose }]}>
                     You can also type your task assignment directly in the box below.
                   </Text>
@@ -785,12 +802,12 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   style={[
                     styles.cardSection,
                     {
-                      backgroundColor: theme.bgSubtle,
+                      backgroundColor: theme.surfaceSunken,
                       borderColor: theme.border,
                     },
                   ]}
                 >
-                  <View style={[styles.micHeroCircle, { backgroundColor: hasNativeAudio ? theme.primaryLight : theme.bgSubtle }]}>
+                  <View style={[styles.micHeroCircle, { backgroundColor: hasNativeAudio ? theme.indigoBg : theme.neutralBg }]}>
                     <Mic size={26} color={hasNativeAudio ? theme.primary : theme.textMuted} />
                   </View>
 
@@ -810,13 +827,13 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                           styles.heroActionBtn,
                           styles.primaryBtn,
                           {
-                            backgroundColor: theme.primary,
+                            backgroundColor: theme.primarySolid,
                             opacity: pressed ? 0.85 : 1,
                           },
                         ]}
                         onPress={handleStartRecording}
                       >
-                        <Mic size={18} color="#FFFFFF" />
+                        <Mic size={18} color={theme.onPrimary} />
                         <Text style={styles.heroActionBtnText} numberOfLines={1}>
                           Start Speaking
                         </Text>
@@ -830,7 +847,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   style={[
                     styles.manualSection,
                     {
-                      backgroundColor: theme.bgSubtle,
+                      backgroundColor: theme.surfaceSunken,
                       borderColor: theme.border,
                     },
                   ]}
@@ -843,8 +860,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     style={[
                       styles.commandInput,
                       {
-                        backgroundColor: theme.surface,
-                        borderColor: theme.border,
+                        backgroundColor: theme.inputBg,
+                        borderColor: theme.borderStrong,
                         color: theme.text,
                       },
                     ]}
@@ -854,7 +871,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     onChangeText={(value) => setTypedCommand(clampVoiceText(value))}
                     maxLength={VOICE_MAX_TEXT}
                     placeholder="e.g. Assign website banner to Hamza by tomorrow 5pm urgent"
-                    placeholderTextColor={theme.textSubtle}
+                    placeholderTextColor={theme.textMuted}
+                    keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                     returnKeyType="done"
                     onFocus={() => {
                       setTimeout(() => {
@@ -872,14 +890,14 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       style={({ pressed }) => [
                         styles.parseBtn,
                         {
-                          backgroundColor: typedCommand.trim() ? theme.primary : theme.border,
-                          opacity: !typedCommand.trim() ? 0.5 : pressed ? 0.85 : 1,
+                          backgroundColor: typedCommand.trim() ? theme.primarySolid : theme.neutralBg,
+                          opacity: !typedCommand.trim() ? 0.6 : pressed ? 0.85 : 1,
                         },
                       ]}
                       disabled={!typedCommand.trim()}
                       onPress={handleTestTyped}
                     >
-                      <Text style={styles.parseBtnText}>Parse</Text>
+                      <Text style={[styles.parseBtnText, !typedCommand.trim() && { color: theme.textMuted }]}>Parse</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -892,7 +910,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                 style={[
                   styles.recordingWrap,
                   {
-                    backgroundColor: theme.bgSubtle,
+                    backgroundColor: theme.surfaceSunken,
                     borderColor: theme.border,
                   },
                 ]}
@@ -901,13 +919,13 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   style={[
                     styles.pulsingRing,
                     {
-                      borderColor: theme.primaryLight,
+                      borderColor: theme.indigoBorder,
                       transform: [{ scale: pulseAnim }],
                     },
                   ]}
                 >
-                  <View style={[styles.recordingMicCircle, { backgroundColor: theme.primary }]}>
-                    <Mic size={30} color="#FFFFFF" />
+                  <View style={[styles.recordingMicCircle, { backgroundColor: theme.primarySolid }]}>
+                    <Mic size={30} color={theme.onPrimary} />
                   </View>
                 </Animated.View>
 
@@ -928,13 +946,13 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       styles.heroActionBtn,
                       styles.primaryBtn,
                       {
-                        backgroundColor: theme.primary,
+                        backgroundColor: theme.primarySolid,
                         opacity: pressed ? 0.85 : 1,
                       },
                     ]}
                     onPress={handleFinishRecording}
                   >
-                    <StopCircle size={18} color="#FFFFFF" />
+                    <StopCircle size={18} color={theme.onPrimary} />
                     <Text style={styles.heroActionBtnText} numberOfLines={1}>
                       Done Speaking
                     </Text>
@@ -965,7 +983,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     style={[
                       styles.transcriptCard,
                       {
-                        backgroundColor: theme.bgSubtle,
+                        backgroundColor: theme.surfaceSunken,
                         borderColor: theme.border,
                       },
                     ]}
@@ -997,14 +1015,14 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     style={[
                       styles.disambiguationBox,
                       {
-                        backgroundColor: theme.amberLight,
-                        borderColor: theme.amber,
+                        backgroundColor: theme.amberBg,
+                        borderColor: theme.amberBorder,
                       },
                     ]}
                   >
                     <View style={styles.disambiguationHeader}>
                       <AlertCircle size={16} color={theme.amber} />
-                      <Text style={[styles.disambiguationTitle, { color: theme.amber }]}>
+                      <Text style={[styles.disambiguationTitle, { color: theme.amberText }]}>
                         Multiple matches found for assignee. Tap to select:
                       </Text>
                     </View>
@@ -1017,8 +1035,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                             style={[
                               calStyles.candidateChip,
                               {
-                                backgroundColor: isSelected ? theme.primary : theme.surface,
-                                borderColor: isSelected ? theme.primary : theme.border,
+                                backgroundColor: isSelected ? theme.primarySolid : theme.surface,
+                                borderColor: isSelected ? theme.primarySolid : theme.borderStrong,
                               },
                             ]}
                             onPress={() => setAssigneeId(c.id)}
@@ -1026,12 +1044,12 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                             <Text
                               style={[
                                 calStyles.candidateChipText,
-                                { color: isSelected ? '#FFFFFF' : theme.text },
+                                { color: isSelected ? theme.onPrimary : theme.text },
                               ]}
                             >
                               {c.name} {c.department ? `(${c.department})` : ''}
                             </Text>
-                            {isSelected && <Check size={14} color="#FFFFFF" />}
+                            {isSelected && <Check size={14} color={theme.onPrimary} />}
                           </Pressable>
                         );
                       })}
@@ -1048,15 +1066,16 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     style={[
                       styles.textInput,
                       {
-                        backgroundColor: theme.surface,
-                        borderColor: theme.border,
+                        backgroundColor: theme.inputBg,
+                        borderColor: theme.borderStrong,
                         color: theme.text,
                       },
                     ]}
                     value={title}
                     onChangeText={setTitle}
                     placeholder="Task title..."
-                    placeholderTextColor={theme.textSubtle}
+                    placeholderTextColor={theme.textMuted}
+                    keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   />
                 </View>
 
@@ -1070,15 +1089,16 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       styles.textInput,
                       styles.textArea,
                       {
-                        backgroundColor: theme.surface,
-                        borderColor: theme.border,
+                        backgroundColor: theme.inputBg,
+                        borderColor: theme.borderStrong,
                         color: theme.text,
                       },
                     ]}
                     value={description}
                     onChangeText={setDescription}
                     placeholder="Task description, context, or instructions..."
-                    placeholderTextColor={theme.textSubtle}
+                    placeholderTextColor={theme.textMuted}
+                    keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                     multiline
                   />
                 </View>
@@ -1099,11 +1119,23 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   <View style={styles.priorityRow}>
                     {TASK_PRIORITY_OPTIONS.map((p) => {
                       const isSelected = priority === p.value;
-                      let activeBg = theme.primary;
-                      if (p.value === 'urgent') activeBg = theme.rose;
-                      else if (p.value === 'high') activeBg = theme.amber;
-                      else if (p.value === 'medium') activeBg = theme.primary;
-                      else if (p.value === 'low') activeBg = theme.textMuted;
+                      let activeBg = theme.primarySolid;
+                      let activeBorder = theme.primarySolid;
+                      let activeFg = theme.onPrimary;
+                      if (p.value === 'urgent') {
+                        activeBg = theme.roseSolid;
+                        activeBorder = theme.roseSolid;
+                      } else if (p.value === 'high') {
+                        activeBg = theme.amberSolid;
+                        activeBorder = theme.amberSolid;
+                      } else if (p.value === 'medium') {
+                        activeBg = theme.primarySolid;
+                        activeBorder = theme.primarySolid;
+                      } else if (p.value === 'low') {
+                        activeBg = theme.neutralBg;
+                        activeBorder = theme.borderStrong;
+                        activeFg = theme.text;
+                      }
 
                       return (
                         <Pressable
@@ -1112,7 +1144,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                             styles.priorityPill,
                             {
                               backgroundColor: isSelected ? activeBg : theme.surface,
-                              borderColor: isSelected ? activeBg : theme.border,
+                              borderColor: isSelected ? activeBorder : theme.borderStrong,
                             },
                           ]}
                           onPress={() => setPriority(p.value)}
@@ -1120,7 +1152,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                           <Text
                             style={[
                               styles.priorityPillText,
-                              { color: isSelected ? '#FFFFFF' : theme.textMuted },
+                              { color: isSelected ? activeFg : theme.textMuted },
                             ]}
                           >
                             {p.label}
@@ -1211,12 +1243,12 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                             style={{
                               flexDirection: 'row',
                               alignItems: 'center',
-                              backgroundColor: theme.bgSubtle,
+                              backgroundColor: theme.surfaceSunken,
                               borderRadius: 16,
                               paddingHorizontal: 10,
                               paddingVertical: 5,
                               borderWidth: 1,
-                              borderColor: theme.border,
+                              borderColor: theme.borderStrong,
                             }}
                           >
                             <Text style={{ fontSize: 13, color: theme.text, marginRight: 6 }}>
@@ -1242,7 +1274,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     onPress={() => setCalTarget('start')}
                     style={[
                       styles.dateControl,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
+                      { backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
                     ]}
                   >
                     <Calendar size={16} color={theme.primary} />
@@ -1250,7 +1282,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       numberOfLines={1}
                       style={[
                         styles.dateControlText,
-                        { color: startDate ? theme.text : theme.textSubtle },
+                        { color: startDate ? theme.text : theme.textMuted },
                       ]}
                     >
                       {startDate ? formatPrettyDate(startDate) : 'Select start date'}
@@ -1273,7 +1305,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       onPress={() => setCalTarget('due')}
                       style={[
                         styles.dateControl,
-                        { backgroundColor: theme.surface, borderColor: theme.border },
+                        { backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
                       ]}
                     >
                       <Calendar size={16} color={theme.primary} />
@@ -1281,7 +1313,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                         numberOfLines={1}
                         style={[
                           styles.dateControlText,
-                          { color: dueDate ? theme.text : theme.textSubtle },
+                          { color: dueDate ? theme.text : theme.textMuted },
                         ]}
                       >
                         {dueDate ? formatPrettyDate(dueDate) : 'Select date'}
@@ -1302,7 +1334,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       onPress={() => setShowTimeModal(true)}
                       style={[
                         styles.dateControl,
-                        { backgroundColor: theme.surface, borderColor: theme.border },
+                        { backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
                       ]}
                     >
                       <Clock size={16} color={theme.primary} />
@@ -1310,7 +1342,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                         numberOfLines={1}
                         style={[
                           styles.dateControlText,
-                          { color: dueTime ? theme.text : theme.textSubtle },
+                          { color: dueTime ? theme.text : theme.textMuted },
                         ]}
                       >
                         {dueTime ? formatPrettyTime(dueTime) : 'Select time'}
@@ -1332,7 +1364,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   <View
                     style={[
                       styles.inputWithIcon,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
+                      { backgroundColor: theme.inputBg, borderColor: theme.borderStrong },
                     ]}
                   >
                     <Timer size={16} color={theme.primary} />
@@ -1341,7 +1373,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       value={estimateHours}
                       onChangeText={setEstimateHours}
                       placeholder="e.g. 4 or 2.5"
-                      placeholderTextColor={theme.textSubtle}
+                      placeholderTextColor={theme.textMuted}
+                      keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                       keyboardType="decimal-pad"
                     />
                   </View>
@@ -1357,7 +1390,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                       style={[
                         styles.checklistCard,
                         {
-                          backgroundColor: theme.bgSubtle,
+                          backgroundColor: theme.surfaceSunken,
                           borderColor: theme.border,
                         },
                       ]}
@@ -1380,7 +1413,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                     style={({ pressed }) => [
                       styles.confirmBtn,
                       {
-                        backgroundColor: theme.primary,
+                        backgroundColor: theme.primarySolid,
                         opacity: step === 'saving' ? 0.7 : pressed ? 0.85 : 1,
                       },
                     ]}
@@ -1389,12 +1422,12 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                   >
                     {step === 'saving' ? (
                       <>
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ActivityIndicator size="small" color={theme.onPrimary} />
                         <Text style={styles.confirmBtnText}>Creating Task...</Text>
                       </>
                     ) : (
                       <>
-                        <Check size={18} color="#FFFFFF" />
+                        <Check size={18} color={theme.onPrimary} />
                         <Text style={styles.confirmBtnText} numberOfLines={1}>
                           Confirm Task
                         </Text>
@@ -1404,8 +1437,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                 </View>
               </View>
             )}
-          </ScrollView>
-      </KeyboardAvoidingView>
+          </KeyboardAwareScrollView>
+      </KeyboardAvoidingContainer>
 
       {/* Calendar Modal for Start Date / Due Date */}
       {calTarget !== null ? (
@@ -1427,6 +1460,9 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
           value={pickerTime}
           mode="time"
           display="default"
+          themeVariant={theme.isDark ? 'dark' : 'light'}
+          textColor={theme.text}
+          accentColor={theme.primary}
           onChange={(_, selected) => {
             setShowTimeModal(false);
             if (selected) {
@@ -1450,7 +1486,7 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
             <View
               style={[
                 calStyles.timeSheet,
-                { backgroundColor: theme.surface, borderColor: theme.border },
+                { backgroundColor: theme.surfaceElevated, borderColor: theme.borderStrong },
               ]}
             >
               <View style={[calStyles.calHead, { borderBottomColor: theme.border }]}>
@@ -1466,6 +1502,8 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
                 mode="time"
                 display="spinner"
                 themeVariant={theme.isDark ? 'dark' : 'light'}
+                textColor={theme.text}
+                accentColor={theme.primary}
                 onChange={(_, selected) => {
                   if (selected) {
                     const h = String(selected.getHours()).padStart(2, '0');
@@ -1483,528 +1521,531 @@ function VoiceTaskModalInner({ visible, onClose, onSaved }: Props) {
 }
 
 export function VoiceTaskModal(props: Props) {
+  const theme = useTheme();
   return (
-    <VoiceTaskErrorBoundary onClose={props.onClose}>
+    <VoiceTaskErrorBoundary onClose={props.onClose} theme={theme}>
       <VoiceTaskModalInner {...props} />
     </VoiceTaskErrorBoundary>
   );
 }
 
-const styles = StyleSheet.create({
-  sheet: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 16 : 14,
-    paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  headerIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTextGroup: {
-    flex: 1,
-    gap: 1,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontWeight: '400',
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    flex: 1,
-  },
-  bodyContent: {
-    padding: 16,
-    paddingBottom: Platform.OS === 'ios' ? 44 : 28,
-    gap: 14,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  errorText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  errorSub: {
-    fontSize: 12,
-    opacity: 0.85,
-  },
-  idleWrap: {
-    gap: 14,
-  },
-  cardSection: {
-    alignItems: 'center',
-    padding: 20,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 10,
-  },
-  micHeroCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
-  },
-  heroTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  heroSubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-    paddingHorizontal: 8,
-  },
-  centerBtnWrap: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 6,
-  },
-  heroActionBtn: {
-    height: 48,
-    minWidth: 200,
-    paddingHorizontal: 28,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  heroActionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  actionBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  primaryBtn: {},
-  secondaryBtn: {
-    borderWidth: 1,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  manualSection: {
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  commandInput: {
-    minHeight: 76,
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    fontSize: 14,
-    textAlignVertical: 'top',
-  },
-  manualActionRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  parseBtn: {
-    paddingHorizontal: 18,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  parseBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  recordingWrap: {
-    alignItems: 'center',
-    padding: 24,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
-  },
-  pulsingRing: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recordingMicCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  timerValue: {
-    fontSize: 26,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  recordingHint: {
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  processingWrap: {
-    alignItems: 'center',
-    paddingVertical: 40,
-    gap: 8,
-  },
-  processingTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginTop: 8,
-  },
-  processingSubtitle: {
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  draftWrap: {
-    gap: 14,
-  },
-  transcriptCard: {
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 4,
-  },
-  transcriptHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  transcriptLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  transcriptLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-  },
-  reRecordBtn: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  transcriptText: {
-    fontSize: 14,
-    fontStyle: 'italic',
-    lineHeight: 20,
-  },
-  disambiguationBox: {
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 8,
-  },
-  disambiguationHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  disambiguationTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    flex: 1,
-  },
-  fieldGroup: {
-    gap: 6,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  textInput: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  textArea: {
-    minHeight: 76,
-    paddingVertical: 10,
-    textAlignVertical: 'top',
-  },
-  inputWithIcon: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  hoursInput: {
-    flex: 1,
-    fontSize: 14,
-    paddingVertical: 0,
-  },
-  twoColRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  priorityRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  priorityPill: {
-    flex: 1,
-    height: 38,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  priorityPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  dateControl: {
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    gap: 6,
-  },
-  dateControlText: {
-    flex: 1,
-    fontSize: 12.5,
-  },
-  checklistCard: {
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 8,
-  },
-  checkItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  checkItemText: {
-    fontSize: 13,
-  },
-  draftActionsRow: {
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  confirmBtn: {
-    width: '100%',
-    height: 48,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  confirmBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    sheet: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: Platform.OS === 'android' ? 16 : 14,
+      paddingBottom: 14,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      gap: 12,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+    },
+    headerIconBox: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTextGroup: {
+      flex: 1,
+      gap: 1,
+    },
+    headerTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+    },
+    headerSubtitle: {
+      fontSize: 12,
+      fontWeight: '400',
+    },
+    closeBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    body: {
+      flex: 1,
+    },
+    bodyContent: {
+      padding: 16,
+      paddingBottom: Platform.OS === 'ios' ? 44 : 28,
+      gap: 14,
+    },
+    errorBox: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+    },
+    errorText: {
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    errorSub: {
+      fontSize: 12,
+      opacity: 0.85,
+    },
+    idleWrap: {
+      gap: 14,
+    },
+    cardSection: {
+      alignItems: 'center',
+      padding: 20,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 10,
+    },
+    micHeroCircle: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 2,
+    },
+    heroTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    heroSubtitle: {
+      fontSize: 13,
+      textAlign: 'center',
+      lineHeight: 18,
+      paddingHorizontal: 8,
+    },
+    centerBtnWrap: {
+      width: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 6,
+    },
+    heroActionBtn: {
+      height: 48,
+      minWidth: 200,
+      paddingHorizontal: 28,
+      borderRadius: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    heroActionBtnText: {
+      color: t.onPrimary,
+      fontSize: 15,
+      fontWeight: '600',
+    },
+    actionBtn: {
+      flex: 1,
+      height: 48,
+      borderRadius: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 16,
+    },
+    primaryBtn: {},
+    secondaryBtn: {
+      borderWidth: 1,
+    },
+    primaryBtnText: {
+      color: t.onPrimary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    secondaryBtnText: {
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    manualSection: {
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      gap: 8,
+    },
+    sectionLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    commandInput: {
+      minHeight: 76,
+      borderRadius: 10,
+      borderWidth: 1,
+      padding: 10,
+      fontSize: 14,
+      textAlignVertical: 'top',
+    },
+    manualActionRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+    },
+    parseBtn: {
+      paddingHorizontal: 18,
+      height: 36,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    parseBtnText: {
+      color: t.onPrimary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    recordingWrap: {
+      alignItems: 'center',
+      padding: 24,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 12,
+    },
+    pulsingRing: {
+      width: 88,
+      height: 88,
+      borderRadius: 44,
+      borderWidth: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    recordingMicCircle: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    timerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    liveDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    timerValue: {
+      fontSize: 26,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    recordingHint: {
+      fontSize: 13,
+      textAlign: 'center',
+    },
+    processingWrap: {
+      alignItems: 'center',
+      paddingVertical: 40,
+      gap: 8,
+    },
+    processingTitle: {
+      fontSize: 15,
+      fontWeight: '600',
+      marginTop: 8,
+    },
+    processingSubtitle: {
+      fontSize: 12,
+      textAlign: 'center',
+    },
+    draftWrap: {
+      gap: 14,
+    },
+    transcriptCard: {
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      gap: 4,
+    },
+    transcriptHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    transcriptLabelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    transcriptLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.5,
+    },
+    reRecordBtn: {
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    transcriptText: {
+      fontSize: 14,
+      fontStyle: 'italic',
+      lineHeight: 20,
+    },
+    disambiguationBox: {
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      gap: 8,
+    },
+    disambiguationHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    disambiguationTitle: {
+      fontSize: 12,
+      fontWeight: '600',
+      flex: 1,
+    },
+    fieldGroup: {
+      gap: 6,
+    },
+    fieldLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    textInput: {
+      height: 44,
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      fontSize: 14,
+    },
+    textArea: {
+      minHeight: 76,
+      paddingVertical: 10,
+      textAlignVertical: 'top',
+    },
+    inputWithIcon: {
+      height: 44,
+      borderWidth: 1,
+      borderRadius: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      gap: 8,
+    },
+    hoursInput: {
+      flex: 1,
+      fontSize: 14,
+      paddingVertical: 0,
+    },
+    twoColRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    priorityRow: {
+      flexDirection: 'row',
+      gap: 6,
+    },
+    priorityPill: {
+      flex: 1,
+      height: 38,
+      borderRadius: 8,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    priorityPillText: {
+      fontSize: 12,
+      fontWeight: '600',
+      textTransform: 'capitalize',
+    },
+    dateControl: {
+      height: 44,
+      borderRadius: 10,
+      borderWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 8,
+      gap: 6,
+    },
+    dateControlText: {
+      flex: 1,
+      fontSize: 12.5,
+    },
+    checklistCard: {
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      gap: 8,
+    },
+    checkItemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    checkItemText: {
+      fontSize: 13,
+    },
+    draftActionsRow: {
+      paddingTop: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    confirmBtn: {
+      width: '100%',
+      height: 48,
+      borderRadius: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    confirmBtnText: {
+      color: t.onPrimary,
+      fontSize: 15,
+      fontWeight: '600',
+    },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;
 
-const calStyles = StyleSheet.create({
-  sheetRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  sheetFlex: {
-    flex: 1,
-  },
-  calSheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: 1,
-    padding: 16,
-    paddingBottom: 28,
-  },
-  calHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  calTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  iconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-  },
-  navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  weekRow: {
-    flexDirection: 'row',
-    marginBottom: 8,
-  },
-  weekCell: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  weekText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  calRow: {
-    flexDirection: 'row',
-    marginVertical: 2,
-  },
-  dayWrap: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  dayInner: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 10,
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  clearBtn: {
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearBtnText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  todayBtn: {
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  todayBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  timeSheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: 1,
-    padding: 16,
-    paddingBottom: 36,
-  },
-  candidateChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  candidateChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  candidateChipText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-});
+const createCalStyles = (t: ThemeTokens) =>
+  ({
+    sheetRoot: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: t.overlay,
+    },
+    sheetFlex: {
+      flex: 1,
+    },
+    calSheet: {
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderTopWidth: 1,
+      padding: 16,
+      paddingBottom: 28,
+    },
+    calHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingBottom: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    calTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    iconBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    calNav: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 12,
+    },
+    navBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monthLabel: {
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    weekRow: {
+      flexDirection: 'row',
+      marginBottom: 8,
+    },
+    weekCell: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    weekText: {
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    calRow: {
+      flexDirection: 'row',
+      marginVertical: 2,
+    },
+    dayWrap: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    dayInner: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    calActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 10,
+      marginTop: 14,
+      paddingTop: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    clearBtn: {
+      paddingHorizontal: 14,
+      height: 36,
+      borderRadius: 8,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    clearBtnText: {
+      fontSize: 13,
+      fontWeight: '500',
+    },
+    todayBtn: {
+      paddingHorizontal: 14,
+      height: 36,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    todayBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    timeSheet: {
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderTopWidth: 1,
+      padding: 16,
+      paddingBottom: 36,
+    },
+    candidateChipsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    candidateChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 16,
+      borderWidth: 1,
+    },
+    candidateChipText: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

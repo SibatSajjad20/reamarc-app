@@ -4,17 +4,19 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ChevronRight, Search, X } from 'lucide-react-native';
 import { api } from '../../src/lib/api';
 import { peekModuleCache, setModuleCache } from '../../src/lib/moduleCache';
 import { isGenericFileIcon } from '../../src/lib/mediaUrl';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { AuthImage } from '../../src/ui/AuthImage';
 import { Card } from '../../src/ui/Card';
 import { PressScale } from '../../src/ui/motion';
@@ -62,13 +64,13 @@ function stageGroup(stageName: string) {
   return 'drafting';
 }
 
-function stageTone(stage: string, isDark: boolean) {
+function stageTone(stage: string, t: ThemeTokens) {
   const grp = stageGroup(stage);
-  if (grp === 'posted') return { bg: '#ECFDF5', color: '#059669', label: 'Posted' };
-  if (grp === 'ready') return { bg: '#EEF2FF', color: '#4338CA', label: 'Ready' };
-  if (grp === 'review') return { bg: '#FEF3C7', color: '#B45309', label: 'In Review' };
-  if (grp === 'revision') return { bg: '#FFF1F2', color: '#E11D48', label: 'Revision' };
-  return { bg: isDark ? '#27272a' : '#F1F5F9', color: isDark ? '#A1A1AA' : '#6B7280', label: 'Drafting' };
+  if (grp === 'posted') return { bg: t.emeraldBg, color: t.emeraldText, label: 'Posted' };
+  if (grp === 'ready') return { bg: t.indigoBg, color: t.indigoText, label: 'Ready' };
+  if (grp === 'review') return { bg: t.amberBg, color: t.amberText, label: 'In Review' };
+  if (grp === 'revision') return { bg: t.roseBg, color: t.roseText, label: 'Revision' };
+  return { bg: t.neutralBg, color: t.textMuted, label: 'Drafting' };
 }
 
 function previewUri(item: ContentCalendarItem): string {
@@ -85,6 +87,7 @@ function previewUri(item: ContentCalendarItem): string {
 export default function ContentCalendarScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const tabOffset = useTabBarOffset();
   const [items, setItems] = useState<ContentCalendarItem[]>(
     () => peekModuleCache<ContentCalendarItem[]>(CACHE_KEY) || [],
@@ -149,7 +152,7 @@ export default function ContentCalendarScreen() {
   }, [items, filter, search]);
 
   const renderItemCard = ({ item }: { item: ContentCalendarItem }) => {
-    const tone = stageTone(item.stage, theme.isDark);
+    const tone = stageTone(item.stage, theme);
     const thumb = previewUri(item);
     const meta = [item.client_name, item.publish_date ? `Pub ${item.publish_date}` : null]
       .filter(Boolean)
@@ -194,12 +197,13 @@ export default function ContentCalendarScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <View style={[styles.topBar, { backgroundColor: theme.bg }]}>
-        <View style={[styles.searchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={styles.searchBox}>
           <Search size={16} color={theme.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
             placeholder="Search brief, serial, or client..."
             placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -221,9 +225,13 @@ export default function ContentCalendarScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderItemCard}
           contentContainerStyle={[styles.list, { paddingBottom: tabOffset }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
               onRefresh={() => {
                 setRefreshing(true);
                 void load(true);
@@ -241,45 +249,48 @@ export default function ContentCalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  topBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10 },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
-  list: { padding: 16, gap: 10 },
-  card: { padding: 0, overflow: 'hidden' },
-  cardPressable: { padding: 14 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  serial: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600' },
-  stageBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 0 },
-  stageBadgeText: { fontSize: 11, fontWeight: '600' },
-  title: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
-  thumb: {
-    width: '100%',
-    height: 132,
-    borderRadius: 14,
-    marginTop: 10,
-    overflow: 'hidden',
-    backgroundColor: '#EEF0F7',
-  },
-  cardFooter: {
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  meta: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '500' },
-  viewRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
-  viewText: { fontSize: 13, fontWeight: '600' },
-  empty: { textAlign: 'center', marginTop: 36, paddingHorizontal: 24 },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: { flex: 1 },
+    topBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10 },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      borderRadius: 16,
+      paddingHorizontal: 12,
+      height: 44,
+    },
+    searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
+    list: { padding: 16, gap: 10 },
+    card: { padding: 0, overflow: 'hidden' },
+    cardPressable: { padding: 14 },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+    serial: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600' },
+    stageBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 0 },
+    stageBadgeText: { fontSize: 11, fontWeight: '600' },
+    title: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+    thumb: {
+      width: '100%',
+      height: 132,
+      borderRadius: 14,
+      marginTop: 10,
+      overflow: 'hidden',
+      backgroundColor: t.surfaceSunken,
+    },
+    cardFooter: {
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    meta: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '500' },
+    viewRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+    viewText: { fontSize: 13, fontWeight: '600' },
+    empty: { textAlign: 'center', marginTop: 36, paddingHorizontal: 24 },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

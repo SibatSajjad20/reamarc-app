@@ -3,16 +3,18 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight, Mic, Plus, Search, X } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import { useTheme } from '../../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { Card } from '../../src/ui/Card';
 import { PressScale } from '../../src/ui/motion';
 import { ModuleHeader } from '../../src/ui/ModuleHeader';
@@ -42,6 +44,7 @@ const FILTER_TABS: { key: string; label: string; scope?: string; stage?: string 
 
 export default function TasksScreen() {
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { user } = useAuth();
   const tabOffset = useTabBarOffset();
@@ -194,31 +197,27 @@ export default function TasksScreen() {
                   styles.headerBtn,
                   styles.addBtn,
                   {
-                    backgroundColor: theme.primary,
-                    borderColor: theme.primary,
+                    backgroundColor: theme.primarySolid,
+                    borderColor: theme.primarySolid,
                     opacity: pressed ? 0.75 : 1,
                   },
                 ]}
               >
-                <Plus size={15} color="#fff" />
-                <Text style={[styles.headerBtnText, { color: '#fff' }]}>Add</Text>
+                <Plus size={15} color={theme.onPrimary} />
+                <Text style={[styles.headerBtnText, { color: theme.onPrimary }]}>Add</Text>
               </Pressable>
             </View>
           ) : null
         }
       />
       <View style={[styles.topBar, { backgroundColor: theme.bg }]}>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
+        <View style={styles.searchBox}>
           <Search size={16} color={theme.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
             placeholder="Search title, serial, or assignee..."
             placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -234,15 +233,15 @@ export default function TasksScreen() {
         <FilterChips items={FILTER_TABS} value={filter} onChange={setFilter} />
         {filter === 'all' || filter === 'mine' ? (
           <View style={styles.summaryRow}>
-            <View style={[styles.summaryCard, { backgroundColor: theme.isDark ? theme.card : '#F5F3FF' }]}>
+            <View style={[styles.summaryCard, { backgroundColor: theme.violetBg, borderColor: theme.violetBorder }]}>
               <Text style={styles.summaryLabel}>To Do</Text>
               <Text style={[styles.summaryValue, { color: theme.text }]}>{summary.todo}</Text>
             </View>
-            <View style={[styles.summaryCard, { backgroundColor: theme.isDark ? theme.card : '#EEF2FF' }]}>
+            <View style={[styles.summaryCard, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}>
               <Text style={styles.summaryLabel}>In Progress</Text>
               <Text style={[styles.summaryValue, { color: theme.text }]}>{summary.in_progress}</Text>
             </View>
-            <View style={[styles.summaryCard, { backgroundColor: theme.isDark ? theme.card : '#ECFDF5' }]}>
+            <View style={[styles.summaryCard, { backgroundColor: theme.emeraldBg, borderColor: theme.emeraldBorder }]}>
               <Text style={styles.summaryLabel}>Completed</Text>
               <Text style={[styles.summaryValue, { color: theme.text }]}>{summary.completed}</Text>
             </View>
@@ -258,9 +257,13 @@ export default function TasksScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={[styles.list, { paddingBottom: tabOffset }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
               onRefresh={() => {
                 setRefreshing(true);
                 void load(true);
@@ -296,71 +299,75 @@ export default function TasksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  headerRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  headerBtnText: {
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  voiceBtn: {},
-  addBtn: {},
-  topBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10 },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
-  summaryRow: { flexDirection: 'row', gap: 8 },
-  summaryCard: {
-    flex: 1,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  summaryLabel: { fontSize: 11, fontWeight: '500', color: '#6B7280', marginBottom: 4 },
-  summaryValue: { fontSize: 20, fontWeight: '700' },
-  list: { padding: 16, gap: 10 },
-  card: { padding: 0, overflow: 'hidden' },
-  cardPressable: { padding: 14 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  serial: { fontSize: 12, fontWeight: '500' },
-  stageBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  stageBadgeText: { fontSize: 11, fontWeight: '500' },
-  title: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
-  cardFooter: {
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  meta: { flex: 1, fontSize: 12, fontWeight: '400' },
-  hoursMeta: { fontSize: 11, fontWeight: '700' },
-  progressWrap: { marginTop: 8, gap: 4 },
-  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: 6, borderRadius: 3 },
-  viewRow: { flexDirection: 'row', alignItems: 'center' },
-  viewText: { fontSize: 13, fontWeight: '600' },
-  empty: { textAlign: 'center', marginTop: 36, paddingHorizontal: 24 },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: { flex: 1 },
+    headerRightGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    headerBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      height: 36,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    headerBtnText: {
+      fontWeight: '600',
+      fontSize: 13,
+    },
+    voiceBtn: {},
+    addBtn: {},
+    topBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10 },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      borderRadius: 16,
+      paddingHorizontal: 12,
+      height: 44,
+    },
+    searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
+    summaryRow: { flexDirection: 'row', gap: 8 },
+    summaryCard: {
+      flex: 1,
+      borderRadius: 18,
+      borderWidth: 1,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+    },
+    summaryLabel: { fontSize: 11, fontWeight: '500', color: t.textMuted, marginBottom: 4 },
+    summaryValue: { fontSize: 20, fontWeight: '700' },
+    list: { padding: 16, gap: 10 },
+    card: { padding: 0, overflow: 'hidden' },
+    cardPressable: { padding: 14 },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    serial: { fontSize: 12, fontWeight: '500' },
+    stageBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    stageBadgeText: { fontSize: 11, fontWeight: '500' },
+    title: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+    cardFooter: {
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    meta: { flex: 1, fontSize: 12, fontWeight: '400' },
+    hoursMeta: { fontSize: 11, fontWeight: '700' },
+    progressWrap: { marginTop: 8, gap: 4 },
+    progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+    progressFill: { height: 6, borderRadius: 3 },
+    viewRow: { flexDirection: 'row', alignItems: 'center' },
+    viewText: { fontSize: 13, fontWeight: '600' },
+    empty: { textAlign: 'center', marginTop: 36, paddingHorizontal: 24 },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

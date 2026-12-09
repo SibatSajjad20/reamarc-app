@@ -90,18 +90,47 @@ export function formatHoursShort(value: number | string | null | undefined): str
   return `${h}h ${m}m`;
 }
 
-export function taskStatusTone(status?: string | null): TaskStatusTone {
+export function taskStatusTone(
+  status?: string | null,
+  theme?: {
+    isDark?: boolean;
+    emerald?: string;
+    emeraldBg?: string;
+    amber?: string;
+    amberBg?: string;
+    rose?: string;
+    roseBg?: string;
+    neutralBg?: string;
+    textMuted?: string;
+  },
+): TaskStatusTone {
   const value = String(status || '').toLowerCase();
   if (value === 'completed') {
-    return { bg: '#ECFDF5', fg: '#059669', label: 'Completed' };
+    return {
+      bg: theme?.emeraldBg || (theme?.isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5'),
+      fg: theme?.emerald || (theme?.isDark ? '#34D399' : '#059669'),
+      label: 'Completed',
+    };
   }
   if (value === 'incomplete') {
-    return { bg: '#FFFBEB', fg: '#D97706', label: 'Incomplete' };
+    return {
+      bg: theme?.amberBg || (theme?.isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFFBEB'),
+      fg: theme?.amber || (theme?.isDark ? '#FBBF24' : '#D97706'),
+      label: 'Incomplete',
+    };
   }
   if (value === 'blocker') {
-    return { bg: '#FFF1F2', fg: '#E11D48', label: 'Blocker' };
+    return {
+      bg: theme?.roseBg || (theme?.isDark ? 'rgba(244, 63, 94, 0.14)' : '#FFF1F2'),
+      fg: theme?.rose || (theme?.isDark ? '#FB7185' : '#E11D48'),
+      label: 'Blocker',
+    };
   }
-  return { bg: '#F4F4F5', fg: '#71717A', label: status || 'Unknown' };
+  return {
+    bg: theme?.neutralBg || (theme?.isDark ? '#1E2433' : '#F4F4F5'),
+    fg: theme?.textMuted || '#71717A',
+    label: status || 'Unknown',
+  };
 }
 
 export function splitDeliverables(raw?: string | null): string[] {

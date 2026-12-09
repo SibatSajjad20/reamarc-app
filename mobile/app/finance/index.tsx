@@ -7,10 +7,12 @@ import {
   Pressable,
   RefreshControl,
   Share,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import {
   CheckCircle2,
@@ -30,7 +32,7 @@ import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { peekModuleCache, setModuleCache } from '../../src/lib/moduleCache';
 import { canManageFinance } from '../../src/lib/roles';
-import { API_URL, useTheme } from '../../src/theme';
+import { API_URL, useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { formatMinorMoney } from '../../src/ui/format';
 import { Card } from '../../src/ui/Card';
 import { FilterChips } from '../../src/ui/FilterChips';
@@ -149,6 +151,7 @@ const RCPT_CACHE = 'finance:receipts';
 export default function FinanceScreen() {
   const { user } = useAuth();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const canManage = canManageFinance(user);
 
   const [activeTab, setActiveTab] = useState<'invoices' | 'receipts'>('invoices');
@@ -296,34 +299,40 @@ export default function FinanceScreen() {
 
   const renderInvoiceStatusBadge = (inv: Invoice) => {
     const s = resolveInvoiceStatus(inv, todayIso);
-    let bg = theme.border;
+    let bg = theme.neutralBg;
+    let border = theme.neutralBorder;
     let textColor = theme.textMuted;
     let label = 'Draft';
 
     if (s === 'paid') {
-      bg = '#DCFCE7';
-      textColor = '#166534';
+      bg = theme.emeraldBg;
+      border = theme.emeraldBorder;
+      textColor = theme.emeraldText;
       label = 'Paid';
     } else if (s === 'issued') {
-      bg = '#DBEAFE';
-      textColor = '#1D4ED8';
+      bg = theme.infoBg;
+      border = theme.infoBorder;
+      textColor = theme.infoText;
       label = 'Issued';
     } else if (s === 'partially_paid') {
-      bg = '#FEF3C7';
-      textColor = '#92400E';
+      bg = theme.amberBg;
+      border = theme.amberBorder;
+      textColor = theme.amberText;
       label = 'Partial';
     } else if (s === 'overdue') {
-      bg = '#FFE4E6';
-      textColor = '#9F1239';
+      bg = theme.roseBg;
+      border = theme.roseBorder;
+      textColor = theme.roseText;
       label = 'Overdue';
     } else if (s === 'void') {
-      bg = '#F1F5F9';
-      textColor = '#64748B';
+      bg = theme.neutralBg;
+      border = theme.neutralBorder;
+      textColor = theme.textMuted;
       label = 'On hold';
     }
 
     return (
-      <View style={[styles.badge, { backgroundColor: bg }]}>
+      <View style={[styles.badge, { backgroundColor: bg, borderColor: border }]}>
         <Text style={[styles.badgeText, { color: textColor }]}>{label}</Text>
       </View>
     );
@@ -336,13 +345,16 @@ export default function FinanceScreen() {
       <View
         style={[
           styles.badge,
-          { backgroundColor: isPosted ? '#DCFCE7' : '#FEF3C7' },
+          {
+            backgroundColor: isPosted ? theme.emeraldBg : theme.amberBg,
+            borderColor: isPosted ? theme.emeraldBorder : theme.amberBorder,
+          },
         ]}
       >
         <Text
           style={[
             styles.badgeText,
-            { color: isPosted ? '#166534' : '#92400E' },
+            { color: isPosted ? theme.emeraldText : theme.amberText },
           ]}
         >
           {isPosted ? 'Confirmed' : 'Pending'}
@@ -390,14 +402,14 @@ export default function FinanceScreen() {
             </View>
           ) : (
             <View style={styles.settledBadge}>
-              <CheckCircle2 size={14} color="#166534" />
+              <CheckCircle2 size={14} color={theme.emerald} />
               <Text style={styles.settledText}>Settled</Text>
             </View>
           )}
         </View>
 
         {isExpanded && item.line_items && item.line_items.length > 0 ? (
-          <View style={[styles.expandedItems, { backgroundColor: theme.isDark ? '#18181b' : '#F8FAFC' }]}>
+          <View style={styles.expandedItems}>
             <Text style={[styles.lineItemsTitle, { color: theme.textMuted }]}>Line Items</Text>
             {item.line_items.map((line, idx) => (
               <View key={idx} style={styles.lineItemRow}>
@@ -429,16 +441,16 @@ export default function FinanceScreen() {
 
           <View style={styles.actionButtons}>
             <Pressable
-              style={[styles.iconAction, { backgroundColor: theme.bgSubtle }]}
+              style={[styles.iconAction, { backgroundColor: theme.surfaceSunken }]}
               onPress={() => handleShareInvoice(item)}
             >
               <Share2 size={16} color={theme.text} />
             </Pressable>
             <Pressable
-              style={[styles.pdfBtn, { backgroundColor: theme.primary }]}
+              style={[styles.pdfBtn, { backgroundColor: theme.primarySolid }]}
               onPress={() => handleOpenInvoicePdf(item)}
             >
-              <Download size={14} color="#ffffff" />
+              <Download size={14} color={theme.onPrimary} />
               <Text style={styles.pdfBtnText}>PDF</Text>
             </Pressable>
           </View>
@@ -466,7 +478,7 @@ export default function FinanceScreen() {
           <Text style={[styles.metaText, { color: theme.textMuted }]}>
             Date: {item.date || '—'}
           </Text>
-          <View style={[styles.methodBadge, { backgroundColor: theme.bgSubtle }]}>
+          <View style={[styles.methodBadge, { backgroundColor: theme.surfaceSunken }]}>
             <CreditCard size={12} color={theme.textMuted} />
             <Text style={[styles.methodText, { color: theme.textMuted }]}>
               {item.method ? item.method.toUpperCase() : 'CASH'}
@@ -492,7 +504,7 @@ export default function FinanceScreen() {
           {item.settles_total ? (
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={[styles.amountLabel, { color: theme.textMuted }]}>Applied</Text>
-              <Text style={[styles.amountBalance, { color: '#166534' }]}>
+              <Text style={[styles.amountBalance, { color: theme.emerald }]}>
                 {formatMinorMoney(item.settles_total, item.currency)}
               </Text>
             </View>
@@ -503,14 +515,14 @@ export default function FinanceScreen() {
           {!isPosted && canManage ? (
             <Pressable
               disabled={isConfirming}
-              style={[styles.confirmBtn, { backgroundColor: theme.primary }]}
+              style={[styles.confirmBtn, { backgroundColor: theme.primarySolid }]}
               onPress={() => handleConfirmReceipt(item)}
             >
               {isConfirming ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={theme.onPrimary} />
               ) : (
                 <>
-                  <FileCheck size={14} color="#ffffff" />
+                  <FileCheck size={14} color={theme.onPrimary} />
                   <Text style={styles.confirmBtnText}>Confirm Receipt</Text>
                 </>
               )}
@@ -520,7 +532,7 @@ export default function FinanceScreen() {
           )}
 
           <Pressable
-            style={[styles.pdfBtnOutline, { borderColor: theme.border }]}
+            style={[styles.pdfBtnOutline, { borderColor: theme.borderStrong }]}
             onPress={() => handleOpenReceiptPdf(item)}
           >
             <Download size={14} color={theme.text} />
@@ -535,11 +547,11 @@ export default function FinanceScreen() {
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       {/* Top Segmented Controls */}
       <View style={[styles.segmentedWrapper, { backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
-        <View style={[styles.segmentContainer, { backgroundColor: theme.isDark ? '#27272a' : '#F1F5F9' }]}>
+        <View style={styles.segmentContainer}>
           <Pressable
             style={[
               styles.segmentTab,
-              activeTab === 'invoices' && [styles.segmentTabActive, { backgroundColor: theme.surface }],
+              activeTab === 'invoices' && styles.segmentTabActive,
             ]}
             onPress={() => setActiveTab('invoices')}
           >
@@ -557,7 +569,7 @@ export default function FinanceScreen() {
           <Pressable
             style={[
               styles.segmentTab,
-              activeTab === 'receipts' && [styles.segmentTabActive, { backgroundColor: theme.surface }],
+              activeTab === 'receipts' && styles.segmentTabActive,
             ]}
             onPress={() => setActiveTab('receipts')}
           >
@@ -574,12 +586,13 @@ export default function FinanceScreen() {
         </View>
 
         {/* Search Bar */}
-        <View style={[styles.searchBox, { backgroundColor: theme.isDark ? '#18181b' : '#FFFFFF', borderColor: theme.border }]}>
+        <View style={styles.searchBox}>
           <Search size={16} color={theme.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
             placeholder={activeTab === 'invoices' ? 'Search by invoice # or client...' : 'Search by receipt # or client...'}
             placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -610,7 +623,16 @@ export default function FinanceScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderInvoiceCard}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <FileText size={42} color={theme.textMuted} />
@@ -627,7 +649,16 @@ export default function FinanceScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderReceiptCard}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primarySolid]}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <ReceiptIcon size={42} color={theme.textMuted} />
@@ -643,102 +674,118 @@ export default function FinanceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  segmentedWrapper: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    gap: 10,
-  },
-  segmentContainer: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    padding: 3,
-  },
-  segmentTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    gap: 6,
-    borderRadius: 10,
-  },
-  segmentTabActive: {
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  segmentLabel: { fontSize: 13, fontWeight: '700' },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 38,
-    gap: 8,
-  },
-  searchInput: { flex: 1, fontSize: 13, paddingVertical: 0 },
-  listContent: { padding: 16, paddingBottom: 140, gap: 12 },
-  card: { padding: 16, borderRadius: 16 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemNumber: { fontSize: 15, fontWeight: '800' },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '700' },
-  clientName: { fontSize: 16, fontWeight: '700', marginTop: 8 },
-  datesRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
-  metaText: { fontSize: 12 },
-  methodBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  methodText: { fontSize: 10, fontWeight: '700' },
-  referenceText: { fontSize: 11, marginTop: 4 },
-  amountRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    borderTopWidth: 1,
-    paddingTop: 10,
-    marginTop: 10,
-  },
-  amountLabel: { fontSize: 11, fontWeight: '600' },
-  amountTotal: { fontSize: 17, fontWeight: '800', marginTop: 2 },
-  amountBalance: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-  settledBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  settledText: { color: '#166534', fontSize: 11, fontWeight: '700' },
-  expandedItems: {
-    marginTop: 10,
-    padding: 10,
-    borderRadius: 8,
-    gap: 6,
-  },
-  lineItemsTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 2 },
-  lineItemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lineItemDesc: { fontSize: 12, flex: 1, marginRight: 8 },
-  lineItemAmount: { fontSize: 12, fontWeight: '700', flexShrink: 0 },
-  actionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    paddingTop: 10,
-    marginTop: 10,
-  },
-  expandBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  expandBtnText: { fontSize: 13, fontWeight: '700' },
-  actionButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  pdfBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
-  pdfBtnOutline: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
-  pdfBtnOutlineText: { fontSize: 12, fontWeight: '700' },
-  confirmBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  confirmBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
-  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 10 },
-  emptyTitle: { fontSize: 16, fontWeight: '700' },
-  emptySubtitle: { fontSize: 13, textAlign: 'center', maxWidth: 260 },
-});
+const createStyles = (t: ThemeTokens) =>
+  ({
+    container: { flex: 1 },
+    segmentedWrapper: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      gap: 10,
+    },
+    segmentContainer: {
+      flexDirection: 'row',
+      borderRadius: 12,
+      padding: 3,
+      backgroundColor: t.surfaceSunken,
+    },
+    segmentTab: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      gap: 6,
+      borderRadius: 10,
+    },
+    segmentTabActive: {
+      backgroundColor: t.surface,
+      shadowColor: t.shadowColor,
+      shadowOpacity: 0.08,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
+    },
+    segmentLabel: { fontSize: 13, fontWeight: '700' },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: t.borderStrong,
+      backgroundColor: t.inputBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      height: 38,
+      gap: 8,
+    },
+    searchInput: { flex: 1, fontSize: 13, paddingVertical: 0 },
+    listContent: { padding: 16, paddingBottom: 140, gap: 12 },
+    card: { padding: 16, borderRadius: 16 },
+    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    itemNumber: { fontSize: 15, fontWeight: '800' },
+    badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+    badgeText: { fontSize: 11, fontWeight: '700' },
+    clientName: { fontSize: 16, fontWeight: '700', marginTop: 8 },
+    datesRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+    metaText: { fontSize: 12 },
+    methodBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+    methodText: { fontSize: 10, fontWeight: '700' },
+    referenceText: { fontSize: 11, marginTop: 4 },
+    amountRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-end',
+      borderTopWidth: 1,
+      paddingTop: 10,
+      marginTop: 10,
+    },
+    amountLabel: { fontSize: 11, fontWeight: '600' },
+    amountTotal: { fontSize: 17, fontWeight: '800', marginTop: 2 },
+    amountBalance: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+    settledBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: t.emeraldBg,
+      borderWidth: 1,
+      borderColor: t.emeraldBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    settledText: { color: t.emeraldText, fontSize: 11, fontWeight: '700' },
+    expandedItems: {
+      marginTop: 10,
+      padding: 10,
+      borderRadius: 8,
+      gap: 6,
+      backgroundColor: t.surfaceSunken,
+    },
+    lineItemsTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 2 },
+    lineItemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    lineItemDesc: { fontSize: 12, flex: 1, marginRight: 8 },
+    lineItemAmount: { fontSize: 12, fontWeight: '700', flexShrink: 0 },
+    actionsRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      borderTopWidth: 1,
+      paddingTop: 10,
+      marginTop: 10,
+    },
+    expandBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    expandBtnText: { fontSize: 13, fontWeight: '700' },
+    actionButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+    pdfBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+    pdfBtnText: { color: t.onPrimary, fontSize: 12, fontWeight: '700' },
+    pdfBtnOutline: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
+    pdfBtnOutlineText: { fontSize: 12, fontWeight: '700' },
+    confirmBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+    confirmBtnText: { color: t.onPrimary, fontSize: 12, fontWeight: '700' },
+    emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 10 },
+    emptyTitle: { fontSize: 16, fontWeight: '700' },
+    emptySubtitle: { fontSize: 13, textAlign: 'center', maxWidth: 260 },
+  }) satisfies Record<string, ViewStyle | TextStyle | ImageStyle>;

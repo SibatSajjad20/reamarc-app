@@ -4,13 +4,12 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { formatFollowUp } from '../../ui/format';
 
 interface FollowUpSheetProps {
@@ -50,6 +49,8 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
   onClose,
   onSave,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [saving, setSaving] = useState(false);
 
   // Selected date state
@@ -171,7 +172,7 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="close" size={20} color={colors.muted} />
+              <Ionicons name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -195,7 +196,7 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
                     <Ionicons
                       name="chevron-back"
                       size={18}
-                      color={isCurrentMonthOrPast ? colors.line : colors.text}
+                      color={isCurrentMonthOrPast ? theme.textSubtle : theme.text}
                     />
                   </TouchableOpacity>
 
@@ -208,7 +209,7 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
                     onPress={nextMonth}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Ionicons name="chevron-forward" size={18} color={colors.text} />
+                    <Ionicons name="chevron-forward" size={18} color={theme.text} />
                   </TouchableOpacity>
                 </View>
 
@@ -324,7 +325,7 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
 
                 {/* Selected Date Summary Banner */}
                 <View style={styles.summaryBanner}>
-                  <Ionicons name="time" size={16} color={colors.indigo} />
+                  <Ionicons name="time" size={16} color={theme.emerald} />
                   <Text style={styles.summaryBannerText}>
                     {selectedDate.toLocaleDateString(undefined, {
                       weekday: 'short',
@@ -347,10 +348,10 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
                   onPress={() => runSave(selectedDate.toISOString())}
                 >
                   {saving ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color={theme.onPrimary} size="small" />
                   ) : (
                     <>
-                      <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                      <Ionicons name="checkmark-circle" size={18} color={theme.onPrimary} />
                       <Text style={styles.saveBtnText}>Save Follow-up</Text>
                     </>
                   )}
@@ -373,49 +374,51 @@ export const FollowUpSheet: React.FC<FollowUpSheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(24, 24, 27, 0.5)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   sheet: {
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 28,
-    maxHeight: '90%',
+    maxHeight: '90%' as const,
   },
   handle: {
-    alignSelf: 'center',
+    alignSelf: 'center' as const,
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.line,
+    backgroundColor: t.borderStrong,
     marginBottom: 12,
   },
   headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 14,
   },
   title: {
     fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 2,
   },
   closeIconBtn: {
     padding: 4,
     borderRadius: 8,
-    backgroundColor: colors.bg,
+    backgroundColor: t.neutralBg,
   },
   scroll: {
     maxHeight: 460,
@@ -427,114 +430,117 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   monthHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingVertical: 4,
     paddingHorizontal: 8,
   },
   monthTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   monthNavBtn: {
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.border,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   monthNavBtnDisabled: {
     opacity: 0.4,
   },
   weekdayRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-around' as const,
     paddingVertical: 4,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: t.border,
   },
   weekdayText: {
     width: 36,
-    textAlign: 'center',
+    textAlign: 'center' as const,
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.muted,
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-around',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'space-around' as const,
     rowGap: 4,
   },
   dayCell: {
     width: 38,
     height: 38,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   dayCellToday: {
     borderWidth: 1.5,
-    borderColor: colors.indigo,
+    borderColor: t.primary,
   },
   dayCellSelected: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
   },
   dayText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
+    fontWeight: '600' as const,
+    color: t.text,
   },
   dayTextDisabled: {
-    color: '#D4D4D8',
+    color: t.textSubtle,
+    opacity: 0.45,
   },
   dayTextToday: {
-    color: colors.indigo,
-    fontWeight: '800',
+    color: t.primary,
+    fontWeight: '800' as const,
   },
   dayTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    color: t.onPrimary,
+    fontWeight: '800' as const,
   },
   timeSection: {
     marginTop: 6,
     gap: 6,
   },
   timeHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
   },
   timeSectionTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.slate,
+    fontWeight: '700' as const,
+    color: t.slate,
   },
   stepperRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 6,
   },
   stepperBtn: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   stepperBtnText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.slate,
+    fontWeight: '700' as const,
+    color: t.slate,
   },
   timeScroll: {
     flexGrow: 0,
   },
   timeChipsRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 6,
     paddingVertical: 2,
   },
@@ -542,46 +548,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 9,
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   timeChipSelected: {
-    backgroundColor: '#EEF2FF',
-    borderColor: colors.indigo,
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   timeChipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   timeChipTextSelected: {
-    color: colors.indigo,
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   summaryBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: t.emeraldBg,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: t.emeraldBorder,
     marginTop: 4,
   },
   summaryBannerText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#15803D',
+    fontWeight: '700' as const,
+    color: t.emeraldText,
   },
   saveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingVertical: 13,
     borderRadius: 14,
     marginTop: 6,
@@ -590,18 +596,18 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   saveBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   clearBtn: {
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 8,
   },
   clearBtnText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.rose,
+    fontWeight: '600' as const,
+    color: t.rose,
   },
 });
 

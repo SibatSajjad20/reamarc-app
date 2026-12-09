@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../theme';
 import { formatDisplayDate, formatTime } from './format';
 
 function parseDate(iso: string) {
@@ -100,6 +100,8 @@ function PickerField({
   minimumDate?: Date;
   maximumDate?: Date;
 }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(date);
   const value = useMemo(() => date, [date]);
@@ -114,7 +116,7 @@ function PickerField({
         }}
         style={styles.field}
       >
-        <Ionicons name={icon} size={18} color={colors.indigo} />
+        <Ionicons name={icon} size={18} color={theme.primary} />
         <Text style={styles.value}>{display}</Text>
       </Pressable>
       {open && Platform.OS === 'android' ? (
@@ -122,6 +124,7 @@ function PickerField({
           value={value}
           mode={mode}
           display="default"
+          themeVariant={theme.isDark ? 'dark' : 'light'}
           minimumDate={minimumDate}
           maximumDate={maximumDate}
           onChange={(_, selected) => {
@@ -153,9 +156,9 @@ function PickerField({
                 display={mode === 'date' ? 'inline' : 'spinner'}
                 minimumDate={minimumDate}
                 maximumDate={maximumDate}
-                textColor="#0F172A"
-                themeVariant="light"
-                accentColor={colors.indigo}
+                textColor={theme.text}
+                themeVariant={theme.isDark ? 'dark' : 'light'}
+                accentColor={theme.primary}
                 style={mode === 'date' ? styles.inlineDatePicker : styles.spinnerTimePicker}
                 onChange={(_, selected) => {
                   if (selected) setDraft(selected);
@@ -169,71 +172,75 @@ function PickerField({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   wrap: { marginBottom: 12 },
-  label: { fontSize: 12, fontWeight: '700', color: colors.slate, marginBottom: 6 },
+  label: { fontSize: 12, fontWeight: '700' as const, color: t.slate, marginBottom: 6 },
   field: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 10,
-    backgroundColor: colors.card,
+    backgroundColor: t.inputBg,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 14,
   },
-  value: { color: colors.text, fontWeight: '700', fontSize: 15 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  value: { color: t.text, fontWeight: '700' as const, fontSize: 15 },
+  backdrop: { flex: 1, backgroundColor: t.overlay },
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderTopWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     paddingBottom: 32,
-    shadowColor: '#000',
+    shadowColor: t.shadowColor,
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: t.isDark ? 0.4 : 0.1,
     shadowRadius: 12,
     elevation: 8,
   },
   sheetHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: t.border,
   },
-  sheetTitle: { fontWeight: '800', color: colors.text, fontSize: 16 },
+  sheetTitle: { fontWeight: '800' as const, color: t.text, fontSize: 16 },
   doneBtn: {
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.indigoBorder,
   },
-  done: { color: colors.indigo, fontWeight: '800', fontSize: 14 },
+  done: { color: t.primary, fontWeight: '800' as const, fontSize: 14 },
   datePickerBox: {
     paddingHorizontal: 16,
     paddingTop: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     minHeight: 320,
-    justifyContent: 'center',
+    justifyContent: 'center' as const,
   },
   inlineDatePicker: {
     height: 320,
-    width: '100%',
-    backgroundColor: '#FFFFFF',
+    width: '100%' as const,
+    backgroundColor: t.surfaceElevated,
   },
   timePickerBox: {
     height: 216,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.surfaceElevated,
   },
   spinnerTimePicker: {
     height: 216,
-    width: '100%',
-    backgroundColor: '#FFFFFF',
+    width: '100%' as const,
+    backgroundColor: t.surfaceElevated,
   },
 });

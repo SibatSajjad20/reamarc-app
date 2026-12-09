@@ -36,7 +36,7 @@ import { isAdmin, isAttendanceTracked, canAccessDailyLog, canAccessTasks } from 
 import { resolveTabs } from '../../src/lib/tabResolver';
 import { ModuleShortcutGrid, ScreenGreeting } from '../../src/components/HomeChrome';
 import { useAuth } from '../../src/context/AuthContext';
-import { colors, useTheme } from '../../src/theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 import { HomeScreenSkeleton, OverviewAttendanceSkeleton } from '../../src/ui/Skeleton';
 import { formatDisplayDate, formatTime, prettyRole } from '../../src/ui/format';
@@ -179,6 +179,7 @@ type Fix = {
 function PunchScreen() {
   const { user, deviceUuid } = useAuth();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const layout = useMemo(() => resolveTabs(user), [user]);
   const punchCached = getCachedPunchToday();
   const [today, setToday] = useState<TodayPayload | null>(
@@ -509,40 +510,40 @@ function PunchScreen() {
   const timeAtWorkFormatted = formatHoursAndMinutes(timeAtWorkHours);
 
   let trackerStatusLabel = 'Log Pending';
-  let trackerStatusBg = '#FFF7ED';
-  let trackerStatusColor = colors.amber;
+  let trackerStatusBg = theme.amberBg;
+  let trackerStatusColor = theme.amber;
 
   if (cout) {
     if (isGapMatched && workedHours > 0 && loggedHours > 0) {
       trackerStatusLabel = 'Log Complete';
-      trackerStatusBg = '#ECFDF5';
-      trackerStatusColor = colors.emerald;
+      trackerStatusBg = theme.emeraldBg;
+      trackerStatusColor = theme.emerald;
     } else if (isOverLogged) {
       trackerStatusLabel = `${formatHoursAndMinutes(absGapHours)} over`;
-      trackerStatusBg = '#FFF1F2';
-      trackerStatusColor = colors.rose;
+      trackerStatusBg = theme.roseBg;
+      trackerStatusColor = theme.rose;
     } else if (isUnderLogged) {
       trackerStatusLabel = `${formatHoursAndMinutes(absGapHours)} gap`;
-      trackerStatusBg = '#FFF1F2';
-      trackerStatusColor = colors.rose;
+      trackerStatusBg = theme.roseBg;
+      trackerStatusColor = theme.rose;
     }
   } else if (cin) {
     if (isGapMatched && loggedHours > 0) {
       trackerStatusLabel = 'Caught Up';
-      trackerStatusBg = '#ECFDF5';
-      trackerStatusColor = colors.emerald;
+      trackerStatusBg = theme.emeraldBg;
+      trackerStatusColor = theme.emerald;
     } else if (isOverLogged) {
       trackerStatusLabel = `${formatHoursAndMinutes(absGapHours)} over`;
-      trackerStatusBg = '#FFF1F2';
-      trackerStatusColor = colors.rose;
+      trackerStatusBg = theme.roseBg;
+      trackerStatusColor = theme.rose;
     } else if (isUnderLogged) {
       trackerStatusLabel = `${formatHoursAndMinutes(absGapHours)} gap`;
-      trackerStatusBg = '#FFF7ED';
-      trackerStatusColor = colors.amber;
+      trackerStatusBg = theme.amberBg;
+      trackerStatusColor = theme.amber;
     } else {
       trackerStatusLabel = '0m Logged';
-      trackerStatusBg = '#FFF7ED';
-      trackerStatusColor = colors.amber;
+      trackerStatusBg = theme.amberBg;
+      trackerStatusColor = theme.amber;
     }
   }
 
@@ -689,28 +690,27 @@ function PunchScreen() {
   };
 
   let btnLabel = 'Tap to Check In';
-  let btnColor = colors.slate;
+  let btnColor = theme.cardHover;
   let btnDisabled = true;
   let btnIcon: keyof typeof Ionicons.glyphMap = 'finger-print';
   if (canIn) {
     btnLabel = 'Tap to Check In';
-    btnColor = colors.indigo;
+    btnColor = theme.primarySolid;
     btnDisabled = false;
     btnIcon = 'finger-print';
   } else if (canOut) {
     btnLabel = 'Check Out';
-    // Match web dashboard rose Check Out (bg-rose-600).
-    btnColor = colors.rose;
+    btnColor = theme.roseSolid;
     btnDisabled = false;
     btnIcon = 'exit-outline';
   } else if (cout) {
     btnLabel = 'Shift complete';
-    btnColor = colors.slate;
+    btnColor = theme.cardHover;
     btnDisabled = true;
     btnIcon = 'checkmark-circle';
   } else if (today?.shift_ended) {
     btnLabel = 'Shift Ended';
-    btnColor = colors.slate;
+    btnColor = theme.cardHover;
     btnDisabled = true;
     btnIcon = 'lock-closed';
   }
@@ -775,7 +775,7 @@ function PunchScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         {!isAttendanceTracked(user) ? (
           <View style={styles.restCard}>
-            <Ionicons name="shield-checkmark-outline" size={36} color={colors.indigo} />
+            <Ionicons name="shield-checkmark-outline" size={36} color={theme.primary} />
             <Text style={styles.restTitle}>Attendance Tracking Off</Text>
             <Text style={styles.restBody}>
               Attendance tracking is disabled for your account. You do not need to punch in or out.
@@ -783,7 +783,7 @@ function PunchScreen() {
           </View>
         ) : isOffDay ? (
           <View style={styles.restCard}>
-            <Ionicons name="calendar-outline" size={36} color={colors.indigo} />
+            <Ionicons name="calendar-outline" size={36} color={theme.primary} />
             <Text style={styles.restTitle}>{offDayLabel}</Text>
             <Text style={styles.restBody}>
               Check-in and check-out are closed today (Sunday, first Saturday, or a company holiday).
@@ -793,7 +793,7 @@ function PunchScreen() {
         ) : (
           <FadeIn>
             <View style={styles.focusCard}>
-              <SuccessBurst show={punchSuccess} backgroundColor="rgba(255,255,255,0.95)" />
+              <SuccessBurst show={punchSuccess} backgroundColor={theme.isDark ? 'rgba(29,32,71,0.95)' : 'rgba(255,255,255,0.95)'} />
               <Text style={styles.focusKicker}>Today&apos;s focus</Text>
               <Text style={styles.focusTitle}>{shiftName}</Text>
               <Text style={styles.focusMeta}>
@@ -827,10 +827,10 @@ function PunchScreen() {
                   ]}
                 >
                   {busy ? (
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={theme.onPrimary} />
                   ) : (
                     <>
-                      <Ionicons name={btnIcon} size={18} color="#fff" />
+                      <Ionicons name={btnIcon} size={18} color={theme.onPrimary} />
                       <Text style={styles.focusCtaText}>{btnLabel}</Text>
                     </>
                   )}
@@ -847,11 +847,11 @@ function PunchScreen() {
               <Text style={styles.homeSectionTitle}>Overview</Text>
             </View>
             <View style={styles.metricsRow}>
-              <View style={[styles.homeTile, { backgroundColor: '#EEF2FF' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}>
                 <Text style={styles.homeTileLabel}>Time at work</Text>
                 <Text style={styles.homeTileValue}>{cin ? timeAtWorkFormatted : '—'}</Text>
               </View>
-              <View style={[styles.homeTile, { backgroundColor: '#ECFDF5' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.emeraldBg, borderColor: theme.emeraldBorder }]}>
                 <Text style={styles.homeTileLabel}>Logged</Text>
                 <Text style={styles.homeTileValue}>
                   {loggedHours > 0 ? formatHoursAndMinutes(loggedHours) : '0m'}
@@ -859,21 +859,21 @@ function PunchScreen() {
               </View>
             </View>
             <View style={styles.metricsRow}>
-              <View style={[styles.homeTile, { backgroundColor: '#FFFBEB' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.amberBg, borderColor: theme.amberBorder }]}>
                 <Text style={styles.homeTileLabel}>To do</Text>
                 <Text style={styles.homeTileValue}>{taskCounts ? String(taskCounts.todo) : '—'}</Text>
               </View>
-              <View style={[styles.homeTile, { backgroundColor: '#EEF2FF' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.infoBg, borderColor: theme.infoBorder }]}>
                 <Text style={styles.homeTileLabel}>In progress</Text>
                 <Text style={styles.homeTileValue}>{taskCounts ? String(taskCounts.progress) : '—'}</Text>
               </View>
             </View>
             <View style={styles.metricsRow}>
-              <View style={[styles.homeTile, { backgroundColor: '#F5F3FF' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.violetBg, borderColor: theme.violetBorder }]}>
                 <Text style={styles.homeTileLabel}>In review</Text>
                 <Text style={styles.homeTileValue}>{taskCounts ? String(taskCounts.review ?? 0) : '—'}</Text>
               </View>
-              <View style={[styles.homeTile, { backgroundColor: '#ECFDF5' }]}>
+              <View style={[styles.homeTile, { backgroundColor: theme.emeraldBg, borderColor: theme.emeraldBorder }]}>
                 <Text style={styles.homeTileLabel}>Completed</Text>
                 <Text style={styles.homeTileValue}>{taskCounts ? String(taskCounts.done) : '—'}</Text>
               </View>
@@ -885,20 +885,20 @@ function PunchScreen() {
           <View style={styles.cardHead}>
             <Text style={styles.homeSectionTitle}>Today&apos;s schedule</Text>
             {isOffDay ? (
-              <View style={[styles.statusBadge, { backgroundColor: '#EEF2FF' }]}>
-                <Text style={[styles.statusText, { color: colors.indigo }]}>Rest day</Text>
+              <View style={[styles.statusBadge, { backgroundColor: theme.indigoBg }]}>
+                <Text style={[styles.statusText, { color: theme.primary }]}>Rest day</Text>
               </View>
             ) : !cin ? (
-              <View style={[styles.statusBadge, { backgroundColor: '#F4F4F5' }]}>
-                <Text style={[styles.statusText, { color: colors.muted }]}>Not checked in</Text>
+              <View style={[styles.statusBadge, { backgroundColor: theme.neutralBg }]}>
+                <Text style={[styles.statusText, { color: theme.textMuted }]}>Not checked in</Text>
               </View>
             ) : isLate ? (
-              <View style={[styles.statusBadge, { backgroundColor: '#FFF1F2' }]}>
-                <Text style={[styles.statusText, { color: colors.rose }]}>Late (+{lateMinutes}m)</Text>
+              <View style={[styles.statusBadge, { backgroundColor: theme.roseBg }]}>
+                <Text style={[styles.statusText, { color: theme.rose }]}>Late (+{lateMinutes}m)</Text>
               </View>
             ) : (
-              <View style={[styles.statusBadge, { backgroundColor: '#ECFDF5' }]}>
-                <Text style={[styles.statusText, { color: colors.emerald }]}>On time</Text>
+              <View style={[styles.statusBadge, { backgroundColor: theme.emeraldBg }]}>
+                <Text style={[styles.statusText, { color: theme.emerald }]}>On time</Text>
               </View>
             )}
           </View>
@@ -908,7 +908,7 @@ function PunchScreen() {
             { label: 'Check out', value: formatTime(cout), done: Boolean(cout) },
           ].map((row) => (
             <View key={row.label} style={styles.scheduleRow}>
-              <View style={[styles.scheduleDot, { backgroundColor: row.done ? colors.indigo : '#E5E7EB' }]} />
+              <View style={[styles.scheduleDot, { backgroundColor: row.done ? theme.primary : theme.borderStrong }]} />
               <Text style={styles.scheduleLabel}>{row.label}</Text>
               <Text style={styles.scheduleValue}>{row.value || '—'}</Text>
             </View>
@@ -927,7 +927,7 @@ function PunchScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.centerModalWrapper}
         >
           <Pressable style={styles.backdropPressable} onPress={Keyboard.dismiss} />
@@ -959,7 +959,7 @@ function PunchScreen() {
                       hitSlop={12}
                       style={styles.modalCloseBtn}
                     >
-                      <Ionicons name="close" size={18} color={colors.slate} />
+                      <Ionicons name="close" size={18} color={theme.slate} />
                     </Pressable>
                   </View>
                   <Text style={styles.modalSubtitle}>{subtitle}</Text>
@@ -981,7 +981,8 @@ function PunchScreen() {
                         ? 'e.g. Finished PR #104, tested edge cases, joined a client call'
                         : 'Why are you checking out at this time?'
                     }
-                    placeholderTextColor={colors.muted}
+                    placeholderTextColor={theme.textMuted}
+                    keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                     value={reason}
                     onChangeText={setReason}
                     multiline
@@ -999,7 +1000,7 @@ function PunchScreen() {
               disabled={busy}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
                 <Text style={styles.modalSubmitBtnText}>Submit check-out</Text>
               )}
@@ -1022,18 +1023,35 @@ function PunchScreen() {
 }
 
 function VerifyPill({ ok, icon, label }: { ok: boolean; icon: keyof typeof Ionicons.glyphMap; label: string }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const bg = theme.isDark
+    ? ok
+      ? 'rgba(16, 185, 129, 0.18)'
+      : 'rgba(245, 158, 11, 0.18)'
+    : ok
+      ? '#ECFDF5'
+      : '#FFFBEB';
+  const borderColor = theme.isDark
+    ? ok
+      ? 'rgba(52, 211, 153, 0.34)'
+      : 'rgba(251, 191, 36, 0.34)'
+    : 'transparent';
+  const fg = ok ? theme.emerald : theme.amber;
   return (
-    <View style={[styles.pill, { backgroundColor: ok ? '#ECFDF5' : '#FFF7ED' }]}>
-      <Ionicons name={icon} size={14} color={ok ? colors.emerald : colors.amber} />
-      <Text style={{ color: ok ? colors.emerald : colors.amber, fontWeight: '700', fontSize: 12 }}>{label}</Text>
+    <View style={[styles.pill, { backgroundColor: bg, borderColor, borderWidth: theme.isDark ? 1 : 0 }]}>
+      <Ionicons name={icon} size={14} color={fg} />
+      <Text style={{ color: fg, fontWeight: '700', fontSize: 12 }}>{label}</Text>
     </View>
   );
 }
 
 function TimelineStep({ label, value, done }: { label: string; value: string; done: boolean }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.step}>
-      <View style={[styles.dot, { backgroundColor: done ? colors.indigo : colors.line }]} />
+      <View style={[styles.dot, { backgroundColor: done ? theme.primary : theme.border }]} />
       <Text style={styles.stepLabel}>{label}</Text>
       <Text style={styles.stepValue}>{value}</Text>
     </View>
@@ -1106,6 +1124,7 @@ function AdminOverviewScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const layout = useMemo(() => resolveTabs(user), [user]);
   const initialDate = todayIso();
   const initialCached = getCachedMatrix(initialDate);
@@ -1387,7 +1406,7 @@ function AdminOverviewScreen() {
               }
               hitSlop={6}
             >
-              <Ionicons name="document-text-outline" size={16} color={colors.indigo} />
+              <Ionicons name="document-text-outline" size={16} color={theme.primary} />
               <Text style={styles.logsHeaderBtnText}>Logs</Text>
             </Pressable>
           ) : null
@@ -1403,15 +1422,15 @@ function AdminOverviewScreen() {
               </>
             ) : isWholeDayOff ? (
               <>
-                <Ionicons name="calendar" size={13} color={colors.indigo} />
-                <Text style={[styles.liveText, { color: colors.indigo, fontWeight: '600' }]}>
+                <Ionicons name="calendar" size={13} color={theme.primary} />
+                <Text style={[styles.liveText, { color: theme.primary, fontWeight: '600' }]}>
                   {offDayTitle} · {formatDisplayDate(selectedDate)}
                 </Text>
               </>
             ) : (
               <>
-                <Ionicons name="time-outline" size={13} color={colors.indigo} />
-                <Text style={[styles.liveText, { color: colors.indigo, fontWeight: '600' }]}>
+                <Ionicons name="time-outline" size={13} color={theme.primary} />
+                <Text style={[styles.liveText, { color: theme.primary, fontWeight: '600' }]}>
                   Historical Archive · {formatDisplayDate(selectedDate)}
                 </Text>
               </>
@@ -1422,7 +1441,16 @@ function AdminOverviewScreen() {
       <ScrollView
         contentContainerStyle={styles.adminScroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.indigo} />}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.primary}
+            colors={[theme.primarySolid]}
+          />
+        }
       >
         {/* Date Selector Navigation Bar */}
         <View style={styles.dateSelectorCard}>
@@ -1431,7 +1459,7 @@ function AdminOverviewScreen() {
             onPress={() => handleShiftDay(-1)}
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={18} color={colors.text} />
+            <Ionicons name="chevron-back" size={18} color={theme.text} />
           </Pressable>
 
           <Pressable
@@ -1441,14 +1469,14 @@ function AdminOverviewScreen() {
               setShowDatePicker(true);
             }}
           >
-            <Ionicons name="calendar-outline" size={16} color={colors.indigo} />
+            <Ionicons name="calendar-outline" size={16} color={theme.primary} />
             <Text style={styles.dateCenterText}>
               {isToday ? `Today, ${formatDisplayDate(selectedDate)}` : formatDisplayDate(selectedDate)}
             </Text>
             {isFetchingDate ? (
-              <ActivityIndicator size="small" color={colors.indigo} style={{ marginLeft: 2 }} />
+              <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 2 }} />
             ) : (
-              <Ionicons name="chevron-down" size={14} color={colors.muted} />
+              <Ionicons name="chevron-down" size={14} color={theme.textMuted} />
             )}
           </Pressable>
 
@@ -1458,7 +1486,7 @@ function AdminOverviewScreen() {
             onPress={() => handleShiftDay(1)}
             hitSlop={8}
           >
-            <Ionicons name="chevron-forward" size={18} color={colors.text} />
+            <Ionicons name="chevron-forward" size={18} color={theme.text} />
           </Pressable>
 
           {!isToday && (
@@ -1477,7 +1505,7 @@ function AdminOverviewScreen() {
             value={parseDate(selectedDate)}
             mode="date"
             display="default"
-            themeVariant="light"
+            themeVariant={theme.isDark ? 'dark' : 'light'}
             maximumDate={new Date()}
             onChange={(_, date) => {
               setShowDatePicker(false);
@@ -1510,9 +1538,9 @@ function AdminOverviewScreen() {
                   value={draftDate}
                   mode="date"
                   display="inline"
-                  themeVariant="light"
-                  textColor="#0F172A"
-                  accentColor={colors.indigo}
+                  themeVariant={theme.isDark ? 'dark' : 'light'}
+                  textColor={theme.text}
+                  accentColor={theme.primary}
                   maximumDate={new Date()}
                   style={styles.inlineDatePicker}
                   onChange={(_, date) => {
@@ -1532,7 +1560,7 @@ function AdminOverviewScreen() {
           >
             <View style={styles.pendingActionLeft}>
               <View style={styles.pendingBadgeIcon}>
-                <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />
+                <Ionicons name="shield-checkmark" size={18} color={theme.onPrimary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.pendingActionTitle}>
@@ -1543,7 +1571,7 @@ function AdminOverviewScreen() {
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.indigo} />
+            <Ionicons name="chevron-forward" size={18} color={theme.primary} />
           </Pressable>
         )}
 
@@ -1554,7 +1582,7 @@ function AdminOverviewScreen() {
           <>
             <View style={styles.metricsContainer}>
               <View style={styles.metricsRow}>
-                <View style={[styles.metricCard, { backgroundColor: '#ECFDF5' }]}>
+                <View style={[styles.metricCard, { backgroundColor: theme.emeraldBg, borderColor: theme.emeraldBorder }]}>
                   <Text style={styles.metricLabel}>Present</Text>
                   <Text style={styles.metricValue}>
                     {presentCount}
@@ -1568,16 +1596,16 @@ function AdminOverviewScreen() {
                   </Text>
                 </View>
 
-                <View style={[styles.metricCard, { backgroundColor: '#EEF2FF' }]}>
+                <View style={[styles.metricCard, { backgroundColor: theme.indigoBg, borderColor: theme.indigoBorder }]}>
                   <Text style={styles.metricLabel}>Punctuality</Text>
                   <View style={styles.dualStatRow}>
                     <View style={styles.dualStatCol}>
-                      <Text style={[styles.dualStatNum, { color: colors.emerald }]}>{onTimeCount}</Text>
+                      <Text style={[styles.dualStatNum, { color: theme.emerald }]}>{onTimeCount}</Text>
                       <Text style={styles.dualStatLabel}>On Time</Text>
                     </View>
                     <View style={styles.metricSep} />
                     <View style={styles.dualStatCol}>
-                      <Text style={[styles.dualStatNum, { color: lateCount > 0 ? colors.rose : colors.muted }]}>
+                      <Text style={[styles.dualStatNum, { color: lateCount > 0 ? theme.rose : theme.textMuted }]}>
                         {lateCount}
                       </Text>
                       <Text style={styles.dualStatLabel}>Late</Text>
@@ -1587,33 +1615,41 @@ function AdminOverviewScreen() {
               </View>
 
               <View style={styles.metricsRow}>
-                <View style={[styles.metricCard, { backgroundColor: '#EDE9FE' }]}>
+                <View style={[styles.metricCard, { backgroundColor: theme.violetBg, borderColor: theme.violetBorder }]}>
                   <Text style={styles.metricLabel}>Remote & Leaves</Text>
                   <View style={styles.dualStatRow}>
                     <View style={styles.dualStatCol}>
-                      <Text style={[styles.dualStatNum, { color: '#2563EB' }]}>{wfhCount}</Text>
+                      <Text style={[styles.dualStatNum, { color: theme.info }]}>{wfhCount}</Text>
                       <Text style={styles.dualStatLabel}>WFH</Text>
                     </View>
                     <View style={styles.metricSep} />
                     <View style={styles.dualStatCol}>
-                      <Text style={[styles.dualStatNum, { color: '#7C3AED' }]}>{leaveCount}</Text>
+                      <Text style={[styles.dualStatNum, { color: theme.violet }]}>{leaveCount}</Text>
                       <Text style={styles.dualStatLabel}>Leave</Text>
                     </View>
                   </View>
                 </View>
 
-                <View style={[styles.metricCard, { backgroundColor: isWholeDayOff ? '#F4F4F5' : '#FFF1F2' }]}>
+                <View
+                  style={[
+                    styles.metricCard,
+                    {
+                      backgroundColor: isWholeDayOff ? theme.neutralBg : theme.roseBg,
+                      borderColor: isWholeDayOff ? theme.neutralBorder : theme.roseBorder,
+                    },
+                  ]}
+                >
                   <Text style={styles.metricLabel}>{isWholeDayOff ? 'Company Status' : 'Unreported'}</Text>
                   {isWholeDayOff ? (
                     <>
-                      <Text style={[styles.metricValue, { color: colors.indigo, fontSize: 18 }]}>
+                      <Text style={[styles.metricValue, { color: theme.primary, fontSize: 18 }]}>
                         {offDayTitle}
                       </Text>
                       <Text style={styles.metricFooter}>Official non-working day</Text>
                     </>
                   ) : (
                     <>
-                      <Text style={[styles.metricValue, { color: actualAbsentCount > 0 ? colors.rose : colors.text }]}>
+                      <Text style={[styles.metricValue, { color: actualAbsentCount > 0 ? theme.rose : theme.text }]}>
                         {actualAbsentCount}
                       </Text>
                       <Text style={styles.metricFooter}>Missing clock-in</Text>
@@ -1633,17 +1669,18 @@ function AdminOverviewScreen() {
 
         {/* Search Input */}
         <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={16} color={colors.muted} />
+          <Ionicons name="search-outline" size={16} color={theme.textMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search employee or department..."
-            placeholderTextColor={colors.muted}
+            placeholderTextColor={theme.textMuted}
+            keyboardAppearance={theme.isDark ? 'dark' : 'light'}
             value={search}
             onChangeText={setSearch}
           />
           {Boolean(search) && (
             <Pressable onPress={() => setSearch('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color={colors.muted} />
+              <Ionicons name="close-circle" size={16} color={theme.textMuted} />
             </Pressable>
           )}
         </View>
@@ -1678,7 +1715,7 @@ function AdminOverviewScreen() {
         {/* Employee Cards */}
         {filteredEmployees.length === 0 ? (
           <View style={styles.emptyAdminBox}>
-            <Ionicons name="people-outline" size={32} color={colors.muted} />
+            <Ionicons name="people-outline" size={32} color={theme.textMuted} />
             <Text style={styles.emptyAdminText}>No employees match this filter</Text>
           </View>
         ) : (
@@ -1702,47 +1739,47 @@ function AdminOverviewScreen() {
             const isHoliday = !isPres && !isWfh && !isLeave && (emp.status === 'holiday' || emp.status_badge === 'Holiday' || String(emp.notes || '').toLowerCase().includes('holiday') || isHolidayDate);
 
             let statusLabel = 'Absent';
-            let badgeBg = '#FEF2F2';
-            let badgeColor = '#DC2626';
+            let badgeBg = theme.roseBg;
+            let badgeColor = theme.rose;
 
             if (isPres) {
               if (isLate) {
                 statusLabel = 'Late';
-                badgeBg = '#FFF1F2';
-                badgeColor = '#DC2626';
+                badgeBg = theme.roseBg;
+                badgeColor = theme.rose;
               } else if (isCompleted) {
                 statusLabel = 'Completed';
-                badgeBg = '#ECFDF5';
-                badgeColor = '#059669';
+                badgeBg = theme.emeraldBg;
+                badgeColor = theme.emerald;
               } else {
                 statusLabel = 'On Time';
-                badgeBg = '#ECFDF5';
-                badgeColor = '#059669';
+                badgeBg = theme.emeraldBg;
+                badgeColor = theme.emerald;
               }
             } else if (isWfh) {
               statusLabel = 'W.F.H';
-              badgeBg = '#EFF6FF';
-              badgeColor = '#2563EB';
+              badgeBg = theme.infoBg;
+              badgeColor = theme.info;
             } else if (isLeave) {
               statusLabel = emp.status_badge || (emp.status === 'short_leave' ? 'Short Leave' : 'Leave');
-              badgeBg = '#F5F3FF';
-              badgeColor = '#7C3AED';
+              badgeBg = theme.violetBg;
+              badgeColor = theme.violet;
             } else if (isSundayOff) {
               statusLabel = 'Sunday Off';
-              badgeBg = '#F4F4F5';
-              badgeColor = '#71717A';
+              badgeBg = theme.neutralBg;
+              badgeColor = theme.textMuted;
             } else if (isFirstSatOff) {
               statusLabel = '1st Sat Off';
-              badgeBg = '#F4F4F5';
-              badgeColor = '#71717A';
+              badgeBg = theme.neutralBg;
+              badgeColor = theme.textMuted;
             } else if (isHoliday) {
               statusLabel = (emp.notes && emp.notes !== 'Public Holiday' ? emp.notes : 'Holiday');
-              badgeBg = '#EFF6FF';
-              badgeColor = '#2563EB';
+              badgeBg = theme.infoBg;
+              badgeColor = theme.info;
             } else if (emp.status === 'awaiting_checkin' || emp.status_badge === 'Awaiting') {
               statusLabel = 'Awaiting';
-              badgeBg = '#F4F4F5';
-              badgeColor = '#71717A';
+              badgeBg = theme.neutralBg;
+              badgeColor = theme.textMuted;
             }
 
             return (
@@ -1778,21 +1815,21 @@ function AdminOverviewScreen() {
                     </View>
                     <Text style={styles.empDept}>{emp.department || 'General'} · {prettyRole(emp.role || 'employee')}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.muted} style={{ marginLeft: 4 }} />
+                  <Ionicons name="chevron-forward" size={16} color={theme.textMuted} style={{ marginLeft: 4 }} />
                 </View>
 
                 {/* Timings row */}
                 <View style={styles.empTimingsRow}>
                   <View style={styles.empTimingItem}>
-                    <Ionicons name="enter-outline" size={12} color={colors.muted} />
+                    <Ionicons name="enter-outline" size={12} color={theme.textMuted} />
                     <Text style={styles.empTimingLabel}>In:</Text>
-                    <Text style={[styles.empTimingValue, { color: isLate ? colors.rose : colors.emerald }]}>
+                    <Text style={[styles.empTimingValue, { color: isLate ? theme.rose : theme.emerald }]}>
                       {cin ? cin.substring(0, 5) : '—'}
                     </Text>
                   </View>
 
                   <View style={styles.empTimingItem}>
-                    <Ionicons name="exit-outline" size={12} color={colors.muted} />
+                    <Ionicons name="exit-outline" size={12} color={theme.textMuted} />
                     <Text style={styles.empTimingLabel}>Out:</Text>
                     <Text style={styles.empTimingValue}>
                       {cout ? cout.substring(0, 5) : '—'}
@@ -1801,9 +1838,9 @@ function AdminOverviewScreen() {
 
                   {emp.work_hours && emp.work_hours !== '00:00' ? (
                     <View style={styles.empTimingItem}>
-                      <Ionicons name="time-outline" size={12} color={colors.muted} />
+                      <Ionicons name="time-outline" size={12} color={theme.textMuted} />
                       <Text style={styles.empTimingLabel}>Hrs:</Text>
-                      <Text style={[styles.empTimingValue, { color: colors.indigo, fontWeight: '700' }]}>
+                      <Text style={[styles.empTimingValue, { color: theme.primary, fontWeight: '700' }]}>
                         {emp.work_hours}
                       </Text>
                     </View>
@@ -1837,360 +1874,376 @@ export default function PunchOrOverviewScreen() {
 
 
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  centerScreen: { justifyContent: 'center', alignItems: 'center' },
-  loadingBox: { alignItems: 'center', justifyContent: 'center', padding: 32 },
-  loadingTitle: { marginTop: 18, fontSize: 18, fontWeight: '800', color: colors.text },
-  loadingSubtitle: { marginTop: 6, fontSize: 13, color: colors.muted, textAlign: 'center' },
+const createStyles = (t: ThemeTokens) => ({
+  safe: { flex: 1, backgroundColor: t.bg },
+  centerScreen: { justifyContent: 'center' as const, alignItems: 'center' as const },
+  loadingBox: { alignItems: 'center' as const, justifyContent: 'center' as const, padding: 32 },
+  loadingTitle: { marginTop: 18, fontSize: 18, fontWeight: '800' as const, color: t.text },
+  loadingSubtitle: { marginTop: 6, fontSize: 13, color: t.textMuted, textAlign: 'center' as const },
   scroll: { padding: 16, paddingBottom: 140 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18 },
-  hi: { fontSize: 24, fontWeight: '700', color: colors.text },
+  header: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, marginBottom: 18 },
+  hi: { fontSize: 24, fontWeight: '700' as const, color: t.text },
   contextLine: {
     fontSize: 13.5,
-    fontWeight: '500',
-    color: colors.slate,
+    fontWeight: '500' as const,
+    color: t.slate,
     lineHeight: 19,
   },
-  verifyLabel: { fontSize: 12, fontWeight: '800', color: colors.slate, marginBottom: 8, letterSpacing: 0.3 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999 },
-  heroWrap: { alignItems: 'center', marginBottom: 10 },
+  verifyLabel: { fontSize: 12, fontWeight: '800' as const, color: t.slate, marginBottom: 8, letterSpacing: 0.3 },
+  pills: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8, marginBottom: 22 },
+  pill: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  heroWrap: { alignItems: 'center' as const, marginBottom: 10 },
   hero: {
     width: 196,
     height: 196,
     borderRadius: 98,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingHorizontal: 16,
   },
   heroGlow: {
-    shadowColor: colors.indigo,
-    shadowOpacity: 0.45,
+    shadowColor: t.primarySolid,
+    shadowOpacity: t.isDark ? 0.55 : 0.45,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 8 },
     elevation: 10,
   },
-  heroText: { color: '#fff', fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'center' },
-  heroTimer: { color: 'rgba(255,255,255,0.9)', fontWeight: '700', marginTop: 6 },
+  heroText: { color: t.onPrimary, fontSize: 16, fontWeight: '800' as const, marginTop: 8, textAlign: 'center' as const },
+  heroTimer: { color: t.heroMuted, fontWeight: '700' as const, marginTop: 6 },
   restCard: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     borderRadius: 18,
     padding: 20,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
     marginBottom: 8,
   },
-  restTitle: { marginTop: 10, fontSize: 16, fontWeight: '800', color: colors.indigo, textAlign: 'center' },
-  restBody: { marginTop: 8, fontSize: 13, color: colors.slate, textAlign: 'center', lineHeight: 18 },
+  restTitle: { marginTop: 10, fontSize: 16, fontWeight: '800' as const, color: t.primary, textAlign: 'center' as const },
+  restBody: { marginTop: 8, fontSize: 13, color: t.slate, textAlign: 'center' as const, lineHeight: 18 },
   focusCard: {
-    backgroundColor: '#4F46E5',
+    backgroundColor: t.heroBg,
     borderRadius: 24,
+    borderWidth: 1,
+    borderColor: t.heroBorder,
     padding: 18,
     marginBottom: 16,
   },
-  focusKicker: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '500', marginBottom: 4 },
-  focusTitle: { color: '#fff', fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
-  focusMeta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '500', marginTop: 4, marginBottom: 12 },
+  focusKicker: { color: t.heroMuted, fontSize: 12, fontWeight: '500' as const, marginBottom: 4 },
+  focusTitle: { color: t.heroText, fontSize: 22, fontWeight: '700' as const, letterSpacing: -0.3 },
+  focusMeta: { color: t.heroMuted, fontSize: 13, fontWeight: '500' as const, marginTop: 4, marginBottom: 12 },
   focusProgressTrack: {
     height: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    overflow: 'hidden',
+    backgroundColor: t.heroTrack,
+    overflow: 'hidden' as const,
     marginBottom: 12,
   },
-  focusProgressFill: { height: '100%', backgroundColor: '#fff', borderRadius: 999 },
+  focusProgressFill: { height: '100%' as const, backgroundColor: t.heroFill, borderRadius: 999 },
   focusCta: {
     marginTop: 4,
     borderRadius: 14,
     paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 8,
   },
-  focusCtaText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  completedInline: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  completedInlineText: { color: '#ECFDF5', fontSize: 13, fontWeight: '600', flex: 1 },
+  focusCtaText: { color: t.onPrimary, fontSize: 15, fontWeight: '700' as const },
+  completedInline: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, marginTop: 4 },
+  completedInlineText: { color: '#A7F3D0', fontSize: 13, fontWeight: '600' as const, flex: 1 },
   homeOverview: { marginBottom: 16 },
   homeOverviewHead: { marginBottom: 10 },
-  homeSectionTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  homeSectionTitle: { fontSize: 16, fontWeight: '700' as const, color: t.text },
   homeTile: {
     flex: 1,
     borderRadius: 20,
+    borderWidth: 1,
     padding: 14,
   },
-  homeTileLabel: { fontSize: 12, fontWeight: '500', color: '#6B7280', marginBottom: 6 },
-  homeTileValue: { fontSize: 22, fontWeight: '700', color: colors.text },
+  homeTileLabel: { fontSize: 12, fontWeight: '500' as const, color: t.textMuted, marginBottom: 6 },
+  homeTileValue: { fontSize: 22, fontWeight: '700' as const, color: t.text },
   scheduleCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: t.border,
     padding: 16,
     marginBottom: 8,
   },
   scheduleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#EEF0F7',
+    borderTopColor: t.border,
     gap: 10,
   },
   scheduleDot: { width: 8, height: 8, borderRadius: 4 },
-  scheduleLabel: { flex: 1, fontSize: 14, fontWeight: '500', color: colors.text },
-  scheduleValue: { fontSize: 14, fontWeight: '700', color: colors.text },
+  scheduleLabel: { flex: 1, fontSize: 14, fontWeight: '500' as const, color: t.text },
+  scheduleValue: { fontSize: 14, fontWeight: '700' as const, color: t.text },
   completedCard: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: t.emeraldBorder,
     marginBottom: 8,
   },
   completedHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 12,
   },
   completedIconBadge: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#D1FAE5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.emeraldLight,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   completedTitle: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#065F46',
+    fontWeight: '800' as const,
+    color: t.emeraldText,
   },
   completedSub: {
     fontSize: 12,
-    color: '#047857',
+    color: t.emerald,
     marginTop: 2,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
   completedHoursPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.card,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: t.emeraldBorder,
   },
   completedHoursText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#059669',
+    fontWeight: '800' as const,
+    color: t.emerald,
   },
-  lockRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 4 },
-  footerLock: { color: colors.muted, fontSize: 12, textAlign: 'center' },
-  error: { color: colors.rose, marginTop: 12, fontWeight: '600', textAlign: 'center' },
+  lockRow: { flexDirection: 'row' as const, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 6, marginTop: 4 },
+  footerLock: { color: t.textMuted, fontSize: 12, textAlign: 'center' as const },
+  error: { color: t.rose, marginTop: 12, fontWeight: '600' as const, textAlign: 'center' as const },
   card: {
     marginTop: 22,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  cardTitle: { fontWeight: '800', color: colors.text, fontSize: 16 },
+  cardHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, marginBottom: 14 },
+  cardTitle: { fontWeight: '800' as const, color: t.text, fontSize: 16 },
   statusBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  statusText: { fontSize: 11, fontWeight: '800' },
-  timeline: { flexDirection: 'row', alignItems: 'center' },
-  timelineLine: { flex: 1, height: 2, backgroundColor: colors.line, marginBottom: 22 },
-  step: { alignItems: 'center', width: 86 },
+  statusText: { fontSize: 11, fontWeight: '800' as const },
+  timeline: { flexDirection: 'row' as const, alignItems: 'center' as const },
+  timelineLine: { flex: 1, height: 2, backgroundColor: t.border, marginBottom: 22 },
+  step: { alignItems: 'center' as const, width: 86 },
   dot: { width: 10, height: 10, borderRadius: 5, marginBottom: 8 },
-  stepLabel: { fontSize: 11, color: colors.muted, fontWeight: '700' },
-  stepValue: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
+  stepLabel: { fontSize: 11, color: t.textMuted, fontWeight: '700' as const },
+  stepValue: { fontSize: 13, fontWeight: '800' as const, color: t.text, marginTop: 2 },
   trackerCard: {
     marginTop: 18,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    overflow: 'hidden',
+    borderColor: t.border,
+    overflow: 'hidden' as const,
   },
   trackerHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     marginBottom: 12,
     gap: 8,
   },
   trackerHeadLeft: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     minWidth: 0,
   },
   trackerHeadTitle: {
     flexShrink: 1,
-    fontWeight: '800',
-    color: colors.text,
+    fontWeight: '800' as const,
+    color: t.text,
     fontSize: 14,
   },
   trackerStatusBadge: {
     flexShrink: 1,
-    maxWidth: '46%',
+    maxWidth: '46%' as const,
   },
   trackerRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'stretch' as const,
+    justifyContent: 'space-between' as const,
+    backgroundColor: t.card,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   trackerCol: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingHorizontal: 2,
   },
   trackerLabelWrap: {
     height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     marginBottom: 4,
   },
   trackerLabel: {
     fontSize: 11,
-    color: colors.muted,
-    fontWeight: '700',
-    textAlign: 'center',
+    color: t.textMuted,
+    fontWeight: '700' as const,
+    textAlign: 'center' as const,
   },
   trackerValue: {
     fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
-    textAlign: 'center',
+    fontWeight: '800' as const,
+    color: t.text,
+    textAlign: 'center' as const,
   },
   trackerHint: {
     marginTop: 10,
     fontSize: 11,
-    color: colors.muted,
-    fontWeight: '600',
-    textAlign: 'center',
+    color: t.textMuted,
+    fontWeight: '600' as const,
+    textAlign: 'center' as const,
     lineHeight: 15,
   },
   trackerSep: {
     width: 1,
     height: 26,
-    alignSelf: 'center',
-    backgroundColor: colors.line,
+    alignSelf: 'center' as const,
+    backgroundColor: t.border,
   },
   centerModalWrapper: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'stretch',
+    backgroundColor: t.overlay,
+    justifyContent: 'center' as const,
+    alignItems: 'stretch' as const,
     paddingHorizontal: 20,
   },
   backdropPressable: { ...StyleSheet.absoluteFill },
   centerCard: {
-    width: '100%',
-    alignSelf: 'center',
+    width: '100%' as const,
+    alignSelf: 'center' as const,
     maxWidth: 400,
-    backgroundColor: colors.card,
+    backgroundColor: t.surfaceElevated,
     borderRadius: 20,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     padding: 18,
   },
   modalHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: 12,
   },
   reasonTitle: {
     flex: 1,
     fontSize: 17,
-    fontWeight: '600',
-    color: colors.text,
+    fontWeight: '600' as const,
+    color: t.text,
   },
   modalSubtitle: {
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 8,
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '400',
+    fontWeight: '400' as const,
   },
   modalCloseBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   reasonHint: {
     marginTop: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
+    borderWidth: t.isDark ? 1 : 0,
+    borderColor: t.indigoBorder,
     borderRadius: 12,
     padding: 12,
   },
   reasonHintTitle: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#4338CA',
+    fontWeight: '600' as const,
+    color: t.primary,
     marginBottom: 4,
   },
   reasonHintBody: {
     fontSize: 12,
     lineHeight: 17,
-    color: '#3730A3',
-    fontWeight: '400',
+    color: t.indigoText,
+    fontWeight: '400' as const,
   },
   centerInput: {
     marginTop: 14,
     height: 108,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: colors.text,
-    textAlignVertical: 'top',
+    color: t.text,
+    textAlignVertical: 'top' as const,
     fontSize: 14,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: t.inputBg,
   },
   modalSubmitBtn: {
     marginTop: 14,
     borderRadius: 14,
     minHeight: 48,
     paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.emerald,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.emeraldSolid,
   },
   modalSubmitBtnText: {
-    color: '#ffffff',
+    color: t.onPrimary,
     fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontWeight: '600' as const,
+    textAlign: 'center' as const,
   },
   reasonCancelBtn: {
     marginTop: 8,
     minHeight: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   reasonCancelText: {
-    color: colors.muted,
+    color: t.textMuted,
     fontSize: 14,
-    fontWeight: '500',
-    textAlign: 'center',
+    fontWeight: '500' as const,
+    textAlign: 'center' as const,
   },
   adminScroll: {
     paddingHorizontal: 20,
@@ -2198,9 +2251,9 @@ const styles = StyleSheet.create({
     paddingBottom: 140,
   },
   adminHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: 8,
     marginBottom: 18,
   },
@@ -2210,12 +2263,12 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   logsHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -2223,43 +2276,45 @@ const styles = StyleSheet.create({
   },
   logsHeaderBtnText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.indigo,
+    fontWeight: '600' as const,
+    color: t.primary,
   },
   adminGreeting: {
     fontSize: 24,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
     letterSpacing: -0.3,
   },
   livePulseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
   },
   liveDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: t.emerald,
   },
   liveText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: '#059669',
+    fontWeight: '500' as const,
+    color: t.emerald,
   },
   pendingActionBanner: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
+    borderWidth: 1,
+    borderColor: t.indigoBorder,
     borderRadius: 20,
     padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 18,
   },
   pendingActionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 12,
     flex: 1,
   },
@@ -2267,18 +2322,18 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: colors.indigo,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.primarySolid,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   pendingActionTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   pendingActionSub: {
     fontSize: 11.5,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 2,
   },
   metricsContainer: {
@@ -2286,94 +2341,98 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
+    flexDirection: 'row' as const,
+    alignItems: 'stretch' as const,
     gap: 10,
     marginBottom: 10,
   },
   metricCard: {
     flex: 1,
     minHeight: 128,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
+    borderWidth: 1,
+    borderColor: t.border,
     borderRadius: 20,
     padding: 16,
-    justifyContent: 'space-between',
+    justifyContent: 'space-between' as const,
   },
   metricLabel: {
     fontSize: 12,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
     lineHeight: 16,
     minHeight: 32,
   },
   metricValue: {
     fontSize: 22,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   metricTotal: {
     fontSize: 13,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
   },
   progressBarBg: {
     height: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: t.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.75)',
     marginTop: 8,
     marginBottom: 6,
-    overflow: 'hidden',
+    overflow: 'hidden' as const,
   },
   progressBarFill: {
-    height: '100%',
-    backgroundColor: colors.emerald,
+    height: '100%' as const,
+    backgroundColor: t.emerald,
     borderRadius: 999,
   },
   metricFooter: {
     fontSize: 11,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
   },
   dualStatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
   },
   dualStatCol: {
     flex: 1,
-    alignItems: 'flex-start',
+    alignItems: 'flex-start' as const,
   },
   dualStatNum: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   dualStatLabel: {
     fontSize: 11,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
     marginTop: 2,
   },
   mixCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: t.border,
     padding: 16,
     marginTop: 2,
   },
   mixTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
     marginBottom: 10,
   },
   mixLegend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 10,
     marginTop: 10,
   },
   mixLegendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 5,
   },
   mixDot: {
@@ -2383,37 +2442,37 @@ const styles = StyleSheet.create({
   },
   mixLegendText: {
     fontSize: 11,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
   },
   metricSep: {
     width: 1,
     height: 24,
-    backgroundColor: colors.line,
+    backgroundColor: t.border,
   },
   sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 10,
   },
   adminSectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   adminSectionCount: {
     fontSize: 12,
-    fontWeight: '500',
-    color: colors.muted,
+    fontWeight: '500' as const,
+    color: t.textMuted,
   },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
@@ -2422,7 +2481,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 13,
-    color: colors.text,
+    color: t.text,
   },
   filterChipRow: {
     gap: 6,
@@ -2432,56 +2491,58 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   filterChipActive: {
-    backgroundColor: colors.indigo,
-    borderColor: colors.indigo,
+    backgroundColor: t.primarySolid,
+    borderColor: t.primarySolid,
   },
   filterChipText: {
     fontSize: 11.5,
-    fontWeight: '500',
-    color: colors.slate,
+    fontWeight: '500' as const,
+    color: t.slate,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    color: t.onPrimary,
+    fontWeight: '600' as const,
   },
   emptyAdminBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingVertical: 40,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   emptyAdminText: {
     marginTop: 8,
     fontSize: 13,
-    color: colors.muted,
+    color: t.textMuted,
   },
   empCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 18,
+    borderWidth: 1,
+    borderColor: t.border,
     padding: 14,
     marginBottom: 8,
   },
   empCardMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
   },
   empNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
   },
   empName: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
     flex: 1,
     marginRight: 6,
   },
@@ -2492,105 +2553,107 @@ const styles = StyleSheet.create({
   },
   empStatusText: {
     fontSize: 10.5,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
   empDept: {
     fontSize: 11.5,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 2,
   },
   empTimingsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.borderSubtle,
   },
   empTimingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 3,
   },
   empTimingLabel: {
     fontSize: 10.5,
-    color: colors.muted,
-    fontWeight: '600',
+    color: t.textMuted,
+    fontWeight: '600' as const,
   },
   empTimingValue: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   dateSelectorCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    backgroundColor: t.card,
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   dateNavArrow: {
     width: 34,
     height: 34,
     borderRadius: 9,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   dateCenterBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     paddingHorizontal: 8,
   },
   dateCenterText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
+    fontWeight: '800' as const,
+    color: t.text,
   },
   todayJumpBadge: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginLeft: 4,
   },
   todayJumpText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '800' as const,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+    borderTopWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     paddingBottom: 28,
   },
   modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.border,
   },
   modalTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   modalDoneBtn: {
     paddingHorizontal: 12,
@@ -2598,19 +2661,19 @@ const styles = StyleSheet.create({
   },
   modalDoneText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   datePickerBox: {
     paddingHorizontal: 16,
     paddingTop: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     minHeight: 330,
-    justifyContent: 'center',
+    justifyContent: 'center' as const,
   },
   inlineDatePicker: {
     height: 330,
-    width: '100%',
-    backgroundColor: '#FFFFFF',
+    width: '100%' as const,
+    backgroundColor: t.surfaceElevated,
   },
 });

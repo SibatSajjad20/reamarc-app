@@ -85,11 +85,13 @@ export function AppTabBar() {
           styles.bar,
           {
             backgroundColor: theme.tabBarBg,
+            borderColor: theme.tabBarBorder,
+            borderWidth: 1,
             paddingBottom: 8,
             marginBottom: bottomPad,
             minHeight: TAB_BAR_INNER,
-            shadowColor: theme.isDark ? '#000000' : '#0F172A',
-            shadowOpacity: theme.isDark ? 0.35 : 0.08,
+            shadowColor: theme.shadowColor,
+            shadowOpacity: theme.isDark ? 0.5 : 0.08,
           },
         ]}
       >

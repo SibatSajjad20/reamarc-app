@@ -59,7 +59,7 @@ import {
   getCoverageTone,
   getVarianceTone,
 } from '../../src/lib/logVariance';
-import { colors } from '../../src/theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 import { DateField } from '../../src/ui/DateTimeField';
 import { DailyLogListSkeleton, DailyLogOverviewSkeleton } from '../../src/ui/Skeleton';
@@ -109,18 +109,18 @@ type EmployeeOption = {
   is_active?: boolean;
 };
 
-function getToneColor(tone: VarianceTone | CoverageTone): string {
+function getToneColor(tone: VarianceTone | CoverageTone, theme: ThemeTokens): string {
   switch (tone) {
     case 'success':
-      return colors.emerald;
+      return theme.emerald;
     case 'warning':
-      return colors.amber;
+      return theme.amber;
     case 'danger':
-      return colors.rose;
+      return theme.rose;
     case 'info':
-      return colors.indigo;
+      return theme.primary;
     default:
-      return colors.text;
+      return theme.text;
   }
 }
 
@@ -149,10 +149,12 @@ function TaskRows({
   fallbackDate: string;
   onOpen: (entry: DailyLogEntry) => void;
 }) {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   return (
     <>
       {entries.map((entry) => {
-        const tone = taskStatusTone(entry.task_status);
+        const tone = taskStatusTone(entry.task_status, theme);
         const taskSerial =
           entry.task_serial ||
           (entry.task_id
@@ -178,7 +180,7 @@ function TaskRows({
             <View style={{ flex: 1 }}>
               {taskSerial ? (
                 <View style={styles.entryTaskBadge}>
-                  <Ionicons name="briefcase-outline" size={11} color={colors.indigo} />
+                  <Ionicons name="briefcase-outline" size={11} color={theme.primary} />
                   <Text style={styles.entryTaskBadgeText}>{taskSerial}</Text>
                 </View>
               ) : null}
@@ -202,7 +204,7 @@ function TaskRows({
                 ) : null}
                 {hasDeliverables ? (
                   <View style={styles.deliverableChip}>
-                    <Ionicons name="attach-outline" size={11} color={colors.indigo} />
+                    <Ionicons name="attach-outline" size={11} color={theme.primary} />
                     <Text style={styles.deliverableChipText}>Deliverables</Text>
                   </View>
                 ) : null}
@@ -213,7 +215,7 @@ function TaskRows({
             </View>
             <View style={styles.taskRightMeta}>
               <Text style={styles.taskHours}>{formatHoursShort(entry.hours_utilized)}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
             </View>
           </PressScale>
         );
@@ -228,6 +230,8 @@ const OVERVIEW_ROLES = new Set(['admin', 'super_admin', 'operations']);
 export default function DailyLogListScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const tabOffset = useTabBarOffset();
   const params = useLocalSearchParams<{ date?: string; userId?: string; name?: string }>();
   const myId = String(user?.id || '');
@@ -853,7 +857,7 @@ export default function DailyLogListScreen() {
 
   if (logScope !== 'overview' && coldStart && entries.length === 0) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]} edges={['bottom']}>
+      <SafeAreaView style={styles.safe} edges={['bottom']}>
         <DailyLogListSkeleton rows={8} />
       </SafeAreaView>
     );
@@ -867,7 +871,7 @@ export default function DailyLogListScreen() {
         <Text style={styles.expandBtnText}>
           {open ? 'Collapse tasks' : `Expand ${count} tasks`}
         </Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.indigo} />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={theme.primary} />
       </Pressable>
     );
   };
@@ -901,7 +905,7 @@ export default function DailyLogListScreen() {
               </Text>
             </View>
             {allowPersonDrill ? (
-              <Ionicons name="chevron-forward" size={16} color={colors.muted} style={{ marginLeft: 6 }} />
+              <Ionicons name="chevron-forward" size={16} color={theme.textMuted} style={{ marginLeft: 6 }} />
             ) : null}
           </Pressable>
 
@@ -932,7 +936,7 @@ export default function DailyLogListScreen() {
             }}
           >
             <View style={styles.dateAvatar}>
-              <Ionicons name="calendar-outline" size={16} color={colors.indigo} />
+              <Ionicons name="calendar-outline" size={16} color={theme.primary} />
             </View>
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.groupName} numberOfLines={1}>
@@ -970,7 +974,12 @@ export default function DailyLogListScreen() {
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: tabOffset }]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.indigo} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.primary}
+            colors={[theme.primarySolid]}
+          />
         }
       >
         {canViewTeam ? (
@@ -1024,7 +1033,7 @@ export default function DailyLogListScreen() {
                   : 'Select a teammate to filter'}
               </Text>
             </View>
-            <Ionicons name="chevron-down" size={18} color={colors.indigo} />
+            <Ionicons name="chevron-down" size={18} color={theme.primary} />
           </Pressable>
           ) : (
             <View style={styles.employeeSelectBtn}>
@@ -1045,31 +1054,31 @@ export default function DailyLogListScreen() {
               <View style={styles.statsGrid}>
                 <View style={styles.statCell}>
                   <Text style={styles.statLabel}>Worked</Text>
-                  <Text style={[styles.statValue, { color: colors.emerald }]}>
+                  <Text style={[styles.statValue, { color: theme.emerald }]}>
                     {formatMinutes(displaySummary.worked)}
                   </Text>
                 </View>
                 <View style={styles.statCell}>
                   <Text style={styles.statLabel}>Logged</Text>
-                  <Text style={[styles.statValue, { color: colors.indigo }]}>
+                  <Text style={[styles.statValue, { color: theme.primary }]}>
                     {formatMinutes(displaySummary.logged)}
                   </Text>
                 </View>
                 <View style={styles.statCell}>
                   <Text style={styles.statLabel}>Unlogged</Text>
-                  <Text style={[styles.statValue, { color: getToneColor(varianceTone) }]}>
+                  <Text style={[styles.statValue, { color: getToneColor(varianceTone, theme) }]}>
                     {formatSignedMinutes(displaySummary.variance)}
                   </Text>
                 </View>
                 <View style={styles.statCell}>
                   <Text style={styles.statLabel}>Coverage %</Text>
-                  <Text style={[styles.statValue, { color: getToneColor(coverageTone) }]}>
+                  <Text style={[styles.statValue, { color: getToneColor(coverageTone, theme) }]}>
                     {formatPercentage(displaySummary.coverage_pct, 0)}
                   </Text>
                 </View>
                 <View style={styles.statCell}>
                   <Text style={styles.statLabel}>Avg logged / present day</Text>
-                  <Text style={[styles.statValue, { color: colors.indigo }]}>
+                  <Text style={[styles.statValue, { color: theme.primary }]}>
                     {formatMinutes(displaySummary.avg_logged_per_present_day)}
                   </Text>
                 </View>
@@ -1083,14 +1092,14 @@ export default function DailyLogListScreen() {
 
               {isSingleDayToday && (displaySummary.is_live || varianceData?.today_live) && (displaySummary.worked > 0 || displaySummary.logged > 0) ? (
                 <View style={styles.liveHoursBanner}>
-                  <Ionicons name="time-outline" size={14} color={colors.indigo} />
+                  <Ionicons name="time-outline" size={14} color={theme.primary} />
                   <Text style={styles.liveHoursText}>
                     Shift in progress · {formatMinutes(displaySummary.logged)} logged / {formatMinutes(displaySummary.worked)} at work so far
                   </Text>
                 </View>
               ) : varianceData?.range?.today_included && varianceData?.today_live && !isSingleDayToday ? (
                 <View style={styles.liveHoursBanner}>
-                  <Ionicons name="time-outline" size={14} color={colors.indigo} />
+                  <Ionicons name="time-outline" size={14} color={theme.primary} />
                   <Text style={styles.liveHoursText}>
                     Today so far (live): {formatMinutes(varianceData.today_live.logged)} logged /{' '}
                     {formatMinutes(varianceData.today_live.worked)} worked (not in totals yet)
@@ -1115,10 +1124,10 @@ export default function DailyLogListScreen() {
                         width: `${Math.min(100, Math.max(0, displaySummary.coverage_pct ?? 0))}%`,
                         backgroundColor:
                           (displaySummary.coverage_pct ?? 0) >= 95
-                            ? colors.emerald
+                            ? theme.emerald
                             : (displaySummary.coverage_pct ?? 0) >= 80
-                              ? colors.amber
-                              : colors.rose,
+                              ? theme.amber
+                              : theme.rose,
                       },
                     ]}
                   />
@@ -1142,7 +1151,7 @@ export default function DailyLogListScreen() {
               style={styles.logWorkBtn}
               onPress={() => setShowLogModal(true)}
             >
-              <Plus size={16} color="#FFFFFF" />
+              <Plus size={16} color={theme.onPrimary} />
               <Text style={styles.logWorkBtnText}>Log Work</Text>
             </Pressable>
           ) : null}
@@ -1150,7 +1159,7 @@ export default function DailyLogListScreen() {
             style={[styles.shareBtn, logScope === 'team' && { flex: 1 }]}
             onPress={handleShareSummary}
           >
-            <Share2 size={16} color={colors.indigo} />
+            <Share2 size={16} color={theme.primary} />
             <Text style={styles.shareBtnText}>Share</Text>
           </Pressable>
         </View>
@@ -1200,7 +1209,7 @@ export default function DailyLogListScreen() {
               onPress={() => (rangeMode === 'week' ? handleShiftWeek(-1) : handleShiftDay(-1))}
               hitSlop={8}
             >
-              <Ionicons name="chevron-back" size={18} color={colors.text} />
+              <Ionicons name="chevron-back" size={18} color={theme.text} />
             </Pressable>
 
             <Pressable
@@ -1212,7 +1221,7 @@ export default function DailyLogListScreen() {
                 setShowDatePicker(true);
               }}
             >
-              <Ionicons name="calendar-outline" size={16} color={colors.indigo} />
+              <Ionicons name="calendar-outline" size={16} color={theme.primary} />
               <Text style={styles.dateCenterText}>
                 {rangeMode === 'week'
                   ? `${formatDisplayDate(weekDisplay.start)} – ${formatDisplayDate(weekDisplay.end)}`
@@ -1244,8 +1253,8 @@ export default function DailyLogListScreen() {
                 color={
                   (rangeMode === 'week' && !canGoNextWeek) ||
                   (rangeMode === 'day' && isToday)
-                    ? colors.muted
-                    : colors.text
+                    ? theme.textMuted
+                    : theme.text
                 }
               />
             </Pressable>
@@ -1263,6 +1272,7 @@ export default function DailyLogListScreen() {
             value={draftDate}
             mode="date"
             display="default"
+            themeVariant={theme.isDark ? 'dark' : 'light'}
             maximumDate={new Date()}
             onChange={(event, date) => {
               setShowDatePicker(false);
@@ -1294,9 +1304,9 @@ export default function DailyLogListScreen() {
                   value={draftDate}
                   mode="date"
                   display="inline"
-                  themeVariant="light"
-                  textColor="#0F172A"
-                  accentColor={colors.indigo}
+                  themeVariant={theme.isDark ? 'dark' : 'light'}
+                  textColor={theme.text}
+                  accentColor={theme.primary}
                   maximumDate={new Date()}
                   style={styles.inlineDatePicker}
                   onChange={(_, date) => {
@@ -1310,17 +1320,18 @@ export default function DailyLogListScreen() {
 
         {logScope === 'team' && !isPersonView ? (
           <View style={styles.searchBar}>
-            <Ionicons name="search-outline" size={16} color={colors.muted} />
+            <Ionicons name="search-outline" size={16} color={theme.textMuted} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search name, project, or task..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               value={search}
               onChangeText={setSearch}
             />
             {Boolean(search) && (
               <Pressable onPress={() => setSearch('')} hitSlop={8}>
-                <Ionicons name="close-circle" size={16} color={colors.muted} />
+                <Ionicons name="close-circle" size={16} color={theme.textMuted} />
               </Pressable>
             )}
           </View>
@@ -1354,7 +1365,7 @@ export default function DailyLogListScreen() {
           <DailyLogListSkeleton rows={8} />
         ) : error ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="alert-circle-outline" size={28} color={colors.rose} />
+            <Ionicons name="alert-circle-outline" size={28} color={theme.rose} />
             <Text style={styles.emptyText}>{error}</Text>
             <Pressable style={styles.retryBtn} onPress={onRefresh}>
               <Text style={styles.retryText}>Retry</Text>
@@ -1362,7 +1373,7 @@ export default function DailyLogListScreen() {
           </View>
         ) : filteredEntries.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="document-text-outline" size={28} color={colors.muted} />
+            <Ionicons name="document-text-outline" size={28} color={theme.textMuted} />
             <Text style={styles.emptyText}>
               {isPersonView
                 ? rangeMode === 'week'
@@ -1414,7 +1425,7 @@ export default function DailyLogListScreen() {
                 <Text style={styles.pickerName}>All team</Text>
                 <Text style={styles.pickerMeta}>Show everyone for this period</Text>
               </View>
-              {!isPersonView ? <Ionicons name="checkmark" size={18} color={colors.indigo} /> : null}
+              {!isPersonView ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
             </Pressable>
 
             {employees.map((emp) => {
@@ -1433,7 +1444,7 @@ export default function DailyLogListScreen() {
                       {emp.role ? ` · ${prettyRole(emp.role)}` : ''}
                     </Text>
                   </View>
-                  {active ? <Ionicons name="checkmark" size={18} color={colors.indigo} /> : null}
+                  {active ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
                 </Pressable>
               );
             })}
@@ -1457,330 +1468,334 @@ export default function DailyLogListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  center: { alignItems: 'center', justifyContent: 'center' },
+const createStyles = (t: ThemeTokens) => ({
+  safe: { flex: 1, backgroundColor: t.bg },
+  center: { alignItems: 'center' as const, justifyContent: 'center' as const },
   scroll: { padding: 16, paddingBottom: 40 },
-  scopeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  scopeRow: { flexDirection: 'row' as const, gap: 8, marginBottom: 12 },
   scopeChip: {
     flex: 1,
     borderRadius: 999,
     paddingVertical: 10,
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    alignItems: 'center' as const,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  scopeChipOn: { backgroundColor: colors.indigo, borderColor: colors.indigo },
-  scopeChipText: { fontSize: 13, fontWeight: '600', color: colors.slate },
-  scopeChipTextOn: { color: '#fff' },
+  scopeChipOn: { backgroundColor: t.primarySolid, borderColor: t.primarySolid },
+  scopeChipText: { fontSize: 13, fontWeight: '600' as const, color: t.slate },
+  scopeChipTextOn: { color: t.onPrimary },
   rangeToggleRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    backgroundColor: t.surfaceSunken,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     padding: 4,
     marginBottom: 12,
     gap: 4,
   },
   rangeToggleBtn: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: 8,
     borderRadius: 9,
   },
-  rangeToggleBtnActive: { backgroundColor: colors.indigo },
-  rangeToggleText: { fontSize: 13, fontWeight: '700', color: colors.slate },
-  rangeToggleTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  rangeToggleBtnActive: { backgroundColor: t.primarySolid },
+  rangeToggleText: { fontSize: 13, fontWeight: '700' as const, color: t.slate },
+  rangeToggleTextActive: { color: t.onPrimary, fontWeight: '800' as const },
   customRangeCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     padding: 12,
     marginBottom: 12,
   },
-  customRangeFields: { flexDirection: 'row', gap: 10 },
+  customRangeFields: { flexDirection: 'row' as const, gap: 10 },
   customRangeField: { flex: 1 },
   customRangeHint: {
     marginTop: 10,
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   dateSelectorCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    backgroundColor: t.card,
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   dateNavArrow: {
     width: 34,
     height: 34,
     borderRadius: 9,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.neutralBg,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   dateNavArrowDisabled: { opacity: 0.45 },
   dateCenterBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     paddingHorizontal: 8,
   },
-  dateCenterText: { fontSize: 13, fontWeight: '800', color: colors.text },
+  dateCenterText: { fontSize: 13, fontWeight: '800' as const, color: t.text },
   todayJumpBadge: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginLeft: 4,
   },
-  todayJumpText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
+  todayJumpText: { color: t.onPrimary, fontSize: 10.5, fontWeight: '800' as const },
   personBanner: {
-    backgroundColor: '#EEF2FF',
-    borderRadius: 14,
+    backgroundColor: t.isDark ? t.surfaceSunken : t.indigoBg,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.isDark ? t.borderStrong : t.indigoBorder,
     padding: 12,
     marginBottom: 12,
   },
   employeeSelectBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.isDark ? t.border : t.indigoBorder,
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
-  employeeSelectName: { fontSize: 14, fontWeight: '800', color: colors.text },
-  employeeSelectMeta: { marginTop: 2, fontSize: 11.5, color: colors.muted },
+  employeeSelectName: { fontSize: 14, fontWeight: '800' as const, color: t.text },
+  employeeSelectMeta: { marginTop: 2, fontSize: 11.5, color: t.textMuted },
   statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     marginTop: 10,
     gap: 8,
   },
   statCell: {
-    width: '47%',
+    width: '47%' as const,
     flexGrow: 1,
-    backgroundColor: colors.card,
-    borderRadius: 10,
+    backgroundColor: t.card,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E7FF',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: t.isDark ? t.border : t.indigoBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   statLabel: {
     fontSize: 10,
-    fontWeight: '800',
-    color: colors.muted,
-    textTransform: 'uppercase',
+    fontWeight: '800' as const,
+    color: t.textMuted,
+    textTransform: 'uppercase' as const,
     letterSpacing: 0.3,
   },
   statValue: {
     marginTop: 3,
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
+    fontSize: 14,
+    fontWeight: '800' as const,
+    color: t.text,
   },
   liveHoursBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.indigoBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.indigoBorder,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginTop: 8,
-    gap: 6,
+    paddingVertical: 8,
+    marginTop: 10,
+    gap: 8,
   },
   liveHoursText: {
+    flex: 1,
     fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
+    lineHeight: 16,
   },
   progressBlock: {
     marginTop: 10,
-    backgroundColor: colors.card,
-    borderRadius: 10,
+    backgroundColor: t.card,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E0E7FF',
-    paddingHorizontal: 10,
+    borderColor: t.isDark ? t.border : t.indigoBorder,
+    paddingHorizontal: 12,
     paddingVertical: 10,
   },
   progressLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 6,
   },
-  progressLabel: { fontSize: 11, fontWeight: '700', color: colors.slate },
+  progressLabel: { fontSize: 11, fontWeight: '700' as const, color: t.slate },
   progressTrack: {
     height: 10,
     borderRadius: 999,
-    backgroundColor: '#E4E4E7',
-    overflow: 'hidden',
+    backgroundColor: t.neutralBg,
+    overflow: 'hidden' as const,
   },
   progressFill: {
-    height: '100%',
+    height: '100%' as const,
     borderRadius: 999,
   },
   progressHint: {
     marginTop: 6,
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   pickerSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    maxHeight: '75%',
+    borderTopWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
+    maxHeight: '75%' as const,
     paddingBottom: 20,
   },
   pickerList: { paddingHorizontal: 12 },
   pickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingVertical: 10,
     paddingHorizontal: 8,
     borderRadius: 12,
     marginBottom: 4,
   },
-  pickerRowActive: { backgroundColor: '#EEF2FF' },
-  pickerName: { fontSize: 14, fontWeight: '800', color: colors.text },
-  pickerMeta: { marginTop: 2, fontSize: 11.5, color: colors.muted },
+  pickerRowActive: { backgroundColor: t.indigoBg },
+  pickerName: { fontSize: 14, fontWeight: '800' as const, color: t.text },
+  pickerMeta: { marginTop: 2, fontSize: 11.5, color: t.textMuted },
   pickerEmpty: {
-    textAlign: 'center',
-    color: colors.muted,
+    textAlign: 'center' as const,
+    color: t.textMuted,
     fontSize: 13,
     paddingVertical: 24,
   },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
     marginBottom: 10,
   },
-  searchInput: { flex: 1, fontSize: 13, color: colors.text },
+  searchInput: { flex: 1, fontSize: 13, color: t.text },
   filterChipRow: { gap: 6, paddingBottom: 14 },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  filterChipActive: { backgroundColor: colors.indigo, borderColor: colors.indigo },
-  filterChipText: { fontSize: 11.5, fontWeight: '700', color: colors.slate },
-  filterChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  filterChipActive: { backgroundColor: t.primarySolid, borderColor: t.primarySolid },
+  filterChipText: { fontSize: 11.5, fontWeight: '700' as const, color: t.slate },
+  filterChipTextActive: { color: t.onPrimary, fontWeight: '800' as const },
   loadingCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     paddingVertical: 28,
-    alignItems: 'center',
+    alignItems: 'center' as const,
   },
   emptyBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingVertical: 40,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     paddingHorizontal: 20,
   },
-  emptyText: { marginTop: 8, fontSize: 13, color: colors.muted, textAlign: 'center' },
+  emptyText: { marginTop: 8, fontSize: 13, color: t.textMuted, textAlign: 'center' as const },
   retryBtn: {
     marginTop: 12,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  retryText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  retryText: { color: t.onPrimary, fontWeight: '800' as const, fontSize: 12 },
   groupCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     marginBottom: 10,
-    overflow: 'hidden',
+    overflow: 'hidden' as const,
   },
   groupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.borderSubtle,
   },
   dateAvatar: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: t.indigoBorder,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  groupName: { fontSize: 14, fontWeight: '800', color: colors.text },
-  groupMeta: { marginTop: 2, fontSize: 11.5, color: colors.muted },
-  groupStats: { alignItems: 'flex-end' },
-  groupHours: { fontSize: 13, fontWeight: '800', color: colors.indigo },
-  groupCount: { marginTop: 2, fontSize: 10.5, fontWeight: '700', color: colors.muted },
+  groupName: { fontSize: 14, fontWeight: '800' as const, color: t.text },
+  groupMeta: { marginTop: 2, fontSize: 11.5, color: t.textMuted },
+  groupStats: { alignItems: 'flex-end' as const },
+  groupHours: { fontSize: 13, fontWeight: '800' as const, color: t.primary },
+  groupCount: { marginTop: 2, fontSize: 10.5, fontWeight: '700' as const, color: t.textMuted },
   collapsedHint: {
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: t.surfaceSunken,
   },
-  collapsedHintText: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  collapsedHintText: { fontSize: 12, fontWeight: '600' as const, color: t.textMuted },
   expandBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.border,
   },
-  expandBtnText: { fontSize: 12, fontWeight: '800', color: colors.indigo },
+  expandBtnText: { fontSize: 12, fontWeight: '800' as const, color: t.primary },
   taskRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.border,
   },
   entryTaskBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EEF2FF',
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'flex-start' as const,
+    backgroundColor: t.indigoBg,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -1788,27 +1803,27 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   entryTaskBadgeText: {
-    color: colors.indigo,
+    color: t.primary,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '800' as const,
   },
-  taskTitle: { fontSize: 14, fontWeight: '400', color: colors.text, lineHeight: 20 },
-  taskProject: { fontSize: 11.5, color: colors.muted },
+  taskTitle: { fontSize: 14, fontWeight: '400' as const, color: t.text, lineHeight: 20 },
+  taskProject: { fontSize: 11.5, color: t.textMuted },
   entryMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    flexWrap: 'wrap' as const,
     gap: 6,
     marginTop: 4,
   },
   inlineStatusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
   },
   inlineStatusDot: {
     width: 6,
@@ -1817,99 +1832,101 @@ const styles = StyleSheet.create({
   },
   inlineStatusText: {
     fontSize: 10.5,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   typeChip: {
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.neutralBorder,
   },
   typeChipText: {
     fontSize: 10.5,
-    fontWeight: '600',
-    color: colors.slate,
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   deliverableChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
   },
   deliverableChipText: {
     fontSize: 10.5,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   taskDateMeta: {
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
-  taskRightMeta: { alignItems: 'flex-end', gap: 4 },
+  taskRightMeta: { alignItems: 'flex-end' as const, gap: 4 },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusText: { fontSize: 10.5, fontWeight: '800' },
-  taskHours: { fontSize: 11, fontWeight: '700', color: colors.slate },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  statusText: { fontSize: 10.5, fontWeight: '800' as const },
+  taskHours: { fontSize: 11, fontWeight: '700' as const, color: t.slate },
+  modalOverlay: { flex: 1, backgroundColor: t.overlay, justifyContent: 'flex-end' as const },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+    borderTopWidth: t.isDark ? 1 : 0,
+    borderColor: t.borderStrong,
     paddingBottom: 28,
   },
   modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.border,
   },
-  modalTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  modalTitle: { fontSize: 15, fontWeight: '700' as const, color: t.text },
   modalDoneBtn: { paddingHorizontal: 12, paddingVertical: 6 },
-  modalDoneText: { fontSize: 14, fontWeight: '700', color: colors.indigo },
-  datePickerBox: { alignItems: 'center', paddingHorizontal: 8 },
-  inlineDatePicker: { width: '100%' },
+  modalDoneText: { fontSize: 14, fontWeight: '700' as const, color: t.primary },
+  datePickerBox: { alignItems: 'center' as const, paddingHorizontal: 8, backgroundColor: t.surfaceElevated },
+  inlineDatePicker: { width: '100%' as const, backgroundColor: t.surfaceElevated },
   actionRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 10,
     marginTop: 12,
     marginBottom: 12,
   },
   logWorkBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     borderRadius: 12,
     paddingVertical: 12,
   },
   logWorkBtnText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   shareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 12,
   },
   shareBtnText: {
-    color: colors.indigo,
+    color: t.primary,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
 });

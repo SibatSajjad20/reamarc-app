@@ -1,19 +1,18 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import type { CrmDealCreatePayload } from '../../types/crm';
+import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../ui/KeyboardAware';
 
 interface DealModalProps {
   visible: boolean;
@@ -30,6 +29,8 @@ export const DealModal: React.FC<DealModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [title, setTitle] = useState('');
   const [service, setService] = useState('Website');
   const [value, setValue] = useState('');
@@ -78,10 +79,7 @@ export const DealModal: React.FC<DealModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.container}>
           <View style={styles.header}>
             <View>
@@ -93,18 +91,18 @@ export const DealModal: React.FC<DealModalProps> = ({
               ) : null}
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={handleClose}>
-              <Ionicons name="close" size={20} color="#71717A" />
+              <Ionicons name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
           {error ? (
             <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color={colors.rose} />
+              <Ionicons name="alert-circle" size={16} color={theme.rose} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
 
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          <KeyboardAwareScrollView style={styles.scroll} showsVerticalScrollIndicator={false} extraScrollHeight={40} extraBottomPadding={32}>
             {/* Title */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>
@@ -113,7 +111,8 @@ export const DealModal: React.FC<DealModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="e.g. Q4 Website Redesign & SEO"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 value={title}
                 onChangeText={setTitle}
                 autoFocus
@@ -129,7 +128,8 @@ export const DealModal: React.FC<DealModalProps> = ({
                 <TextInput
                   style={styles.input}
                   placeholder="5000"
-                  placeholderTextColor="#A1A1AA"
+                  placeholderTextColor={theme.textMuted}
+                  keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                   keyboardType="numeric"
                   value={value}
                   onChangeText={setValue}
@@ -222,14 +222,15 @@ export const DealModal: React.FC<DealModalProps> = ({
               <TextInput
                 style={[styles.input, styles.textArea]}
                 placeholder="Deliverables, payment milestones, scope..."
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={theme.textMuted}
+                keyboardAppearance={theme.isDark ? 'dark' : 'light'}
                 multiline
                 numberOfLines={3}
                 value={notes}
                 onChangeText={setNotes}
               />
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           <View style={styles.footer}>
             <TouchableOpacity style={styles.cancelBtn} onPress={handleClose} disabled={saving}>
@@ -242,62 +243,66 @@ export const DealModal: React.FC<DealModalProps> = ({
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color={theme.onPrimary} size="small" />
               ) : (
                 <Text style={styles.submitText}>Save Deal</Text>
               )}
             </TouchableOpacity>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   container: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '85%',
+    maxHeight: '85%' as const,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
     elevation: 20,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.border,
   },
   title: {
     fontSize: 17,
-    fontWeight: '800',
-    color: '#18181B',
+    fontWeight: '800' as const,
+    color: t.text,
   },
   subtitle: {
     fontSize: 12,
-    color: '#71717A',
+    color: t.textMuted,
     marginTop: 2,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.neutralBg,
   },
   errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
+    borderWidth: 1,
+    borderColor: t.roseBorder,
     marginHorizontal: 20,
     marginTop: 10,
     padding: 10,
@@ -305,8 +310,8 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: '#E11D48',
-    fontWeight: '600',
+    color: t.rose,
+    fontWeight: '600' as const,
     flex: 1,
   },
   scroll: {
@@ -317,148 +322,150 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   row: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
   },
   label: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#3F3F46',
+    fontWeight: '700' as const,
+    color: t.slate,
     marginBottom: 6,
   },
   required: {
-    color: '#E11D48',
+    color: t.rose,
   },
   input: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.inputBg,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#18181B',
+    color: t.text,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.borderStrong,
   },
   textArea: {
     minHeight: 65,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top' as const,
   },
   currencyToggle: {
-    flexDirection: 'row',
-    backgroundColor: '#F4F4F5',
+    flexDirection: 'row' as const,
+    backgroundColor: t.surfaceSunken,
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
   },
   currencyBtn: {
     flex: 1,
     paddingVertical: 7,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     borderRadius: 9,
   },
   currencyBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
+    backgroundColor: t.card,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.25 : 0.05,
     shadowRadius: 3,
     elevation: 1,
   },
   currencyText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   currencyTextActive: {
-    color: '#18181B',
+    color: t.text,
   },
   billingToggle: {
-    flexDirection: 'row',
-    backgroundColor: '#F4F4F5',
+    flexDirection: 'row' as const,
+    backgroundColor: t.surfaceSunken,
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
     gap: 4,
   },
   billingBtn: {
     flex: 1,
     paddingVertical: 9,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     borderRadius: 10,
   },
   billingBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
+    backgroundColor: t.card,
+    shadowColor: t.shadowColor,
+    shadowOpacity: t.isDark ? 0.25 : 0.05,
     shadowRadius: 3,
     elevation: 1,
   },
   billingText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#71717A',
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   billingTextActive: {
-    color: '#4F46E5',
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   chip: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: t.surfaceSunken,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: t.border,
   },
   chipActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#4F46E5',
+    backgroundColor: t.indigoBg,
+    borderColor: t.indigoBorder,
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#52525B',
+    fontWeight: '600' as const,
+    color: t.slate,
   },
   chipTextActive: {
-    color: '#4F46E5',
-    fontWeight: '700',
+    color: t.primary,
+    fontWeight: '700' as const,
   },
   footer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.border,
     gap: 12,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F4F4F5',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.neutralBg,
+    borderWidth: 1,
+    borderColor: t.neutralBorder,
   },
   cancelText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#71717A',
+    fontWeight: '700' as const,
+    color: t.textMuted,
   },
   submitBtn: {
     flex: 2,
     paddingVertical: 12,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#4F46E5',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: t.primarySolid,
   },
   disabledBtn: {
     opacity: 0.6,
   },
   submitText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: '700' as const,
+    color: t.onPrimary,
   },
 });

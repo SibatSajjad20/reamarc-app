@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { crmApi } from '../src/lib/crmApi';
-import { colors } from '../src/theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../src/theme';
 import { MenuButton } from '../src/components/MenuButton';
 
 type Item = {
@@ -20,6 +20,8 @@ type Item = {
 
 export default function WonDealApprovalsScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -97,7 +99,7 @@ export default function WonDealApprovalsScreen() {
       <View style={styles.head}>
         <MenuButton />
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
+          <Ionicons name="chevron-back" size={22} color={theme.text} />
         </Pressable>
         <Text style={styles.title}>Won-deal approvals</Text>
         <View style={{ width: 22 }} />
@@ -133,42 +135,43 @@ export default function WonDealApprovalsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+const createStyles = (t: ThemeTokens) => ({
+  safe: { flex: 1, backgroundColor: t.bg },
   head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  title: { fontSize: 18, fontWeight: '800', color: colors.text },
+  title: { fontSize: 18, fontWeight: '800' as const, color: t.text },
   pad: { padding: 16, paddingBottom: 40, gap: 12 },
-  muted: { color: colors.muted, marginBottom: 8 },
+  muted: { color: t.textMuted, marginBottom: 8 },
   card: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
-  deal: { fontSize: 16, fontWeight: '800', color: colors.text },
-  value: { marginTop: 6, fontWeight: '800', color: colors.indigo },
-  note: { marginTop: 8, color: colors.slate },
-  row: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  deal: { fontSize: 16, fontWeight: '800' as const, color: t.text },
+  value: { marginTop: 6, fontWeight: '800' as const, color: t.primary },
+  note: { marginTop: 8, color: t.slate },
+  row: { flexDirection: 'row' as const, gap: 8, marginTop: 12 },
   approve: {
-    backgroundColor: colors.indigo,
+    backgroundColor: t.primarySolid,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
-  approveText: { color: '#fff', fontWeight: '800' },
+  approveText: { color: t.onPrimary, fontWeight: '800' as const },
   reject: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
+    backgroundColor: t.surface,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
-  rejectText: { color: colors.text, fontWeight: '800' },
+  rejectText: { color: t.text, fontWeight: '800' as const },
 });

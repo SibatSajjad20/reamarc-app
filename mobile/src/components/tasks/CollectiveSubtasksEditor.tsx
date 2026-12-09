@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Plus, Search, X } from 'lucide-react-native';
 import { useTheme } from '../../theme';
+import { KeyboardAvoidingContainer } from '../../ui/KeyboardAware';
 import {
   MAX_COLLECTIVE_SUBTASKS,
   newSubtaskDraft,
@@ -90,7 +91,7 @@ export function CollectiveSubtasksEditor({ rows, people, disabled, onChange }: P
       ) : null}
 
       <Modal visible={pickerFor !== null} transparent animationType="slide" onRequestClose={() => setPickerFor(null)}>
-        <View style={styles.sheetRoot}>
+        <KeyboardAvoidingContainer style={styles.sheetRoot}>
           <Pressable style={{ flex: 1 }} onPress={() => setPickerFor(null)} />
           <View style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <View style={[styles.search, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
@@ -122,7 +123,7 @@ export function CollectiveSubtasksEditor({ rows, people, disabled, onChange }: P
               ))}
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingContainer>
       </Modal>
     </View>
   );

@@ -3,16 +3,16 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import { crmApi } from '../../lib/crmApi';
 import type { CrmLead } from '../../types/crm';
+import { KeyboardAvoidingContainer } from '../../ui/KeyboardAware';
 
 interface WonLeadPickerProps {
   visible: boolean;
@@ -21,6 +21,8 @@ interface WonLeadPickerProps {
 }
 
 export const WonLeadPicker: React.FC<WonLeadPickerProps> = ({ visible, onClose, onSelect }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [leads, setLeads] = useState<CrmLead[]>([]);
@@ -66,7 +68,7 @@ export const WonLeadPicker: React.FC<WonLeadPickerProps> = ({ visible, onClose, 
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingContainer style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
@@ -74,17 +76,18 @@ export const WonLeadPicker: React.FC<WonLeadPickerProps> = ({ visible, onClose, 
               <Text style={styles.subtitle}>Choose a lead that has been marked won.</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <Ionicons name="close" size={22} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.searchBox}>
-            <Ionicons name="search" size={16} color={colors.muted} />
+            <Ionicons name="search" size={16} color={theme.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder="Search won leads"
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={theme.textMuted}
+              keyboardAppearance={theme.isDark ? 'dark' : 'light'}
               style={styles.searchInput}
               autoCorrect={false}
             />
@@ -92,7 +95,7 @@ export const WonLeadPicker: React.FC<WonLeadPickerProps> = ({ visible, onClose, 
 
           {loading ? (
             <View style={styles.center}>
-              <ActivityIndicator color={colors.indigo} />
+              <ActivityIndicator color={theme.primary} />
             </View>
           ) : error ? (
             <View style={styles.center}>
@@ -130,34 +133,36 @@ export const WonLeadPicker: React.FC<WonLeadPickerProps> = ({ visible, onClose, 
                       {[item.company, item.email].filter(Boolean).join(' · ') || 'Won lead'}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
                 </TouchableOpacity>
               )}
             />
           )}
         </View>
-      </View>
+      </KeyboardAvoidingContainer>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end',
+    backgroundColor: t.overlay,
+    justifyContent: 'flex-end' as const,
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surfaceElevated,
+    borderTopWidth: 1,
+    borderColor: t.borderStrong,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '80%',
+    maxHeight: '80%' as const,
     minHeight: 360,
     paddingBottom: 24,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 12,
@@ -165,76 +170,76 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
+    fontWeight: '800' as const,
+    color: t.text,
   },
   subtitle: {
     marginTop: 2,
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
   },
   searchBox: {
     marginHorizontal: 20,
     marginBottom: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.borderStrong,
     borderRadius: 12,
     paddingHorizontal: 12,
     height: 42,
-    backgroundColor: colors.bg,
+    backgroundColor: t.inputBg,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: colors.text,
+    color: t.text,
   },
   center: {
     paddingVertical: 36,
-    alignItems: 'center',
+    alignItems: 'center' as const,
   },
   error: {
-    color: colors.rose,
+    color: t.rose,
     fontSize: 13,
-    textAlign: 'center',
+    textAlign: 'center' as const,
     paddingHorizontal: 24,
   },
   emptyList: {
     flexGrow: 1,
-    justifyContent: 'center',
+    justifyContent: 'center' as const,
     paddingHorizontal: 24,
   },
   empty: {
-    textAlign: 'center',
-    color: colors.muted,
+    textAlign: 'center' as const,
+    color: t.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    borderBottomColor: t.borderSubtle,
   },
   name: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   meta: {
     marginTop: 2,
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
   },
   footer: {
     padding: 16,
-    textAlign: 'center',
+    textAlign: 'center' as const,
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, DimensionValue, StyleSheet, View, ViewStyle } from 'react-native';
-import { colors } from '../theme';
+import { type ThemeTokens, useTheme, useThemedStyles } from '../theme';
 
 type SkeletonBlockProps = {
   width?: DimensionValue;
@@ -16,6 +16,7 @@ export function SkeletonBlock({
   radius = 6,
   style,
 }: SkeletonBlockProps) {
+  const theme = useTheme();
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export function SkeletonBlock({
           width,
           height,
           borderRadius: radius,
-          backgroundColor: '#E4E4E7',
+          backgroundColor: theme.skeleton,
           opacity,
         },
         style,
@@ -47,6 +48,7 @@ export function SkeletonBlock({
 
 /** 6-cell stats + progress placeholders for Team/My log overview. */
 export function DailyLogOverviewSkeleton() {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.logOverview}>
       <View style={styles.logStatsGrid}>
@@ -83,6 +85,7 @@ export function DailyLogOverviewSkeleton() {
 
 /** Card-shaped rows matching daily-log group cards. */
 export function DailyLogListSkeleton({ rows = 8 }: { rows?: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.list}>
       {Array.from({ length: rows }).map((_, index) => (
@@ -108,6 +111,7 @@ export function DailyLogListSkeleton({ rows = 8 }: { rows?: number }) {
 }
 
 export function DailyLogDetailSkeleton() {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.detail}>
       <View style={styles.card}>
@@ -138,6 +142,7 @@ export function DailyLogDetailSkeleton() {
 
 /** Mirrors admin Overview: 2x2 metric cards + team directory rows. */
 export function OverviewAttendanceSkeleton({ employeeRows = 5 }: { employeeRows?: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.overview}>
       <View style={styles.metricsContainer}>
@@ -246,6 +251,7 @@ export function OverviewAttendanceSkeleton({ employeeRows = 5 }: { employeeRows?
 
 /** Sales Pipeline list skeleton — matches current filter button + cards. */
 export function PipelineListSkeleton({ cardRows = 5 }: { cardRows?: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.pipelineContainer}>
       <View style={styles.pipelineModeToggle}>
@@ -302,6 +308,7 @@ export function PipelineListSkeleton({ cardRows = 5 }: { cardRows?: number }) {
 
 /** Sales Pipeline lead profile detail skeleton — matches current tabs + cards. */
 export function PipelineLeadDetailSkeleton() {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.leadDetailContainer}>
       <View style={styles.leadDetailTopBar}>
@@ -396,6 +403,7 @@ export function HomeScreenSkeleton() {
 
 /** Content-calendar-style card placeholders for the Tasks list. */
 export function TaskListSkeleton({ rows = 6 }: { rows?: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
       {Array.from({ length: rows }).map((_, index) => (
@@ -423,127 +431,127 @@ export function TaskListSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   logOverview: {
     marginTop: 10,
   },
   logStatsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 8,
   },
   logStatCell: {
-    width: '47%',
+    width: '47%' as const,
     flexGrow: 1,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E0E7FF',
+    borderColor: t.border,
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
   logLiveBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.card,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: t.border,
     paddingHorizontal: 10,
     paddingVertical: 10,
     marginTop: 8,
   },
   logProgressBlock: {
     marginTop: 10,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E0E7FF',
+    borderColor: t.border,
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
   logProgressLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 8,
   },
   list: { gap: 10 },
   detail: { padding: 16, gap: 12 },
   card: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     padding: 14,
   },
-  row: { flexDirection: 'row', alignItems: 'center' },
+  row: { flexDirection: 'row' as const, alignItems: 'center' as const },
   col: { flex: 1, marginLeft: 10 },
   overview: { marginTop: 2 },
   metricsContainer: { marginBottom: 16 },
-  metricsRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  metricsRow: { flexDirection: 'row' as const, gap: 10, marginBottom: 10 },
   metricCard: {
     flex: 1,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   metricHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 8,
   },
-  dualRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 4 },
+  dualRow: { flexDirection: 'row' as const, alignItems: 'flex-end' as const, marginTop: 4 },
   dualCol: { flex: 1 },
-  dualColEnd: { flex: 1, alignItems: 'flex-end' },
+  dualColEnd: { flex: 1, alignItems: 'flex-end' as const },
   sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginBottom: 12,
   },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     paddingHorizontal: 12,
     paddingVertical: 12,
     marginBottom: 12,
   },
   chipRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
     marginBottom: 14,
   },
   empCard: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
     padding: 14,
     marginBottom: 10,
   },
-  empMain: { flexDirection: 'row', alignItems: 'center' },
+  empMain: { flexDirection: 'row' as const, alignItems: 'center' as const },
   empCol: { flex: 1, marginLeft: 12 },
   empNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: 8,
   },
   empTimings: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F4F4F5',
+    borderTopColor: t.border,
   },
   /* Sales Pipeline Skeletons */
   pipelineContainer: {
@@ -551,88 +559,88 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   pipelineMetricRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
     marginBottom: 12,
   },
   pipelineModeToggle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#F1F5F9',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    backgroundColor: t.surfaceSunken,
     borderRadius: 12,
     padding: 4,
     marginBottom: 12,
   },
   pipelineFilterBar: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     marginBottom: 12,
   },
   pipelineFeed: {
     gap: 10,
   },
   pipelineCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: t.border,
   },
   pipelineCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    justifyContent: 'space-between' as const,
   },
   pipelineTagsRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 6,
     marginTop: 12,
   },
   pipelineCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     marginTop: 14,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: t.border,
   },
   pipelineAssignee: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
   },
   pipelineActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
   },
   /* Lead Detail Skeleton */
   leadDetailContainer: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: t.bg,
   },
   leadDetailTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: t.border,
   },
   leadDetailTabs: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    backgroundColor: t.card,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: t.border,
     paddingHorizontal: 8,
     marginBottom: 12,
   },
   leadDetailCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: t.border,
     marginHorizontal: 16,
     marginBottom: 12,
   },
@@ -640,14 +648,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   leadDetailFieldRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingVertical: 6,
   },
   leadDetailBottomBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: 16,
     paddingTop: 24,
   },

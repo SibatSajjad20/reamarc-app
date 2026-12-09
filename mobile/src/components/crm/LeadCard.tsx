@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeTokens } from '../../theme';
 import type { CrmLead } from '../../types/crm';
 import { formatCrmStage, formatLeadOutcome, getOutreachStatus, titleCaseName } from '../../ui/format';
 import { formatFollowUpStamp } from '../../lib/followUpBuckets';
@@ -23,6 +23,8 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
   onClaim,
   onChangeStage,
 }) => {
+  const theme = useTheme();
+  const styles = useThemedStyles(createStyles);
   const isUnassigned = !lead.assigned_to;
   const isClosed = Boolean(lead.outcome);
   const outreach = getOutreachStatus(lead);
@@ -83,7 +85,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
               accessibilityLabel={`Change stage: current ${formatCrmStage(lead.stage)}`}
             >
               <Text style={styles.stageText}>{formatCrmStage(lead.stage)}</Text>
-              <Ionicons name="chevron-down" size={11} color={colors.indigo} style={{ marginLeft: 3 }} />
+              <Ionicons name="chevron-down" size={11} color={theme.primary} style={{ marginLeft: 3 }} />
             </TouchableOpacity>
           ) : (
             <View style={styles.stageBadge}>
@@ -123,7 +125,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
             <Ionicons
               name="videocam-outline"
               size={11}
-              color={lead.meeting.status === 'canceled' ? colors.rose : colors.emerald}
+              color={lead.meeting.status === 'canceled' ? theme.rose : theme.emerald}
             />
             <Text
               style={[
@@ -180,7 +182,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
             <Ionicons
               name={slaCritical ? 'alert-circle' : 'time-outline'}
               size={11}
-              color={slaCritical ? colors.rose : colors.amber}
+              color={slaCritical ? theme.rose : theme.amber}
             />
             <Text
               style={[
@@ -199,7 +201,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
           <Ionicons
             name={isUnassigned ? 'help-circle-outline' : 'person-circle-outline'}
             size={16}
-            color={isUnassigned ? colors.amber : colors.muted}
+            color={isUnassigned ? theme.amber : theme.textMuted}
           />
           <Text
             style={[styles.assigneeText, isUnassigned ? styles.unassignedText : null]}
@@ -228,7 +230,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="WhatsApp"
               >
-                <Ionicons name="logo-whatsapp" size={18} color={colors.emerald} />
+                <Ionicons name="logo-whatsapp" size={18} color={theme.emerald} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconAction}
@@ -236,7 +238,7 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="Call"
               >
-                <Ionicons name="call" size={17} color={colors.indigo} />
+                <Ionicons name="call" size={17} color={theme.primary} />
               </TouchableOpacity>
             </>
           ) : !isClosed ? (
@@ -250,19 +252,19 @@ export const LeadCard: React.FC<LeadCardProps> = memo(({
 
 LeadCard.displayName = 'LeadCard';
 
-const styles = StyleSheet.create({
+const createStyles = (t: ThemeTokens) => ({
   card: {
-    backgroundColor: colors.card,
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.border,
   },
   headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'flex-start' as const,
     marginBottom: 8,
   },
   titleContainer: {
@@ -271,68 +273,73 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '700' as const,
+    color: t.text,
   },
   company: {
     fontSize: 12,
-    color: colors.muted,
+    color: t.textMuted,
     marginTop: 2,
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   badgeContainer: {
-    alignItems: 'flex-end',
+    alignItems: 'flex-end' as const,
   },
   stageBadge: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: t.indigoBg,
+    borderWidth: 1,
+    borderColor: t.indigoBorder,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
   },
   stageBadgeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: t.indigoBg,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E0E7FF',
+    borderColor: t.indigoBorder,
   },
   stageText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.indigo,
+    fontWeight: '700' as const,
+    color: t.primary,
   },
   outcomeBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
+    borderWidth: 1,
   },
   outcomeText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '800' as const,
   },
   wonBadge: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
+    borderColor: t.emeraldBorder,
   },
   wonText: {
-    color: colors.emerald,
+    color: t.emerald,
   },
   lostBadge: {
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
+    borderColor: t.roseBorder,
   },
   lostText: {
-    color: colors.rose,
+    color: t.rose,
   },
   tagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 6,
     marginBottom: 12,
   },
   metaChip: {
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -340,12 +347,12 @@ const styles = StyleSheet.create({
   },
   metaChipText: {
     fontSize: 11,
-    color: colors.slate,
-    fontWeight: '600',
+    color: t.slate,
+    fontWeight: '600' as const,
   },
   meetingChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingHorizontal: 7,
     paddingVertical: 3,
@@ -353,24 +360,24 @@ const styles = StyleSheet.create({
     maxWidth: 180,
   },
   meetingActiveChip: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: t.emeraldBorder,
   },
   meetingCanceledChip: {
-    backgroundColor: '#FFF1F2',
+    backgroundColor: t.roseBg,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: t.roseBorder,
   },
   meetingChipText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   meetingActiveText: {
-    color: '#065F46',
+    color: t.emeraldText,
   },
   meetingCanceledText: {
-    color: '#9F1239',
+    color: t.roseText,
   },
   outreachChip: {
     paddingHorizontal: 8,
@@ -378,101 +385,106 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   outreachPending: {
-    backgroundColor: colors.bg,
+    backgroundColor: t.surfaceSunken,
   },
   outreachOpen: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: t.amberBg,
   },
   outreachDone: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: t.emeraldBg,
   },
   outreachText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
   outreachPendingText: {
-    color: colors.muted,
+    color: t.textMuted,
   },
   outreachOpenText: {
-    color: colors.amber,
+    color: t.amber,
   },
   outreachDoneText: {
-    color: colors.emerald,
+    color: t.emerald,
   },
   slaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 6,
+    borderWidth: 1,
   },
   slaWarningChip: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: t.amberBg,
+    borderColor: t.amberBorder,
   },
   slaWarningText: {
-    color: '#B45309',
+    color: t.amberText,
   },
   slaCriticalChip: {
-    backgroundColor: '#FFE4E6',
+    backgroundColor: t.roseBg,
+    borderColor: t.roseBorder,
   },
   slaCriticalText: {
-    color: '#BE123C',
+    color: t.roseText,
   },
   slaChipText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   actionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     borderTopWidth: 1,
-    borderTopColor: colors.bg,
+    borderTopColor: t.borderSubtle,
     paddingTop: 10,
   },
   assigneeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     flex: 1,
     marginRight: 6,
   },
   assigneeText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.muted,
+    fontWeight: '600' as const,
+    color: t.textMuted,
   },
   unassignedText: {
-    color: colors.amber,
-    fontWeight: '700',
+    color: t.amber,
+    fontWeight: '700' as const,
   },
   buttonsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
   },
   claimButton: {
-    backgroundColor: colors.amber,
+    backgroundColor: t.amberSolid,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },
   claimButtonText: {
-    color: '#FFFFFF',
+    color: t.onPrimary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   iconAction: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: t.surfaceSunken,
+    borderWidth: 1,
+    borderColor: t.borderSubtle,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   noPhoneText: {
     fontSize: 11,
-    color: colors.muted,
+    color: t.textMuted,
   },
 });
