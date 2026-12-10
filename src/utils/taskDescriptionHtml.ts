@@ -69,6 +69,111 @@ export function htmlToPlainText(html: string): string {
   return (holder.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
+function serializeInline(node: Node, whatsappBold: boolean): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node.textContent || '').replace(/[ \t\r\n]+/g, ' ');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as Element;
+  const tag = el.tagName;
+  if (tag === 'BR') return '\n';
+  if (tag === 'B' || tag === 'STRONG') {
+    const inner = Array.from(el.childNodes)
+      .map((child) => serializeInline(child, whatsappBold))
+      .join('');
+    if (!whatsappBold) return inner;
+    const lead = inner.match(/^\s*/)?.[0] || '';
+    const trail = inner.match(/\s*$/)?.[0] || '';
+    const core = inner.trim();
+    if (!core) return inner;
+    // WhatsApp bold markers cannot span newlines cleanly; wrap each non-empty line.
+    const wrapped = core
+      .split('\n')
+      .map((line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith('*') && trimmed.endsWith('*') && trimmed.length > 2) return trimmed;
+        return `*${trimmed}*`;
+      })
+      .join('\n');
+    return `${lead}${wrapped}${trail}`;
+  }
+  return Array.from(el.childNodes)
+    .map((child) => serializeNode(child, whatsappBold))
+    .join('');
+}
+
+function serializeNode(node: Node, whatsappBold: boolean): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node.textContent || '').replace(/[ \t\r\n]+/g, ' ');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as Element;
+  const tag = el.tagName;
+
+  if (tag === 'BR') return '\n';
+  if (tag === 'B' || tag === 'STRONG') return serializeInline(el, whatsappBold);
+
+  if (tag === 'UL' || tag === 'OL') {
+    const items = Array.from(el.children).filter((child) => child.tagName === 'LI');
+    if (!items.length) return '';
+    const lines = items
+      .map((li, idx) => {
+        const content = Array.from(li.childNodes)
+          .map((child) => serializeNode(child, whatsappBold))
+          .join('')
+          .replace(/\n+/g, ' ')
+          .trim();
+        if (!content) return '';
+        const prefix = tag === 'OL' ? `${idx + 1}. ` : '• ';
+        return `${prefix}${content}`;
+      })
+      .filter(Boolean);
+    return lines.length ? `\n${lines.join('\n')}\n` : '';
+  }
+
+  if (tag === 'P' || tag === 'DIV' || tag === 'LI') {
+    const content = Array.from(el.childNodes)
+      .map((child) => serializeNode(child, whatsappBold))
+      .join('')
+      .trim();
+    return content ? `\n${content}\n` : '\n';
+  }
+
+  return Array.from(el.childNodes)
+    .map((child) => serializeNode(child, whatsappBold))
+    .join('');
+}
+
+/**
+ * Convert sanitized task description HTML into multi-line text while preserving
+ * paragraphs, line breaks, bullet/numbered lists, and optional WhatsApp *bold*.
+ */
+export function htmlToStructuredText(
+  html: string,
+  opts?: { whatsappBold?: boolean },
+): string {
+  const raw = String(html || '');
+  if (!raw.trim()) return '';
+  if (typeof DOMParser === 'undefined' || typeof document === 'undefined') {
+    return raw.replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  }
+  const sanitized = sanitizeTaskHtml(raw);
+  if (!sanitized) return '';
+  const holder = document.createElement('div');
+  holder.innerHTML = sanitized;
+  const whatsappBold = Boolean(opts?.whatsappBold);
+  const out = Array.from(holder.childNodes)
+    .map((child) => serializeNode(child, whatsappBold))
+    .join('');
+  return out
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function isTaskDescriptionEmpty(html: string): boolean {
   return !htmlToPlainText(html);
 }

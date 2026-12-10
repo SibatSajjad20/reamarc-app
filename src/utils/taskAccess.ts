@@ -236,6 +236,8 @@ export function listQuickActions(
     items.push({ action: 'approve', label: 'Approve' });
   }
   if (canReassign(user, task)) items.push({ action: 'reassign', label: 'Reassign' });
+  items.push({ action: 'share', label: 'Share…' });
+  items.push({ action: 'copy', label: 'Copy link' });
   if (task.status !== 'completed' && task.status !== 'cancelled') {
     items.push({ action: 'block', label: task.blocked ? 'Unblock' : 'Mark blocked' });
     items.push({ action: 'cancel', label: 'Cancel', danger: true });

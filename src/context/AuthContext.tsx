@@ -11,6 +11,7 @@ import {
   resolveWorklaneHostAction,
   worklaneCompanyHostRedirectUrl,
 } from '../utils/worklaneHost';
+import { resolvePostLoginDestination } from '../utils/taskShareFormat';
 
 /** Back-off between /auth/me retries while the server wakes up (about 67 s plus request time). */
 /** Longest the startup spinner may show while the server is slow. */
@@ -251,12 +252,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Session is established via HttpOnly cookies; do not store JWTs in localStorage.
     apiClient.setToken(null);
     const role = res.user?.role;
-    const initialView = role === 'client' ? 'marketing' : 'dashboard';
+    const postLogin =
+      typeof window !== 'undefined'
+        ? resolvePostLoginDestination(window.location.pathname, window.location.search, role)
+        : resolvePostLoginDestination('', '', role);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('reamarc_impersonation_token');
       sessionStorage.removeItem('reamarc_impersonation_token');
-      localStorage.setItem('reamarc_active_view', initialView);
-      window.history.replaceState(null, '', `/${initialView}`);
+      localStorage.setItem('reamarc_active_view', postLogin.activeView);
+      if (!postLogin.preserveCurrentUrl) {
+        window.history.replaceState(null, '', postLogin.fallbackPath);
+      }
     }
     // Cookie domain moved to vercel.app with the same-origin rewrite — one fresh
     // login is required. Keep the login payload even if a parallel 401 refresh
@@ -276,7 +282,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window !== 'undefined' && isWorklaneHost(window.location.hostname)) {
       navigatingAwayRef.current = true;
     }
-    redirectToWorklaneCompanyHost(finalUser, `/${initialView}`);
+    redirectToWorklaneCompanyHost(finalUser, postLogin.fallbackPath);
   };
 
   const logout = async () => {

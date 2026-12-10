@@ -51,6 +51,8 @@ import { TaskOverviewTab } from '@/components/task-manager/TaskOverviewTab';
 import { TaskDialog } from '@/components/task-manager/TaskDialog';
 import { TaskVoiceModal } from '@/components/task-manager/TaskVoiceModal';
 import { TaskLogTimeModal } from '@/components/task-manager/TaskLogTimeModal';
+import { TaskShareModal } from '@/components/task-manager/TaskShareModal';
+import { buildTaskShareUrl } from '@/utils/taskShareFormat';
 import { TaskCompanyActivity } from '@/components/task-manager/TaskCompanyActivity';
 import {
   DropdownMenu,
@@ -184,6 +186,7 @@ export const TaskManagerView: React.FC = () => {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [activeTask, setActiveTask] = useState<Task | null>(null);
   const [logTimeTask, setLogTimeTask] = useState<Task | null>(null);
+  const [shareTask, setShareTask] = useState<Task | null>(null);
   const [defaultDue, setDefaultDue] = useState<string | undefined>();
   const [defaultStage, setDefaultStage] = useState<TaskStatus | undefined>();
   const [boardDensity, setBoardDensity] = useState<BoardDensity>(() => {
@@ -383,22 +386,31 @@ export const TaskManagerView: React.FC = () => {
 
   useEffect(() => {
     const openStored = async () => {
+      let id: string | null = null;
       try {
-        const id = sessionStorage.getItem('reamarc_open_task_id');
+        id = sessionStorage.getItem('reamarc_open_task_id');
         if (!id) return;
         sessionStorage.removeItem('reamarc_open_task_id');
+      } catch {
+        return;
+      }
+      try {
         const task = await taskService.getTask(id);
         setActiveTask(task);
         setDialogOpen(true);
-      } catch {
-        /* ignore */
+      } catch (err: any) {
+        addToast(
+          'Could not open task',
+          err?.message || 'This task may not exist or you may not have access to view it.',
+          'warning',
+        );
       }
     };
     void openStored();
     const onOpen = () => void openStored();
     window.addEventListener('reamarc-open-task', onOpen);
     return () => window.removeEventListener('reamarc-open-task', onOpen);
-  }, []);
+  }, [addToast]);
 
   const boardTasks = useMemo(() => collapseAssignmentGroups(tasks, actor?.id), [tasks, actor?.id]);
   const displayedStageCounts = useMemo(() => {
@@ -537,8 +549,12 @@ export const TaskManagerView: React.FC = () => {
         setTasks((cur) => cur.map((t) => (t.id === updated.id ? updated : t)));
         return;
       }
+      if (action === 'share') {
+        setShareTask(task);
+        return;
+      }
       if (action === 'copy') {
-        await navigator.clipboard.writeText(`${window.location.origin}/tasks?task=${task.id}`);
+        await navigator.clipboard.writeText(buildTaskShareUrl(task.id));
         addToast('Link copied', task.serial, 'success');
       }
     } catch (err: any) {
@@ -929,6 +945,16 @@ export const TaskManagerView: React.FC = () => {
           setActiveTask(null);
           setDefaultStage(undefined);
           setFocusAssignee(false);
+          try {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('task')) {
+              params.delete('task');
+              const qs = params.toString();
+              window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+            }
+          } catch {
+            /* ignore */
+          }
         }}
         onDeleted={(task) => {
           setDialogOpen(false);
@@ -978,6 +1004,11 @@ export const TaskManagerView: React.FC = () => {
           taskManagerViewCache.invalidateLists();
           void load();
         }}
+      />
+      <TaskShareModal
+        task={shareTask}
+        isOpen={Boolean(shareTask)}
+        onClose={() => setShareTask(null)}
       />
       <TaskImportModal
         isOpen={importOpen}

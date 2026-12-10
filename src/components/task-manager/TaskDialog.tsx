@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
-import { Clock, Info, MoreHorizontal, Plus, Users, X } from 'lucide-react';
+import { Check, Clock, Info, Link2, MoreHorizontal, Plus, Share2, Users, X } from 'lucide-react';
 import { FormDialog, FormDialogHeader, FormDialogBody } from '@/components/ui/FormDialogLayout';
 import { FormFooter } from '@/components/ui/FormFooter';
 import { FormField } from '@/components/ui/FormField';
@@ -26,6 +26,8 @@ import { useToast } from '@/context/ToastContext';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { taskService } from '@/services/taskService';
 import { TaskLogTimeModal } from './TaskLogTimeModal';
+import { TaskShareModal } from './TaskShareModal';
+import { buildTaskShareUrl } from '@/utils/taskShareFormat';
 import { CollectiveSubtaskRows } from './CollectiveSubtaskRows';
 import {
   collectiveRowsError,
@@ -156,6 +158,8 @@ export const TaskDialog: React.FC<Props> = ({
   const [mentionable, setMentionable] = useState<TaskAssignableUser[]>(assignable);
   const [taskLogs, setTaskLogs] = useState<DailyLogEntry[]>([]);
   const [logTimeOpen, setLogTimeOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [loggedHours, setLoggedHours] = useState<number>(task?.logged_hours || 0);
   const [rollup, setRollup] = useState<Pick<Task, 'subtasks_count' | 'subtasks_done' | 'subtask_progress' | 'own_logged_hours' | 'subtasks_logged_hours' | 'parent'>>(() => ({
     subtasks_count: task?.subtasks_count,
@@ -210,6 +214,8 @@ export const TaskDialog: React.FC<Props> = ({
     setWatchers(task?.watcher_ids || []);
     setWatchersBaseline(task?.watcher_ids || []);
     setUnsavedOpen(false);
+    setShareOpen(false);
+    setCopiedLink(false);
     setSubtasks(task?.subtasks || []);
     setCollective(false);
     setCollectiveRows([]);
@@ -363,11 +369,15 @@ export const TaskDialog: React.FC<Props> = ({
 
   const handleUnsavedDiscard = () => {
     setUnsavedOpen(false);
+    setShareOpen(false);
+    setCopiedLink(false);
     onClose();
   };
 
   const handleUnsavedSave = async () => {
     setUnsavedOpen(false);
+    setShareOpen(false);
+    setCopiedLink(false);
     const saved = await saveFields();
     if (saved) onClose();
   };
@@ -546,9 +556,35 @@ export const TaskDialog: React.FC<Props> = ({
     onClose();
   };
 
+  const handleCopyTaskLink = async () => {
+    if (!task) return;
+    try {
+      await navigator.clipboard.writeText(buildTaskShareUrl(task.id));
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+      addToast('Link copied', task.serial, 'success');
+    } catch {
+      addToast('Copy failed', 'Could not copy task link to clipboard.', 'error');
+    }
+  };
+
+  const shareableTask = useMemo<Task | null>(() => {
+    if (!task) return null;
+    return {
+      ...task,
+      checklist,
+      subtasks,
+      logged_hours: loggedHours,
+      subtasks_count: rollup.subtasks_count ?? task.subtasks_count,
+      subtasks_done: rollup.subtasks_done ?? task.subtasks_done,
+      subtask_progress: rollup.subtask_progress ?? task.subtask_progress,
+      parent: rollup.parent ?? task.parent,
+    };
+  }, [task, checklist, subtasks, loggedHours, rollup]);
+
   return (
     <>
-    <FormDialog isOpen={open} onClose={() => void handleClose()} maxWidth="2xl" showClose={false} dismissible={!fileBusy && !unsavedOpen}>
+    <FormDialog isOpen={open} onClose={() => void handleClose()} maxWidth="2xl" showClose={false} dismissible={!fileBusy && !unsavedOpen && !shareOpen}>
       <FormDialogHeader>
         <div className="flex items-center justify-between gap-3 w-full">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
@@ -570,23 +606,44 @@ export const TaskDialog: React.FC<Props> = ({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
           {task && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="w-8 h-8 rounded-md flex items-center justify-center text-fg-muted hover:bg-hover" aria-label="Task menu">
-                  <MoreHorizontal className="w-4 h-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(`${window.location.origin}/tasks?task=${task.id}`);
-                    addToast('Link copied', task.serial, 'success');
-                  }}
-                >
-                  Copy link
-                </DropdownMenuItem>
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleCopyTaskLink()}
+                title="Copy direct task link"
+                data-testid="task-dialog-copy-link"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 mr-1" /> : <Link2 className="w-3.5 h-3.5 mr-1" />}
+                <span className="hidden sm:inline">{copiedLink ? 'Copied' : 'Copy link'}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShareOpen(true)}
+                title="Share task on WhatsApp or copy formatted brief"
+                data-testid="task-dialog-share"
+              >
+                <Share2 className="w-3.5 h-3.5 mr-1" />
+                <span>Share</span>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="w-8 h-8 rounded-md flex items-center justify-center text-fg-muted hover:bg-hover" aria-label="Task menu">
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setShareOpen(true)}>
+                    Share on WhatsApp…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void handleCopyTaskLink()}>
+                    Copy link
+                  </DropdownMenuItem>
                 {task.blocked ? (
                   <DropdownMenuItem onClick={() => void taskService.setBlocked(task.id, false).then(onSaved)}>Unblock</DropdownMenuItem>
                 ) : (
@@ -642,6 +699,7 @@ export const TaskDialog: React.FC<Props> = ({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            </>
           )}
             <button
               type="button"
@@ -1333,6 +1391,14 @@ export const TaskDialog: React.FC<Props> = ({
             await loadSide(task.id);
           }
         }}
+      />
+    )}
+    {shareableTask && (
+      <TaskShareModal
+        task={shareableTask}
+        attachments={attachments}
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
       />
     )}
     <UnsavedChangesDialog
