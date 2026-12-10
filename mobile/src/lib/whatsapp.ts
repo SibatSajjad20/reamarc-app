@@ -45,3 +45,25 @@ export async function openWhatsApp(opts: {
     await Linking.openURL(webUrl);
   }
 }
+
+/** Open WhatsApp composer with prefilled text (no fixed recipient phone — lets the user pick a chat or group). */
+export async function openWhatsAppText(opts: {
+  nativeUrl: string;
+  webUrl: string;
+}): Promise<void> {
+  const safeNative = toSafeWhatsAppUrl(opts.nativeUrl);
+  const safeWeb = toSafeWhatsAppUrl(opts.webUrl);
+  if (!safeNative && !safeWeb) {
+    throw new Error('Invalid WhatsApp URL');
+  }
+  if (safeNative) {
+    const canOpen = await Linking.canOpenURL(safeNative).catch(() => false);
+    if (canOpen) {
+      await Linking.openURL(safeNative);
+      return;
+    }
+  }
+  if (safeWeb) {
+    await Linking.openURL(safeWeb);
+  }
+}

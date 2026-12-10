@@ -39,6 +39,20 @@ export interface TaskAssignmentGroup {
   peers: TaskAssignmentPeer[];
 }
 
+export type TaskChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
+export type TaskAttachment = {
+  id: string;
+  task_id?: string;
+  kind: 'upload' | 'drive' | 'link';
+  name: string;
+  url?: string | null;
+};
+
 export type Task = {
   id: string;
   serial?: string;
@@ -46,6 +60,8 @@ export type Task = {
   description?: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  blocked?: boolean;
+  blocked_reason?: string | null;
   creator_id?: string | null;
   assignee_id?: string | null;
   assignee_name?: string | null;
@@ -64,6 +80,9 @@ export type Task = {
   logged_hours?: number | null;
   client_id?: string | null;
   client_name?: string | null;
+  related?: { workspace_id?: string | null; client_name?: string | null } | null;
+  checklist?: TaskChecklistItem[];
+  attachments_count?: number;
   creator_name?: string;
   comments?: TaskComment[];
   comments_count?: number;

@@ -12,13 +12,14 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
-import { Clock, MessageSquare, SquarePen, Trash2, Users } from 'lucide-react-native';
+import { Clock, MessageSquare, Share2, SquarePen, Trash2, Users } from 'lucide-react-native';
 import { useTheme, useThemedStyles, type ThemeTokens } from '../../src/theme';
 import { Card } from '../../src/ui/Card';
 import { TaskListSkeleton } from '../../src/ui/Skeleton';
 import { useTabBarOffset } from '../../src/ui/layout';
 import { KeyboardAvoidingContainer, KeyboardAwareScrollView } from '../../src/ui/KeyboardAware';
 import { TaskFormModal } from '../../src/components/tasks/TaskFormModal';
+import { TaskShareSheet } from '../../src/components/tasks/TaskShareSheet';
 import { LogWorkModal } from '../../src/components/daily-log/LogWorkModal';
 import { useAuth } from '../../src/context/AuthContext';
 import {
@@ -63,6 +64,7 @@ export default function TaskDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [commentText, setCommentText] = useState('');
 
   const load = useCallback(async () => {
@@ -189,6 +191,13 @@ export default function TaskDetailScreen() {
             ) : null}
           </View>
           <View style={styles.actions}>
+            <Pressable
+              onPress={() => setShareOpen(true)}
+              accessibilityLabel="Share task"
+              style={[styles.iconBtn, { backgroundColor: theme.emeraldBg, borderColor: theme.emeraldBorder }]}
+            >
+              <Share2 size={20} color={theme.emerald} strokeWidth={2.2} />
+            </Pressable>
             {canLog ? (
               <Pressable
                 onPress={() => setLogModalOpen(true)}
@@ -456,6 +465,13 @@ export default function TaskDetailScreen() {
         onSaved={() => {
           void load();
         }}
+      />
+
+      <TaskShareSheet
+        visible={shareOpen}
+        task={task}
+        companySlug={user?.company?.slug}
+        onClose={() => setShareOpen(false)}
       />
     </KeyboardAvoidingContainer>
   );

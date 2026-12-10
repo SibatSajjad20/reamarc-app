@@ -8,6 +8,7 @@ import {
   remainingTaskPages,
   toApiTaskStatus,
   type Task,
+  type TaskAttachment,
   type TaskClientOption,
   type TaskComment,
   type TaskListResponse,
@@ -77,6 +78,14 @@ export async function listAllTasks(params?: {
 export async function getTask(id: string): Promise<Task> {
   const row = await api<any>(`/tasks/${encodeURIComponent(id)}`);
   return normalizeTask(row);
+}
+
+export async function listTaskAttachments(taskId: string): Promise<TaskAttachment[]> {
+  const res = await api<{ items?: TaskAttachment[] } | TaskAttachment[]>(
+    `/tasks/${encodeURIComponent(taskId)}/attachments`,
+  );
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.items) ? res.items : [];
 }
 
 async function firstPeople(urls: string[]): Promise<TaskPerson[]> {
