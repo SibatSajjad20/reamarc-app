@@ -136,14 +136,14 @@ export const ApprovalInboxSection: React.FC<ApprovalInboxSectionProps> = ({
         (typeFilter === 'shift_change' && req.request_type === 'shift_change');
 
       const matchesStatus =
-        statusFilter === 'All' || req.status.toLowerCase() === statusFilter.toLowerCase();
+        statusFilter === 'All' || (req.status || '').toLowerCase() === statusFilter.toLowerCase();
 
       const term = searchTerm.toLowerCase().trim();
       const matchesSearch =
         !term ||
-        req.user_name.toLowerCase().includes(term) ||
-        req.department.toLowerCase().includes(term) ||
-        req.reason.toLowerCase().includes(term) ||
+        (req.user_name || '').toLowerCase().includes(term) ||
+        (req.department || '').toLowerCase().includes(term) ||
+        (req.reason || '').toLowerCase().includes(term) ||
         (req.clarification_response || '').toLowerCase().includes(term) ||
         (req.clarification_prompt || '').toLowerCase().includes(term);
 
