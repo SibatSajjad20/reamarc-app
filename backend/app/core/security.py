@@ -850,29 +850,40 @@ _MANAGEMENT_ROLES = {
     "operations",
 }
 
+_INTERNAL_STAFF_ROLES = _MANAGEMENT_ROLES | {
+    UserRole.TEAM_LEAD.value,
+    UserRole.TEAM_MEMBER.value,
+    "team_lead",
+    "team_member",
+    "member",
+}
+
 
 def assert_workspace_access(current_user: dict, workspace_id: Optional[str]) -> Optional[str]:
     """
     Enforce workspace membership for X-Workspace-ID / query workspace_id.
-    Returns a concrete workspace id to filter on, or None when management may see all.
+    Returns a concrete workspace id to filter on, or None when management or unscoped internal staff may see all.
     Raises 403 when the caller may not access the requested workspace.
     """
-    role = current_user.get("role")
-    allowed = list(current_user.get("workspace_ids") or [])
+    role = str(current_user.get("role") or "").lower()
+    allowed = [str(w) for w in (current_user.get("workspace_ids") or []) if w]
     is_mgmt = role in _MANAGEMENT_ROLES
+    # Internal staff without explicit workspace_ids restriction can access company workspaces
+    # (consistent with GET /workspaces, which only restricts workspace_ids for client accounts).
+    has_unscoped_staff_access = is_mgmt or (role in _INTERNAL_STAFF_ROLES and not allowed)
 
     if not workspace_id or str(workspace_id).lower() in ("all", "global"):
-        if is_mgmt:
+        if has_unscoped_staff_access:
             return None
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="No workspace access assigned to this account.",
             )
-        # Non-management "ALL" collapses to their assigned set; caller must use $in.
+        # Scoped users (clients or explicitly restricted staff) "ALL" collapses to their assigned set; caller must use $in.
         return "__scoped__"
 
-    if is_mgmt:
+    if has_unscoped_staff_access:
         return workspace_id
 
     if workspace_id not in allowed:
