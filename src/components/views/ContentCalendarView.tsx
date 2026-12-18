@@ -15,6 +15,8 @@ import {
   User,
   Trash2,
   Settings2,
+  PencilLine,
+  Undo2,
 } from 'lucide-react';
 import type {
   ContentCalendarItem,
@@ -32,6 +34,11 @@ import { ContentCalendarMonthWeekView } from '../content-calendar/ContentCalenda
 import { ContentCalendarDrawer } from '../content-calendar/ContentCalendarDrawer';
 import { ContentCalendarModal } from '../content-calendar/ContentCalendarModal';
 import { ContentCalendarImportModal } from '../content-calendar/ContentCalendarImportModal';
+import {
+  ContentCalendarBulkUpdateModal,
+  readLastBulkJob,
+  writeLastBulkJob,
+} from '../content-calendar/ContentCalendarBulkUpdateModal';
 import { ContentCalendarOverviewTab } from '../content-calendar/overview/ContentCalendarOverviewTab';
 import { ContentCalendarSettingsTab } from '../content-calendar/settings/ContentCalendarSettingsTab';
 import { ClientExpectationsBanner } from '../content-calendar/overview/ClientExpectationsCards';
@@ -62,6 +69,7 @@ import {
   visiblePipelineStages,
   getContentCalendarBucket,
 } from '../../utils/contentCalendarWorkflow';
+import { canBulkUpdateContentCalendar } from '../../utils/contentCalendarAccess';
 import type { StageAction } from '../../utils/contentCalendarWorkflow';
 import {
   exportFilteredContentCalendarToExcel,
@@ -81,6 +89,7 @@ export const ContentCalendarView: React.FC = () => {
   const resolveClient = useClientLookup();
   const stageColumns = React.useMemo(() => visiblePipelineStages(user), [user]);
   const allowCreate = canCreateCampaign(user);
+  const allowBulkUpdate = canBulkUpdateContentCalendar(user);
 
   const activeClients = React.useMemo(() => {
     return workspaces
@@ -328,6 +337,9 @@ export const ContentCalendarView: React.FC = () => {
   const [sheetSelectedIds, setSheetSelectedIds] = useState<string[]>([]);
   const [sheetVisibleIds, setSheetVisibleIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isBulkUpdateOpen, setIsBulkUpdateOpen] = useState(false);
+  const [isBulkReverting, setIsBulkReverting] = useState(false);
+  const [lastBulkJobId, setLastBulkJobId] = useState<string | null>(() => readLastBulkJob()?.jobId ?? null);
 
   // Rate limiting / Module load gate
   useModuleLoadGate(isLoading);
@@ -461,6 +473,58 @@ export const ContentCalendarView: React.FC = () => {
     setSheetSelectedIds(meta.selectedIds);
     setSheetVisibleIds(meta.visibleIds);
   }, []);
+
+  const selectedTableItems = React.useMemo(
+    () => items.filter((it) => sheetSelectedIds.includes(it.id) || sheetSelectedIds.includes(it.serial)),
+    [items, sheetSelectedIds],
+  );
+
+  const handleBulkUpdateOpen = () => {
+    if (!allowBulkUpdate) {
+      addToast('Admins only', 'Only an administrator can bulk-update campaigns.', 'info');
+      return;
+    }
+    if (viewMode !== 'table' || sheetSelectedIds.length === 0) {
+      addToast('Select rows first', 'Tick the campaigns you want to update in the sheet view.', 'info');
+      return;
+    }
+    setIsBulkUpdateOpen(true);
+  };
+
+  const handleBulkRevert = async () => {
+    if (!allowBulkUpdate) {
+      addToast('Admins only', 'Only an administrator can revert a bulk update.', 'info');
+      return;
+    }
+    if (!lastBulkJobId) {
+      addToast('Nothing to revert', 'There is no recent bulk update in this session.', 'info');
+      return;
+    }
+    const ok = await confirm({
+      title: 'Revert the last bulk update?',
+      description: 'This restores the fields that the last bulk update changed. Rows you can no longer edit will be skipped.',
+      confirmLabel: 'Revert',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setIsBulkReverting(true);
+    try {
+      const res = await contentCalendarService.revertBulkUpdate(lastBulkJobId);
+      writeLastBulkJob(null);
+      setLastBulkJobId(null);
+      const skipped = res.skipped?.length ?? 0;
+      addToast(
+        skipped ? 'Revert finished with skips' : 'Reverted',
+        `${res.restored_count ?? res.updated_count} restored${skipped ? `, ${skipped} skipped` : ''}.`,
+        skipped ? 'warning' : 'success',
+      );
+      void loadData({ silent: true });
+    } catch (err: any) {
+      addToast('Revert failed', err?.message || 'Could not revert the bulk update', 'error');
+    } finally {
+      setIsBulkReverting(false);
+    }
+  };
 
   const handleBulkDelete = async () => {
     const ids =
@@ -777,6 +841,33 @@ export const ContentCalendarView: React.FC = () => {
                 <span>Import</span>
               </Button>
 
+              {allowBulkUpdate && viewMode === 'table' && sheetSelectedIds.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleBulkUpdateOpen}
+                  title="Update the same fields on every checked row"
+                >
+                  <PencilLine className="w-3.5 h-3.5 mr-1" />
+                  <span>Update ({sheetSelectedIds.length})</span>
+                </Button>
+              )}
+
+              {allowBulkUpdate && lastBulkJobId && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleBulkRevert()}
+                  disabled={isBulkReverting}
+                  title="Restore the fields from the last bulk update"
+                >
+                  <Undo2 className="w-3.5 h-3.5 mr-1" />
+                  <span>{isBulkReverting ? 'Reverting…' : 'Revert'}</span>
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="secondary"
@@ -974,6 +1065,18 @@ export const ContentCalendarView: React.FC = () => {
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onSuccess={loadData}
+        activeClients={activeClients}
+      />
+
+      <ContentCalendarBulkUpdateModal
+        isOpen={isBulkUpdateOpen}
+        onClose={() => setIsBulkUpdateOpen(false)}
+        onSuccess={() => {
+          setLastBulkJobId(readLastBulkJob()?.jobId ?? lastBulkJobId);
+          void loadData({ silent: true });
+        }}
+        selectedItems={selectedTableItems}
+        constants={constants}
         activeClients={activeClients}
       />
 

@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Tuple
+from pydantic import ValidationError
 from fastapi import UploadFile, HTTPException, status, Request
 from fastapi.responses import Response
 from pymongo import UpdateOne, IndexModel, ASCENDING
@@ -46,6 +47,7 @@ from app.services.content_calendar_workflow import (
     CLIENT_REVIEW_STAGES,
     CONTENT_STAGES,
     CREATIVE_STAGES,
+    SOCIAL_STAGES,
     can_edit_item,
     can_delete_item,
     can_view_item,
@@ -60,6 +62,7 @@ from app.services.content_calendar_workflow import (
     is_ad_creative,
     normalize_stage,
     resolve_stage,
+    resolve_transition,
     stage_owner,
     stage_scope_clause,
     visible_stages,
@@ -78,6 +81,58 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 COLLECTION_NAME = "content_calendar_items"
+BULK_UPDATE_JOBS = "content_calendar_bulk_jobs"
+
+BULK_UPDATE_FIELDS = {
+    "client_name",
+    "campaign_type",
+    "creative_type",
+    "content_type",
+    "creative_category",
+    "posting_type",
+    "content_pillar",
+    "content_concept",
+    "offer",
+    "production_direction",
+    "primary_text",
+    "headlines_hooks",
+    "content_on_creative",
+    "cta",
+    "captions_hashtags",
+    "design_due",
+    "draft_preview_link",
+    "final_asset_link",
+    "setup_status",
+    "notes",
+    "publish_date",
+    "channels",
+    "stage",
+}
+BULK_CLEARABLE_FIELDS = {
+    "production_direction",
+    "primary_text",
+    "headlines_hooks",
+    "content_on_creative",
+    "captions_hashtags",
+    "design_due",
+    "draft_preview_link",
+    "final_asset_link",
+    "notes",
+    "publish_date",
+    "channels",
+}
+BULK_SNAPSHOT_EXTRAS = (
+    "serial",
+    "workspace_id",
+    "design_owner",
+    "posting_type",
+    "notes_author",
+    "notes_updated_at",
+    "approval_status",
+    "submitted_from",
+    "assignee_id",
+    "assignee_name",
+)
 _indexes_ready = False
 _index_lock = asyncio.Lock()
 _ffmpeg_lock = asyncio.Semaphore(1)
@@ -1098,6 +1153,356 @@ async def bulk_delete_items(
         "deleted_count": len(deleted_ids),
         "deleted_ids": deleted_ids,
         "skipped": skipped,
+    }
+
+
+def _bulk_value_filled(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str) and not value.strip():
+        return False
+    if isinstance(value, list) and len(value) == 0:
+        return False
+    return True
+
+
+def _merge_channels(existing: Any, incoming: Any) -> List[str]:
+    seen: List[str] = []
+    lowered = set()
+    for raw in list(existing or []) + list(incoming or []):
+        text = str(raw or "").strip()[:40]
+        key = text.lower()
+        if not text or key in lowered:
+            continue
+        lowered.add(key)
+        seen.append(text)
+        if len(seen) >= 12:
+            break
+    return seen
+
+
+def _append_notes(existing: Any, incoming: Any) -> str:
+    old = str(existing or "").rstrip()
+    new = str(incoming or "").strip()
+    if not new:
+        return old
+    if not old:
+        return new
+    return f"{old}\n\n{new}"
+
+
+def _validate_bulk_update_payload(
+    changes: Optional[Dict[str, Any]],
+    clear_fields: Optional[List[str]],
+) -> Tuple[Dict[str, Any], List[str], Optional[str]]:
+    raw_changes = dict(changes or {})
+    raw_clear = [str(f).strip() for f in (clear_fields or []) if str(f).strip()]
+    unknown = (set(raw_changes) | set(raw_clear)) - BULK_UPDATE_FIELDS
+    if unknown:
+        raise ValueError(f"Cannot bulk-update: {', '.join(sorted(unknown))}")
+    blocked_clear = set(raw_clear) - BULK_CLEARABLE_FIELDS
+    if blocked_clear:
+        raise ValueError(f"Cannot clear required fields: {', '.join(sorted(blocked_clear))}")
+    if not raw_changes and not raw_clear:
+        raise ValueError("Select at least one field to update or clear")
+    overlap = set(raw_changes) & set(raw_clear)
+    if overlap:
+        raise ValueError(f"Cannot both set and clear: {', '.join(sorted(overlap))}")
+    target_stage = raw_changes.pop("stage", None)
+    resolved_stage = None
+    if target_stage is not None:
+        resolved_stage = resolve_stage(str(target_stage))
+        if not resolved_stage:
+            raise ValueError(f"Unknown stage '{target_stage}'")
+    if raw_changes:
+        try:
+            validated = ContentCalendarItemUpdate.model_validate(raw_changes).model_dump(exclude_unset=True)
+        except ValidationError as exc:
+            raise ValueError(exc.errors()[0].get("msg") if exc.errors() else str(exc)) from exc
+    else:
+        validated = {}
+    return validated, raw_clear, resolved_stage
+
+
+async def _apply_client_serial_change(
+    db,
+    current_doc: Dict[str, Any],
+    clean_set: Dict[str, Any],
+) -> None:
+    new_client = clean_set.get("client_name")
+    if not new_client or new_client == current_doc.get("client_name"):
+        return
+    old_serial = current_doc.get("serial")
+    provided_serial = clean_set.get("serial")
+    target_prefix = f"C{get_client_abbreviation(new_client)}-"
+    peeked = await peek_next_serial(db, new_client)
+    if (
+        not provided_serial
+        or provided_serial == old_serial
+        or not str(provided_serial).startswith(target_prefix)
+        or provided_serial == peeked
+    ):
+        clean_set["serial"] = await reserve_next_serial(db, new_client)
+    else:
+        clean_set["serial"] = format_client_serial(provided_serial, new_client)
+
+
+async def bulk_update_items(
+    db,
+    ids: List[str],
+    changes: Optional[Dict[str, Any]] = None,
+    clear_fields: Optional[List[str]] = None,
+    merge_policy: str = "overwrite",
+    notes_mode: str = "replace",
+    channels_mode: str = "replace",
+    viewer: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Applies opted-in fields to many campaigns. Admins only; each row still goes through can_edit_item."""
+    if viewer is not None and not is_admin(viewer):
+        raise WorkflowError("Only an administrator can bulk-update campaigns.")
+    validated, clears, target_stage = _validate_bulk_update_payload(changes, clear_fields)
+    merge_policy = (merge_policy or "overwrite").strip().lower()
+    notes_mode = (notes_mode or "replace").strip().lower()
+    channels_mode = (channels_mode or "replace").strip().lower()
+    if merge_policy not in {"overwrite", "fill_blanks"}:
+        raise ValueError("merge_policy must be overwrite or fill_blanks")
+    if notes_mode not in {"replace", "append"}:
+        raise ValueError("notes_mode must be replace or append")
+    if channels_mode not in {"replace", "add"}:
+        raise ValueError("channels_mode must be replace or add")
+    field_keys = sorted(set(validated) | set(clears) | ({"stage"} if target_stage else set()))
+
+    coll = db[COLLECTION_NAME]
+    now = _now_iso()
+    updated_ids: List[str] = []
+    skipped: List[Dict[str, str]] = []
+    snapshot: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    actor_name = None
+    if viewer:
+        actor_name = viewer.get("full_name") or viewer.get("name") or viewer.get("email")
+
+    for raw in ids:
+        item_id = str(raw or "").strip()
+        if not item_id or item_id in seen:
+            continue
+        seen.add(item_id)
+        current_doc = await coll.find_one({"$or": [{"id": item_id}, {"serial": item_id}]})
+        if not current_doc:
+            skipped.append({"id": item_id, "reason": "Campaign not found or not visible."})
+            continue
+        presented = _present_doc(dict(current_doc))
+        if viewer is not None and not can_view_item(viewer, presented):
+            skipped.append({"id": item_id, "reason": "Campaign not found or not visible."})
+            continue
+        if viewer is not None and not can_edit_item(viewer, presented):
+            skipped.append({"id": item_id, "reason": "You cannot edit this campaign at its current stage."})
+            continue
+
+        clean_set: Dict[str, Any] = {}
+        for key, value in validated.items():
+            current_val = current_doc.get(key)
+            if merge_policy == "fill_blanks" and _bulk_value_filled(current_val):
+                continue
+            if key == "notes" and notes_mode == "append":
+                combined = _append_notes(current_val, value)
+                if combined == (current_val or ""):
+                    continue
+                clean_set[key] = combined
+                continue
+            if key == "channels" and channels_mode == "add":
+                merged = _merge_channels(current_val, value)
+                if merged == list(current_val or []):
+                    continue
+                clean_set[key] = merged
+                continue
+            if key == "channels" and isinstance(value, list):
+                clean_set[key] = _merge_channels([], value)
+                continue
+            if current_val == value:
+                continue
+            clean_set[key] = value
+
+        for key in clears:
+            current_val = current_doc.get(key)
+            if merge_policy == "fill_blanks" and _bulk_value_filled(current_val):
+                continue
+            blank = [] if key == "channels" else None
+            if current_val == blank or (current_val in (None, "") and blank is None):
+                continue
+            clean_set[key] = blank
+
+        if "creative_category" in clean_set and "posting_type" not in clean_set:
+            clean_set["posting_type"] = clean_set["creative_category"]
+        if "posting_type" in clean_set and "creative_category" not in clean_set:
+            clean_set["creative_category"] = clean_set["posting_type"]
+
+        if "client_name" in clean_set:
+            await _apply_client_serial_change(db, current_doc, clean_set)
+            target_client = clean_set.get("client_name") or current_doc.get("client_name")
+            if target_client:
+                resolved_ws = await _resolve_workspace_id_for_client(db, target_client)
+                if resolved_ws:
+                    clean_set["workspace_id"] = resolved_ws
+
+        effective_stage = current_doc.get("stage")
+        effective_category = (
+            clean_set.get("creative_category")
+            or clean_set.get("posting_type")
+            or current_doc.get("creative_category")
+            or current_doc.get("posting_type")
+        )
+        if "creative_category" in clean_set or "posting_type" in clean_set:
+            if effective_stage in SOCIAL_STAGES:
+                clean_set["design_owner"] = stage_owner(effective_stage, effective_category)
+
+        if "notes" in clean_set and clean_set["notes"] != current_doc.get("notes"):
+            clean_set["notes_author"] = actor_name or current_doc.get("notes_author") or "Team Member"
+            clean_set["notes_updated_at"] = now
+
+        if target_stage and merge_policy != "fill_blanks":
+            if normalize_stage(current_doc.get("stage")) != target_stage:
+                presented_for_move = dict(presented)
+                if "creative_category" in clean_set:
+                    presented_for_move["creative_category"] = clean_set["creative_category"]
+                if "posting_type" in clean_set:
+                    presented_for_move["posting_type"] = clean_set["posting_type"]
+                try:
+                    stage_updates = resolve_transition(
+                        viewer,
+                        presented_for_move,
+                        "admin_move",
+                        target_stage=target_stage,
+                    )
+                    clean_set.update(stage_updates)
+                except WorkflowError as exc:
+                    if not clean_set:
+                        skipped.append({"id": item_id, "reason": str(exc)})
+                        continue
+
+        if not clean_set:
+            skipped.append({"id": item_id, "reason": "No fields needed changing on this row."})
+            continue
+
+        previous: Dict[str, Any] = {}
+        for key in list(clean_set.keys()) + list(BULK_SNAPSHOT_EXTRAS):
+            if key in previous:
+                continue
+            previous[key] = current_doc.get(key)
+
+        clean_set["updated_at"] = now
+        result = await coll.find_one_and_update(
+            {"id": current_doc.get("id")},
+            {"$set": clean_set},
+            return_document=True,
+        )
+        if not result:
+            skipped.append({"id": item_id, "reason": "Campaign could not be updated."})
+            continue
+        row_id = str(current_doc.get("id") or item_id)
+        updated_ids.append(row_id)
+        snapshot.append({"id": row_id, "serial": current_doc.get("serial"), "previous": previous})
+
+    job_id = None
+    can_revert = False
+    if snapshot:
+        job_id = f"cc_bulk_{uuid.uuid4().hex[:16]}"
+        await db[BULK_UPDATE_JOBS].insert_one(
+            {
+                "id": job_id,
+                "created_at": now,
+                "created_by": (viewer or {}).get("id") or str((viewer or {}).get("_id") or ""),
+                "status": "applied",
+                "merge_policy": merge_policy,
+                "notes_mode": notes_mode,
+                "channels_mode": channels_mode,
+                "fields": field_keys,
+                "snapshot": snapshot,
+                "updated_ids": updated_ids,
+            }
+        )
+        can_revert = True
+
+    return {
+        "updated_count": len(updated_ids),
+        "updated_ids": updated_ids,
+        "skipped": skipped,
+        "job_id": job_id,
+        "can_revert": can_revert,
+        "fields": field_keys,
+        "restored_count": 0,
+    }
+
+
+async def revert_bulk_update(
+    db,
+    job_id: str,
+    viewer: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Restores field values captured before a bulk update. Admins only."""
+    if viewer is not None and not is_admin(viewer):
+        raise WorkflowError("Only an administrator can revert a bulk update.")
+    job_key = str(job_id or "").strip()
+    if not job_key:
+        raise ValueError("Missing bulk update job.")
+    job = await db[BULK_UPDATE_JOBS].find_one({"id": job_key})
+    if not job:
+        raise ValueError("Bulk update job was not found.")
+    if job.get("status") == "reverted":
+        raise ValueError("This bulk update has already been reverted.")
+    if job.get("status") != "applied" or not job.get("snapshot"):
+        raise ValueError("This bulk update has nothing to restore.")
+    owner = str(job.get("created_by") or "")
+    viewer_id = str((viewer or {}).get("id") or (viewer or {}).get("_id") or "")
+    if viewer is not None and owner and viewer_id and owner != viewer_id and not is_admin(viewer):
+        raise WorkflowError("Only the person who ran this update (or an admin) can revert it.")
+
+    coll = db[COLLECTION_NAME]
+    now = _now_iso()
+    restored_ids: List[str] = []
+    skipped: List[Dict[str, str]] = []
+
+    for row in job.get("snapshot") or []:
+        item_id = str(row.get("id") or "").strip()
+        previous = dict(row.get("previous") or {})
+        if not item_id or not previous:
+            continue
+        current_doc = await coll.find_one({"$or": [{"id": item_id}, {"serial": item_id}]})
+        if not current_doc and row.get("serial"):
+            current_doc = await coll.find_one({"serial": row.get("serial")})
+        if not current_doc:
+            skipped.append({"id": item_id, "reason": "Campaign not found or not visible."})
+            continue
+        presented = _present_doc(dict(current_doc))
+        if viewer is not None and not can_view_item(viewer, presented):
+            skipped.append({"id": item_id, "reason": "Campaign not found or not visible."})
+            continue
+        if viewer is not None and not can_edit_item(viewer, presented):
+            skipped.append({"id": item_id, "reason": "You cannot edit this campaign at its current stage."})
+            continue
+        previous["updated_at"] = now
+        result = await coll.find_one_and_update(
+            {"id": current_doc.get("id")},
+            {"$set": previous},
+            return_document=True,
+        )
+        if result:
+            restored_ids.append(str(current_doc.get("id") or item_id))
+        else:
+            skipped.append({"id": item_id, "reason": "Campaign could not be restored."})
+
+    await db[BULK_UPDATE_JOBS].update_one(
+        {"id": job_key},
+        {"$set": {"status": "reverted", "reverted_at": now, "restored_ids": restored_ids}},
+    )
+    return {
+        "updated_count": len(restored_ids),
+        "updated_ids": restored_ids,
+        "skipped": skipped,
+        "job_id": job_key,
+        "can_revert": False,
+        "fields": list(job.get("fields") or []),
+        "restored_count": len(restored_ids),
     }
 
 

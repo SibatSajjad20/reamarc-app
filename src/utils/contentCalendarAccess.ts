@@ -10,6 +10,12 @@ function roleOf(value?: string | null): string {
   return (value || '').toLowerCase().trim();
 }
 
+export function canBulkUpdateContentCalendar(user?: AccessUser | null): boolean {
+  if (!user || user.is_active === false) return false;
+  const role = roleOf(user.role);
+  return role === 'admin' || role === 'superadmin';
+}
+
 export function canAccessContentCalendar(user?: AccessUser | null): boolean {
   if (!user || user.is_active === false) return false;
   const role = roleOf(user.role);

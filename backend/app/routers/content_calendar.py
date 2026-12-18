@@ -23,6 +23,8 @@ from app.schemas.content_calendar import (
     BatchUpdateRequest,
     BulkDeleteRequest,
     BulkDeleteResponse,
+    BulkUpdateRequest,
+    BulkUpdateResponse,
     BulkImportRequest,
     BulkImportResponse,
     ImportPreviewRequest,
@@ -234,6 +236,53 @@ async def batch_update_content_items(
         return await content_calendar_service.batch_update_items(db, payload.updates, viewer=current_user)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/bulk-update", response_model=BulkUpdateResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("20/minute")
+async def bulk_update_content_items(
+    request: Request,
+    payload: BulkUpdateRequest,
+    current_user: dict = Depends(require_content_calendar_user),
+):
+    """Applies the same opted-in fields to many campaigns. Admins only."""
+    if not is_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an administrator can bulk-update campaigns.")
+    db = get_database()
+    try:
+        return await content_calendar_service.bulk_update_items(
+            db,
+            payload.ids,
+            changes=payload.changes,
+            clear_fields=payload.clear_fields,
+            merge_policy=payload.merge_policy,
+            notes_mode=payload.notes_mode,
+            channels_mode=payload.channels_mode,
+            viewer=current_user,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except WorkflowError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/bulk-update/{job_id}/revert", response_model=BulkUpdateResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("20/minute")
+async def revert_bulk_update_content_items(
+    request: Request,
+    job_id: str,
+    current_user: dict = Depends(require_content_calendar_user),
+):
+    """Restores field values captured before the last bulk update job. Admins only."""
+    if not is_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an administrator can revert a bulk update.")
+    db = get_database()
+    try:
+        return await content_calendar_service.revert_bulk_update(db, job_id, viewer=current_user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except WorkflowError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/bulk-delete", response_model=BulkDeleteResponse, status_code=status.HTTP_200_OK)

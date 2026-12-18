@@ -584,6 +584,63 @@ class BulkDeleteResponse(BaseModel):
     skipped: List[BulkDeleteSkipped] = []
 
 
+class BulkUpdateRequest(BaseModel):
+    ids: List[str] = Field(..., min_length=1, max_length=500, description="Campaign ids or serials to update")
+    changes: Dict[str, Any] = Field(default_factory=dict, description="Fields to set on every selected row")
+    clear_fields: List[str] = Field(default_factory=list, max_length=40, description="Optional fields to blank")
+    merge_policy: str = Field(default="overwrite", description="overwrite existing values, or fill_blanks only")
+    notes_mode: str = Field(default="replace", description="replace notes, or append a new paragraph")
+    channels_mode: str = Field(default="replace", description="replace channel list, or add missing channels")
+
+    @field_validator("merge_policy")
+    @classmethod
+    def validate_merge_policy(cls, v: str) -> str:
+        key = str(v or "overwrite").strip().lower()
+        if key not in {"overwrite", "fill_blanks"}:
+            raise ValueError("merge_policy must be overwrite or fill_blanks")
+        return key
+
+    @field_validator("notes_mode")
+    @classmethod
+    def validate_notes_mode(cls, v: str) -> str:
+        key = str(v or "replace").strip().lower()
+        if key not in {"replace", "append"}:
+            raise ValueError("notes_mode must be replace or append")
+        return key
+
+    @field_validator("channels_mode")
+    @classmethod
+    def validate_channels_mode(cls, v: str) -> str:
+        key = str(v or "replace").strip().lower()
+        if key not in {"replace", "add"}:
+            raise ValueError("channels_mode must be replace or add")
+        return key
+
+    @model_validator(mode="after")
+    def require_work(self):
+        if not self.changes and not self.clear_fields:
+            raise ValueError("Select at least one field to update or clear")
+        overlap = set(self.changes or {}) & set(self.clear_fields or [])
+        if overlap:
+            raise ValueError(f"Cannot both set and clear: {', '.join(sorted(overlap))}")
+        return self
+
+
+class BulkUpdateSkipped(BaseModel):
+    id: str
+    reason: str
+
+
+class BulkUpdateResponse(BaseModel):
+    updated_count: int
+    updated_ids: List[str] = []
+    skipped: List[BulkUpdateSkipped] = []
+    job_id: Optional[str] = None
+    can_revert: bool = False
+    fields: List[str] = []
+    restored_count: int = 0
+
+
 class BulkImportRequest(BaseModel):
     items: List[ContentCalendarItemCreate] = Field(..., max_length=1000, description="List of content calendar items to import")
     upsert_by_serial: bool = Field(default=True, description="Update existing records matching serial if True")

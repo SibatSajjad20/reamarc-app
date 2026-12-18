@@ -149,6 +149,29 @@ export interface BulkDeleteResponse {
   skipped: { id: string; reason: string }[];
 }
 
+export type BulkMergePolicy = 'overwrite' | 'fill_blanks';
+export type BulkNotesMode = 'replace' | 'append';
+export type BulkChannelsMode = 'replace' | 'add';
+
+export interface BulkUpdateRequest {
+  ids: string[];
+  changes: Record<string, unknown>;
+  clear_fields?: string[];
+  merge_policy?: BulkMergePolicy;
+  notes_mode?: BulkNotesMode;
+  channels_mode?: BulkChannelsMode;
+}
+
+export interface BulkUpdateResponse {
+  updated_count: number;
+  updated_ids: string[];
+  skipped: { id: string; reason: string }[];
+  job_id?: string | null;
+  can_revert: boolean;
+  fields: string[];
+  restored_count?: number;
+}
+
 export interface BulkImportRequest {
   items: Partial<ContentCalendarItem>[];
   upsert_by_serial?: boolean;

@@ -16,6 +16,8 @@ import type {
   BatchUpdateItem,
   BatchUpdateResponse,
   BulkDeleteResponse,
+  BulkUpdateRequest,
+  BulkUpdateResponse,
   BulkImportRequest,
   BulkImportResponse,
   ImportPreviewRequest,
@@ -189,6 +191,20 @@ export const contentCalendarService = {
 
   async bulkDelete(ids: string[]): Promise<BulkDeleteResponse> {
     const res = await apiClient.post<BulkDeleteResponse>('/content-calendar/bulk-delete', { ids });
+    ccItemsCache.clear();
+    emitInvalidation(['content-calendar', 'dashboard', 'notifications']);
+    return res;
+  },
+
+  async bulkUpdate(payload: BulkUpdateRequest): Promise<BulkUpdateResponse> {
+    const res = await apiClient.post<BulkUpdateResponse>('/content-calendar/bulk-update', payload);
+    ccItemsCache.clear();
+    emitInvalidation(['content-calendar', 'dashboard', 'notifications']);
+    return res;
+  },
+
+  async revertBulkUpdate(jobId: string): Promise<BulkUpdateResponse> {
+    const res = await apiClient.post<BulkUpdateResponse>(`/content-calendar/bulk-update/${jobId}/revert`, {});
     ccItemsCache.clear();
     emitInvalidation(['content-calendar', 'dashboard', 'notifications']);
     return res;

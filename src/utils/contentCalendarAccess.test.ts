@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { canAccessContentCalendar } from './contentCalendarAccess';
+import { canAccessContentCalendar, canBulkUpdateContentCalendar } from './contentCalendarAccess';
 import { canCreateCampaign } from './contentCalendarWorkflow';
 import { getRoleLabel } from './badgeStyles';
 import { userCan } from '../hooks/usePermissions';
@@ -23,6 +23,8 @@ function withCal(role: string, level: string, extra?: Record<string, unknown>) {
 }
 
 assert(canAccessContentCalendar({ role: 'admin', department: 'All' }), 'Admin must have access');
+assert(canBulkUpdateContentCalendar({ role: 'admin' }), 'Admin must bulk-update');
+assert(!canBulkUpdateContentCalendar(withCal('team_member', 'own_stages')), 'Content member must not bulk-update');
 assert(canAccessContentCalendar(withCal('team_lead', 'manage')), 'Content team lead must have access');
 assert(canAccessContentCalendar(withCal('team_member', 'own_stages')), 'Content member must have access');
 assert(canAccessContentCalendar(withCal('operations', 'view')), 'Operations view must have access');

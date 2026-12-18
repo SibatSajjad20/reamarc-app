@@ -40,6 +40,11 @@ vi.mock('../../content-calendar/overview/ContentCalendarOverviewTab', () => ({ C
 vi.mock('../../content-calendar/ContentCalendarDrawer', () => ({ ContentCalendarDrawer: () => null }));
 vi.mock('../../content-calendar/ContentCalendarModal', () => ({ ContentCalendarModal: () => null }));
 vi.mock('../../content-calendar/ContentCalendarImportModal', () => ({ ContentCalendarImportModal: () => null }));
+vi.mock('../../content-calendar/ContentCalendarBulkUpdateModal', () => ({
+  ContentCalendarBulkUpdateModal: () => null,
+  readLastBulkJob: () => null,
+  writeLastBulkJob: () => undefined,
+}));
 
 vi.mock('../../content-calendar/settings/ContentCalendarSettingsTab', () => ({
   ContentCalendarSettingsTab: ({ onDirtyChange }: { onDirtyChange?: (d: boolean) => void }) => {
