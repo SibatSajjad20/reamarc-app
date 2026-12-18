@@ -88,7 +88,7 @@ export function writeLastBulkJob(jobId: string | null | undefined) {
 
 function mixedHint(items: ContentCalendarItem[], key: string): string {
   const values = items.map((it) => {
-    const v = (it as Record<string, unknown>)[key];
+    const v = it[key as keyof ContentCalendarItem];
     if (Array.isArray(v)) return v.join(', ');
     return String(v ?? '').trim();
   });
