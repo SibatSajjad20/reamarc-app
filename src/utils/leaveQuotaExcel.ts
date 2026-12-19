@@ -147,10 +147,12 @@ function setStyledCell(
   ws[addr] = cell;
 }
 
+type LeaveQuotaGroup = (typeof LEAVE_QUOTA_COLUMNS)[number]['group'];
+
 function groupMergeRanges(headerRow: number) {
   const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = [];
   let start = 0;
-  let current = LEAVE_QUOTA_COLUMNS[0].group;
+  let current: LeaveQuotaGroup | undefined = LEAVE_QUOTA_COLUMNS[0].group;
   for (let i = 1; i <= LEAVE_QUOTA_COLUMNS.length; i++) {
     const next = LEAVE_QUOTA_COLUMNS[i]?.group;
     if (next !== current) {
