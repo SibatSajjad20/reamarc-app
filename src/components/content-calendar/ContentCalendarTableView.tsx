@@ -38,6 +38,7 @@ import { Button } from '../ui/button';
 import { getStatusMapping } from '../../lib/statusMap';
 import { FacebookIcon, InstagramIcon, TikTokIcon, LinkedInIcon, MetaIcon, GoogleIcon } from '../ui/brand-icons';
 import { getAssetCounts, getApprovalStatusesForStage } from '../../utils/contentCalendarWorkflow';
+import { ContentCalendarDisplayPopover } from './ContentCalendarDisplayPopover';
 import { ClientAvatar } from '../ui/ClientAvatar';
 import { Checkbox } from '../ui/checkbox';
 import { useResolvedClient } from '../../hooks/useClientLookup';
@@ -163,6 +164,10 @@ interface Props {
   zoomLevel: number;
   defaultRowHeight: number;
   rowHeightsResetKey?: number;
+  onZoomChange?: (zoom: number) => void;
+  onRowHeightChange?: (height: number) => void;
+  onResetRowHeights?: () => void;
+  onResetDefaults?: () => void;
   onUpdateItemLocal?: (id: string, changes: Partial<ContentCalendarItem>) => void;
   onFilteredItemsChange?: (filtered: ContentCalendarItem[]) => void;
   onSelectionMetaChange?: (meta: { selectedIds: string[]; visibleIds: string[] }) => void;
@@ -178,6 +183,10 @@ export const ContentCalendarTableView: React.FC<Props> = ({
   zoomLevel,
   defaultRowHeight,
   rowHeightsResetKey,
+  onZoomChange,
+  onRowHeightChange,
+  onResetRowHeights,
+  onResetDefaults,
   onUpdateItemLocal,
   onFilteredItemsChange,
   onSelectionMetaChange,
@@ -656,6 +665,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
   }, [columnWidths]);
 
   return (
+    <div className="flex-1 min-h-0 relative flex flex-col w-full">
     <div
       ref={tableContainerRef}
       className="flex-1 min-h-0 overflow-x-auto overflow-y-auto bg-canvas relative w-full flex flex-col select-none custom-scrollbar"
@@ -1489,6 +1499,20 @@ export const ContentCalendarTableView: React.FC<Props> = ({
           </div>
         </div>
       )}
+    </div>
+    {onZoomChange && onRowHeightChange && onResetRowHeights && onResetDefaults ? (
+      <div className="absolute bottom-11 right-3 z-30 pointer-events-auto">
+        <ContentCalendarDisplayPopover
+          compact
+          zoomLevel={zoomLevel}
+          onZoomChange={onZoomChange}
+          defaultRowHeight={defaultRowHeight}
+          onRowHeightChange={onRowHeightChange}
+          onResetRowHeights={onResetRowHeights}
+          onResetDefaults={onResetDefaults}
+        />
+      </div>
+    ) : null}
     </div>
   );
 };

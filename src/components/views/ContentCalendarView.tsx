@@ -48,7 +48,6 @@ import {
 } from '../../utils/contentCalendarExpectations';
 import { GenerateReportButton } from '../content-calendar/report/GenerateReportButton';
 import { itemMatchesDrill, type OverviewDrill } from '../../utils/contentCalendarOverviewMatrix';
-import { ContentCalendarDisplayPopover } from '../content-calendar/ContentCalendarDisplayPopover';
 import { useWorkspaces } from '../../hooks/useWorkspaces';
 import { ClientLookupContext, useClientLookup } from '../../hooks/useClientLookup';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -700,11 +699,11 @@ export const ContentCalendarView: React.FC = () => {
 
         {/* Row 2: Search, Filters & Secondary Actions (Sheet/Pipeline/Calendar specific) */}
         {viewMode !== 'overview' && viewMode !== 'settings' && (
-          <div className="px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 overflow-visible flex-wrap">
+          <div className="px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto overflow-y-visible">
             {/* Left: Search & Filter Controls */}
-            <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               {/* Search Input */}
-              <div className="relative w-full sm:w-60">
+              <div className="relative w-52 shrink-0">
                 <Search className="w-3.5 h-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -743,7 +742,7 @@ export const ContentCalendarView: React.FC = () => {
               )}
 
               {/* Client Filter */}
-              <div className="w-40 sm:w-44 shrink-0">
+              <div className="w-40 shrink-0">
                 <CustomSelect
                   size="sm"
                   icon={Briefcase}
@@ -755,7 +754,7 @@ export const ContentCalendarView: React.FC = () => {
               </div>
 
               {/* Assignee Filter */}
-              <div className="w-40 sm:w-44 shrink-0">
+              <div className="w-40 shrink-0">
                 <CustomSelect
                   size="sm"
                   icon={User}
@@ -767,22 +766,24 @@ export const ContentCalendarView: React.FC = () => {
               </div>
 
               {/* Quick Urgency Filter */}
-              <SegmentedControl
-                size="sm"
-                value={quickFilter}
-                onValueChange={(val) => setQuickFilter(val as any)}
-                options={[
-                  { value: 'all', label: 'All' },
-                  { value: 'overdue', label: 'Overdue', count: overdueCount > 0 ? overdueCount : undefined },
-                  { value: 'today', label: 'Today', count: todayCount > 0 ? todayCount : undefined },
-                  { value: 'scheduled', label: 'Scheduled' },
-                  { value: 'idle', label: 'Idle' },
-                ]}
-              />
+              <div className="shrink-0">
+                <SegmentedControl
+                  size="sm"
+                  value={quickFilter}
+                  onValueChange={(val) => setQuickFilter(val as any)}
+                  options={[
+                    { value: 'all', label: 'All' },
+                    { value: 'overdue', label: 'Overdue', count: overdueCount > 0 ? overdueCount : undefined },
+                    { value: 'today', label: 'Today', count: todayCount > 0 ? todayCount : undefined },
+                    { value: 'scheduled', label: 'Scheduled' },
+                    { value: 'idle', label: 'Idle' },
+                  ]}
+                />
+              </div>
             </div>
 
-            {/* Right: Export, Import, Settings */}
-            <div className="flex items-center gap-2 shrink-0 overflow-visible">
+            {/* Right: Export, Import, bulk actions */}
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
               {/* Export Dropdown Popover */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -889,19 +890,6 @@ export const ContentCalendarView: React.FC = () => {
                     : ''}
                 </span>
               </Button>
-
-              {/* Display Options (Sheet view only) */}
-              {viewMode === 'table' && (
-                <ContentCalendarDisplayPopover
-                  zoomLevel={zoomLevel}
-                  onZoomChange={handleZoomChange}
-                  defaultRowHeight={defaultRowHeight}
-                  onRowHeightChange={handleRowHeightChange}
-                  onResetRowHeights={handleResetRowHeights}
-                  onResetDefaults={handleResetDisplayDefaults}
-                />
-              )}
-
             </div>
           </div>
         )}
@@ -988,6 +976,10 @@ export const ContentCalendarView: React.FC = () => {
               zoomLevel={zoomLevel}
               defaultRowHeight={defaultRowHeight}
               rowHeightsResetKey={rowHeightsResetKey}
+              onZoomChange={handleZoomChange}
+              onRowHeightChange={handleRowHeightChange}
+              onResetRowHeights={handleResetRowHeights}
+              onResetDefaults={handleResetDisplayDefaults}
               onUpdateItemLocal={handleUpdateItemLocal}
               onFilteredItemsChange={setFilteredItemsForExport}
               onSelectionMetaChange={handleSelectionMetaChange}

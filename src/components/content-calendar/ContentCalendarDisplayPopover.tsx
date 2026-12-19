@@ -10,6 +10,7 @@ export interface ContentCalendarDisplayPopoverProps {
   onRowHeightChange: (height: number) => void;
   onResetRowHeights: () => void;
   onResetDefaults: () => void;
+  compact?: boolean;
 }
 
 const ROW_PRESETS = [
@@ -25,6 +26,7 @@ export const ContentCalendarDisplayPopover: React.FC<ContentCalendarDisplayPopov
   onRowHeightChange,
   onResetRowHeights,
   onResetDefaults,
+  compact = false,
 }) => {
   return (
     <Popover>
@@ -32,12 +34,17 @@ export const ContentCalendarDisplayPopover: React.FC<ContentCalendarDisplayPopov
         <Button
           type="button"
           variant="secondary"
-          size="sm"
+          size={compact ? 'icon-sm' : 'sm'}
           title="Display settings (zoom and row height)"
+          aria-label="Display settings"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 mr-1" />
-          <span>Display</span>
-          <ChevronDown className="w-3 h-3 ml-1 text-fg-muted" />
+          <SlidersHorizontal className={compact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5 mr-1'} />
+          {!compact && (
+            <>
+              <span>Display</span>
+              <ChevronDown className="w-3 h-3 ml-1 text-fg-muted" />
+            </>
+          )}
         </Button>
       </PopoverTrigger>
 
