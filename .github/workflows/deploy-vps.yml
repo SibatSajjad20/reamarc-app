@@ -52,10 +52,13 @@ jobs:
           set -euo pipefail
           # The key is locked to command="/srv/worklane/deploy.sh" on the VPS; the word below
           # only reaches deploy.sh as SSH_ORIGINAL_COMMAND (allowed: deploy | force).
-          ssh -i ~/.ssh/deploy_key \
+          # Force IPv4: srv2233987.hstgr.cloud has an AAAA that blackholes
+          # SSH (GitHub runners try IPv6 first and hit ConnectTimeout=20).
+          ssh -4 -i ~/.ssh/deploy_key \
               -p "${VPS_PORT:-22}" \
               -o BatchMode=yes \
               -o IdentitiesOnly=yes \
+              -o AddressFamily=inet \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -o ServerAliveInterval=30 \
