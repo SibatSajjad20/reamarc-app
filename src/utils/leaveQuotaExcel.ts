@@ -128,6 +128,11 @@ function encodeCell(r: number, c: number) {
   return getXlsxLib().utils.encode_cell({ r, c });
 }
 
+/** Whole days as 14, half-days as 0.5 — never 14.00. */
+export function excelDayFormat(value: number): string {
+  return Number.isInteger(value) ? '0' : '0.##';
+}
+
 function setStyledCell(
   ws: Record<string, unknown>,
   r: number,
@@ -294,7 +299,7 @@ export function buildLeaveQuotaWorkbook(balances: LeaveBalance[]) {
           border: BORDER,
           alignment: { horizontal: col.align, vertical: 'center' },
         },
-        typeof value === 'number' ? '0.00' : undefined,
+        typeof value === 'number' ? excelDayFormat(value) : undefined,
       );
     });
   });
@@ -311,7 +316,7 @@ export function buildLeaveQuotaWorkbook(balances: LeaveBalance[]) {
         border: BORDER,
         alignment: { horizontal: col.align, vertical: 'center' },
       },
-      typeof totals[c] === 'number' ? '0.00' : undefined,
+      typeof totals[c] === 'number' ? excelDayFormat(totals[c]) : undefined,
     );
   });
 

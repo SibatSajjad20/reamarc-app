@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LeaveBalance } from '../types/attendance';
 import {
   buildLeaveQuotaWorkbook,
+  excelDayFormat,
   mapLeaveBalancesForExport,
   remainingAnnual,
   remainingSick,
@@ -98,5 +99,14 @@ describe('leaveQuotaExcel', () => {
 
     const samRow = sheetData.find((r) => r[0] === 'Sam Chen')!;
     expect(samRow[6]).toBe(-1);
+
+    expect(workbook.Sheets['Leave quotas'].G4.z).toBe('0');
+  });
+
+  it('formats whole days without trailing zeros and keeps half-days', () => {
+    expect(excelDayFormat(14)).toBe('0');
+    expect(excelDayFormat(-13)).toBe('0');
+    expect(excelDayFormat(0.5)).toBe('0.##');
+    expect(excelDayFormat(7.57)).toBe('0.##');
   });
 });
