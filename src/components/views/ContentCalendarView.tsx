@@ -59,6 +59,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from '../ui/dropdown-menu';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../ui/ConfirmProvider';
@@ -334,7 +335,6 @@ export const ContentCalendarView: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [filteredItemsForExport, setFilteredItemsForExport] = useState<ContentCalendarItem[]>([]);
   const [sheetSelectedIds, setSheetSelectedIds] = useState<string[]>([]);
-  const [sheetVisibleIds, setSheetVisibleIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkUpdateOpen, setIsBulkUpdateOpen] = useState(false);
   const [isBulkReverting, setIsBulkReverting] = useState(false);
@@ -468,9 +468,8 @@ export const ContentCalendarView: React.FC = () => {
     }
   };
 
-  const handleSelectionMetaChange = useCallback((meta: { selectedIds: string[]; visibleIds: string[] }) => {
+  const handleSelectionMetaChange = useCallback((meta: { selectedIds: string[] }) => {
     setSheetSelectedIds(meta.selectedIds);
-    setSheetVisibleIds(meta.visibleIds);
   }, []);
 
   const selectedTableItems = React.useMemo(
@@ -526,21 +525,15 @@ export const ContentCalendarView: React.FC = () => {
   };
 
   const handleBulkDelete = async () => {
-    const ids =
-      viewMode === 'table'
-        ? (sheetSelectedIds.length > 0 ? sheetSelectedIds : sheetVisibleIds)
-        : displayItems.map((item) => item.id);
+    const ids = sheetSelectedIds;
     if (ids.length === 0) {
-      addToast('Nothing to delete', 'There are no campaigns in the current view.', 'info');
+      addToast('Select rows first', 'Tick the campaigns you want to delete in the sheet view.', 'info');
       return;
     }
-    const usingVisible = viewMode !== 'table' || sheetSelectedIds.length === 0;
     const ok = await confirm({
-      title: usingVisible
-        ? `Delete all ${ids.length} visible campaign${ids.length === 1 ? '' : 's'}?`
-        : `Delete ${ids.length} selected campaign${ids.length === 1 ? '' : 's'}?`,
+      title: `Delete ${ids.length} selected campaign${ids.length === 1 ? '' : 's'}?`,
       description: 'This cannot be undone. Campaigns you are not allowed to delete will be skipped.',
-      confirmLabel: usingVisible ? 'Delete all visible' : 'Delete selected',
+      confirmLabel: 'Delete selected',
       tone: 'danger',
     });
     if (!ok) return;
@@ -699,9 +692,9 @@ export const ContentCalendarView: React.FC = () => {
 
         {/* Row 2: Search, Filters & Secondary Actions (Sheet/Pipeline/Calendar specific) */}
         {viewMode !== 'overview' && viewMode !== 'settings' && (
-          <div className="px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto overflow-y-visible">
+          <div className="px-3 sm:px-5 py-2 flex items-center gap-2 min-w-0">
             {/* Left: Search & Filter Controls */}
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto overflow-y-visible">
               {/* Search Input */}
               <div className="relative w-52 shrink-0">
                 <Search className="w-3.5 h-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -782,19 +775,18 @@ export const ContentCalendarView: React.FC = () => {
               </div>
             </div>
 
-            {/* Right: Export, Import, bulk actions */}
-            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-              {/* Export Dropdown Popover */}
+            {/* Right: Excel + selection actions (pinned so they never overlap filters) */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    title="Export campaigns to Excel or download template"
+                    title="Export, download a template, or import from Excel"
                   >
-                    <Download className="w-3.5 h-3.5 mr-1" />
-                    <span>Export</span>
+                    <FileSpreadsheet className="w-3.5 h-3.5 mr-1" />
+                    <span>Excel</span>
                     <ChevronDown className="w-3 h-3 ml-1 text-fg-muted" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -803,7 +795,7 @@ export const ContentCalendarView: React.FC = () => {
                     onClick={handleExportVisible}
                     className="flex items-start gap-2.5 p-2 cursor-pointer"
                   >
-                    <FileSpreadsheet className="w-4 h-4 text-success-fg shrink-0 mt-0.5" />
+                    <Download className="w-4 h-4 text-success-fg shrink-0 mt-0.5" />
                     <div>
                       <div className="text-xs font-semibold text-fg">
                         Export visible view (.xlsx)
@@ -817,7 +809,7 @@ export const ContentCalendarView: React.FC = () => {
                     onClick={handleDownloadTemplate}
                     className="flex items-start gap-2.5 p-2 cursor-pointer"
                   >
-                    <Download className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                    <FileSpreadsheet className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                     <div>
                       <div className="text-xs font-semibold text-fg">
                         Download template (.xlsx)
@@ -827,32 +819,56 @@ export const ContentCalendarView: React.FC = () => {
                       </div>
                     </div>
                   </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setIsImportModalOpen(true)}
+                    className="flex items-start gap-2.5 p-2 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-semibold text-fg">Import from file</div>
+                      <div className="text-caption text-fg-muted leading-tight mt-0.5">
+                        Add campaign rows from an Excel or CSV spreadsheet
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              {/* Import Excel Button */}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsImportModalOpen(true)}
-                title="Import campaign rows from an Excel or CSV spreadsheet"
-              >
-                <Upload className="w-3.5 h-3.5 mr-1" />
-                <span>Import</span>
-              </Button>
-
-              {allowBulkUpdate && viewMode === 'table' && sheetSelectedIds.length > 0 && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleBulkUpdateOpen}
-                  title="Update the same fields on every checked row"
-                >
-                  <PencilLine className="w-3.5 h-3.5 mr-1" />
-                  <span>Update ({sheetSelectedIds.length})</span>
-                </Button>
+              {viewMode === 'table' && sheetSelectedIds.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      title="Update or delete the checked rows"
+                    >
+                      <span>{sheetSelectedIds.length} selected</span>
+                      <ChevronDown className="w-3 h-3 ml-1 text-fg-muted" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    {allowBulkUpdate && (
+                      <DropdownMenuItem
+                        onClick={handleBulkUpdateOpen}
+                        className="flex items-center gap-2 cursor-pointer"
+                      >
+                        <PencilLine className="w-4 h-4" />
+                        Update fields
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={isBulkDeleting}
+                      onClick={() => void handleBulkDelete()}
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {isBulkDeleting ? 'Deleting…' : 'Delete selected'}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
 
               {allowBulkUpdate && lastBulkJobId && (
@@ -868,28 +884,6 @@ export const ContentCalendarView: React.FC = () => {
                   <span>{isBulkReverting ? 'Reverting…' : 'Revert'}</span>
                 </Button>
               )}
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void handleBulkDelete()}
-                disabled={isBulkDeleting}
-                title={
-                  viewMode === 'table'
-                    ? 'Delete checked rows, or all visible rows if none are checked'
-                    : 'Delete all campaigns currently shown in this view'
-                }
-                className="text-danger-fg hover:text-danger-fg"
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-1" />
-                <span>
-                  Delete
-                  {viewMode === 'table' && sheetSelectedIds.length > 0
-                    ? ` (${sheetSelectedIds.length})`
-                    : ''}
-                </span>
-              </Button>
             </div>
           </div>
         )}
