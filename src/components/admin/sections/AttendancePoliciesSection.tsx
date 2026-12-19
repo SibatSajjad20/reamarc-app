@@ -11,6 +11,7 @@ import {
   TreePalm,
   Loader2,
   AlertCircle,
+  Download,
 } from 'lucide-react';
 import { PageHeader } from '../../ui/PageHeader';
 import { Button, IconButton } from '../../ui/button';
@@ -50,6 +51,7 @@ import { hasWeekPattern, resolveAssignmentForDate, todayIsoLocal, weekdayKeyFrom
 import { formatHours } from '../../../utils/logTimeChecks';
 import { useAuth } from '../../../context/AuthContext';
 import { OWN_ATTENDANCE_TOOLTIP, canChangeAttendance } from '../../../utils/attendancePermissions';
+import { exportLeaveQuotasToExcel } from '../../../utils/leaveQuotaExcel';
 
 const timeToMinutes = (value?: string | null) => {
   if (!value) return 0;
@@ -146,6 +148,7 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
     Record<string, { annual: string; sick: string; annualQuota: string; sickQuota: string }>
   >({});
   const [savingLeaveUserId, setSavingLeaveUserId] = useState<string | null>(null);
+  const [isExportingLeaves, setIsExportingLeaves] = useState(false);
 
   // Calendar & Holidays State
   const [calendarEvents, setCalendarEvents] = useState<CompanyCalendarEvent[]>([]);
@@ -304,6 +307,42 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
     void fetchRoster(true);
     void fetchSecondary();
   }, []);
+
+  const handleExportLeaveQuotas = async () => {
+    if (leaveBalances.length === 0) {
+      addToast('Nothing to export', 'There are no leave quota records to download.', 'info');
+      return;
+    }
+    setIsExportingLeaves(true);
+    try {
+      const result = await exportLeaveQuotasToExcel(leaveBalances);
+      addToast(
+        'Export complete',
+        `Downloaded leave quotas for ${result.count} ${result.count === 1 ? 'employee' : 'employees'}.`,
+        'success',
+      );
+    } catch (err: any) {
+      addToast('Export failed', err?.message || 'Could not download the leave quotas spreadsheet.', 'error');
+    } finally {
+      setIsExportingLeaves(false);
+    }
+  };
+
+  const renderLeaveExportButton = () => (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      icon={Download}
+      loading={isExportingLeaves}
+      loadingText="Exporting…"
+      disabled={isLoadingLeaveBalances || leaveBalances.length === 0}
+      onClick={() => void handleExportLeaveQuotas()}
+      title="Download a formatted Excel workbook of employee leave quotas"
+    >
+      Export
+    </Button>
+  );
 
   const handleSaveLeaveOpening = async (userId: string) => {
     const draft = leaveDrafts[userId];
@@ -735,11 +774,13 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                   Add holiday / event
                 </Button>
               )}
+
+              {activeTab === 'leaves' && renderLeaveExportButton()}
             </div>
           }
         />
       ) : (
-        (activeTab === 'shifts' || activeTab === 'calendar') && (
+        (activeTab === 'shifts' || activeTab === 'calendar' || activeTab === 'leaves') && (
           <div className="flex items-center justify-end">
             {activeTab === 'shifts' && (
               <Button
@@ -768,6 +809,8 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
                 Add holiday / event
               </Button>
             )}
+
+            {activeTab === 'leaves' && renderLeaveExportButton()}
           </div>
         )
       )}
@@ -1233,6 +1276,15 @@ export const AttendancePoliciesSection: React.FC<AttendancePoliciesSectionProps>
             </div>
           ) : (
             <div className="rounded-xl border border-border overflow-hidden bg-surface">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-fg">Leave quotas</h3>
+                <p className="text-caption text-fg-muted">
+                  Annual and sick entitlements, usage, and remaining balances for the current leave year.
+                </p>
+              </div>
+              {renderLeaveExportButton()}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-subtle border-b border-border text-fg-muted font-medium">
