@@ -95,6 +95,7 @@ describe('Sidebar company modules', () => {
     expect(screen.getByText('Admin panel')).toBeTruthy();
     expect(screen.queryByText('Dashboard')).toBeNull();
     expect(screen.queryByText('Tasks')).toBeNull();
+    expect(screen.queryByText('Evaluations')).toBeNull();
     expect(screen.queryByText('Log variance')).toBeNull();
   });
 

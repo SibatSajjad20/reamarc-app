@@ -10,6 +10,7 @@ export const COMPANY_MODULE_KEYS = [
   'leaderboard',
   'finance',
   'tasks',
+  'evaluations',
 ] as const;
 
 export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
@@ -26,6 +27,7 @@ export const COMPANY_MODULE_LABELS: Record<CompanyModuleKey, string> = {
   leaderboard: 'Leaderboard',
   finance: 'Accounts',
   tasks: 'Tasks',
+  evaluations: 'Evaluations',
 };
 
 export const DEFAULT_OFF_MODULES: ReadonlySet<string> = new Set(['leaderboard']);

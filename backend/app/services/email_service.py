@@ -3,10 +3,13 @@ import logging
 import re
 import smtplib
 from datetime import datetime, timezone
+from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+EmailAttachment = Tuple[str, bytes, str]
 
 import httpx
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -258,12 +261,28 @@ async def _dispatch_outbound(
     company: Optional[dict] = None,
     from_name: Optional[str] = None,
     reply_to: Optional[str] = None,
+    attachments: Optional[Sequence[EmailAttachment]] = None,
 ) -> bool:
     integ = await _company_custom_smtp(company)
     if integ:
         return await asyncio.to_thread(
-            _send_custom_smtp_sync, integ, recipient_email, subject, html, from_name, reply_to
+            _send_custom_smtp_sync,
+            integ,
+            recipient_email,
+            subject,
+            html,
+            from_name,
+            reply_to,
+            attachments,
         )
+    if attachments:
+        try:
+            return await asyncio.to_thread(
+                _send_smtp_sync, recipient_email, subject, html, from_name, reply_to, attachments
+            )
+        except Exception as e:
+            logger.error(f"SMTP attachment dispatch error for {recipient_email}: {e}")
+            return False
     if settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip():
         try:
             if await _send_brevo_http(
@@ -545,12 +564,21 @@ async def _send_sendgrid_http(
         return True
 
 
+def _attach_files(msg: MIMEMultipart, attachments: Optional[Sequence[EmailAttachment]] = None) -> None:
+    for item in attachments or []:
+        filename, content, mime = item
+        part = MIMEApplication(content, _subtype=(mime.split("/")[-1] if mime else "octet-stream"))
+        part.add_header("Content-Disposition", "attachment", filename=filename or "attachment")
+        msg.attach(part)
+
+
 def _send_smtp_sync(
     recipient_email: str,
     subject: str,
     html_content: str,
     from_name: Optional[str] = None,
     reply_to: Optional[str] = None,
+    attachments: Optional[Sequence[EmailAttachment]] = None,
 ) -> bool:
     """Synchronous SMTP email delivery with simulated log fallback if unconfigured."""
     sender_email = settings.SMTP_FROM_EMAIL or settings.SMTP_USER
@@ -569,6 +597,7 @@ def _send_smtp_sync(
         msg["Reply-To"] = reply_to
 
     msg.attach(MIMEText(html_content, "html"))
+    _attach_files(msg, attachments)
 
     try:
         with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
@@ -594,6 +623,7 @@ def _send_custom_smtp_sync(
     html_content: str,
     from_name: Optional[str] = None,
     reply_to: Optional[str] = None,
+    attachments: Optional[Sequence[EmailAttachment]] = None,
 ) -> bool:
     host = smtp_cfg.get("host")
     port = int(smtp_cfg.get("port") or 587)
@@ -615,6 +645,7 @@ def _send_custom_smtp_sync(
     if reply_to:
         msg["Reply-To"] = reply_to
     msg.attach(MIMEText(html_content, "html"))
+    _attach_files(msg, attachments)
 
     try:
         with smtplib.SMTP(host, port, timeout=10) as server:
@@ -727,6 +758,7 @@ class EmailService:
         html: str,
         recipient_name: Optional[str] = None,
         company: Optional[Dict] = None,
+        attachments: Optional[Sequence[EmailAttachment]] = None,
     ) -> bool:
         if not recipient_email:
             return False
@@ -740,4 +772,5 @@ class EmailService:
             company=company,
             from_name=identity.get("from_name"),
             reply_to=identity.get("reply_to"),
+            attachments=attachments,
         )

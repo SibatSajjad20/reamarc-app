@@ -43,6 +43,7 @@ describe('companyModules', () => {
       'leaderboard',
       'finance',
       'tasks',
+      'evaluations',
     ]);
   });
 });

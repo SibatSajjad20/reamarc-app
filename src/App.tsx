@@ -32,6 +32,7 @@ import {
   PerformanceMarketing,
   AdminPanel,
   DailyLogView,
+  EvaluationsView,
   LeaderboardView,
   ExceptionInboxView,
   SettingsView,
@@ -167,6 +168,7 @@ function AppInner() {
   const canSeeAttendance = !isClient && (isAdmin || (eff ? !!eff.attendance : perms.canAccessAttendance)) && isCompanyModuleEnabled(user, 'attendance');
   const canSeeDailyLog = !isClient && (isAdmin || (eff ? !!eff.daily_log : perms.canAccessDailyLog)) && isCompanyModuleEnabled(user, 'daily_log');
   const canSeeLeaderboard = !isClient && isCompanyModuleEnabled(user, 'leaderboard');
+  const canSeeEvaluations = !isClient && isCompanyModuleEnabled(user, 'evaluations');
   const canSeeDashboard = !isClient && isCompanyModuleEnabled(user, 'dashboard');
 
   // Warm the chunks of the modules this user can open. Clients only use the portal,
@@ -269,6 +271,7 @@ function AppInner() {
     'marketing',
     'admin',
     'daily-log',
+    'evaluations',
     'leaderboard',
     'attendance',
     'exceptions',
@@ -417,6 +420,16 @@ function AppInner() {
         } else {
           setCurrentView('daily-log');
           localStorage.setItem('reamarc_active_view', 'daily-log');
+        }
+      } else if (currentPath === 'evaluations') {
+        if (isClient || !canSeeEvaluations) {
+          const fallback = getDefaultViewForUser();
+          window.history.replaceState(null, '', `/${fallback}`);
+          setCurrentView(fallback);
+          localStorage.setItem('reamarc_active_view', fallback);
+        } else {
+          setCurrentView('evaluations');
+          localStorage.setItem('reamarc_active_view', 'evaluations');
         }
       } else if (currentPath === 'leaderboard') {
         if (isClient || !canSeeLeaderboard) {
@@ -673,6 +686,11 @@ function AppInner() {
           window.history.replaceState(null, '', `/${fallback}`);
           setCurrentView(fallback);
           localStorage.setItem('reamarc_active_view', fallback);
+        } else if (currentSaved === 'evaluations' && !canSeeEvaluations) {
+          const fallback = getDefaultViewForUser();
+          window.history.replaceState(null, '', `/${fallback}`);
+          setCurrentView(fallback);
+          localStorage.setItem('reamarc_active_view', fallback);
         } else if (currentSaved === 'leaderboard' && !canSeeLeaderboard) {
           const fallback = getDefaultViewForUser();
           window.history.replaceState(null, '', `/${fallback}`);
@@ -690,7 +708,7 @@ function AppInner() {
     enforceRouteLockdown();
     window.addEventListener('popstate', enforceRouteLockdown);
     return () => window.removeEventListener('popstate', enforceRouteLockdown);
-  }, [user, canSeeAdmin, canSeeDashboard, canSeeMarketing, canSeeFinance, canSeeExceptions, canSeeActiveClients, canSeeCrm, canSeeWonDealApprovals, canSeeContentCalendar, canSeeWebsitePipeline, canSeeTasks, canSeeAttendance, canSeeDailyLog, canSeeLeaderboard, isClient, isAdmin, getDefaultViewForUser]);
+  }, [user, canSeeAdmin, canSeeDashboard, canSeeMarketing, canSeeFinance, canSeeExceptions, canSeeActiveClients, canSeeCrm, canSeeWonDealApprovals, canSeeContentCalendar, canSeeWebsitePipeline, canSeeTasks, canSeeAttendance, canSeeDailyLog, canSeeEvaluations, canSeeLeaderboard, isClient, isAdmin, getDefaultViewForUser]);
 
   const handleSelectView = (view: ViewType, subSection?: string) => {
     void (async () => {
@@ -713,6 +731,7 @@ function AppInner() {
     if (canSeeTasks) allowedViews.push('tasks');
     if (canSeeAttendance) allowedViews.push('attendance');
     if (canSeeDailyLog) allowedViews.push('daily-log');
+    if (canSeeEvaluations) allowedViews.push('evaluations');
     if (canSeeLeaderboard) allowedViews.push('leaderboard');
     if (canSeeExceptions) allowedViews.push('exceptions');
     if (canSeeFinance) allowedViews.push('finance');
@@ -1268,6 +1287,16 @@ function AppInner() {
             )
           )}
 
+          {currentView === 'evaluations' && !isClient && (
+            canSeeEvaluations ? (
+              <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden view-enter">
+                <EvaluationsView />
+              </div>
+            ) : (
+              <AccessDenied module="Evaluations" />
+            )
+          )}
+
           {currentView === 'leaderboard' && !isClient && (
             canSeeLeaderboard ? (
               <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden view-enter">
@@ -1408,6 +1437,7 @@ function AppInner() {
         canSeeWebsitePipeline={canSeeWebsitePipeline}
         canSeeAttendance={canSeeAttendance}
         canSeeDailyLog={canSeeDailyLog}
+        canSeeEvaluations={canSeeEvaluations}
         canSeeExceptions={canSeeExceptions}
         canSeeAdmin={canSeeAdmin}
         canSeeDashboard={canSeeDashboard}

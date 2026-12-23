@@ -24,6 +24,7 @@ COMPANY_MODULE_KEYS: Tuple[str, ...] = (
     "leaderboard",
     "finance",
     "tasks",
+    "evaluations",
 )
 
 COMPANY_MODULE_KEY_SET = frozenset(COMPANY_MODULE_KEYS)
@@ -281,6 +282,8 @@ def module_for_path(method: str, path: str) -> PathRequirement:
         return "finance"
     if p.startswith("/tasks"):
         return "tasks"
+    if p.startswith("/evaluations"):
+        return "evaluations"
 
     return None
 
@@ -346,6 +349,8 @@ def module_for_notification_kind(kind: str) -> Optional[str]:
         return "daily_log"
     if k.startswith("leaderboard"):
         return "leaderboard"
+    if k.startswith("evaluation"):
+        return "evaluations"
     if k.startswith(_ATTENDANCE_KIND_PREFIXES):
         return "attendance"
     raise ValueError(f"unclassified notification kind: {kind!r}")

@@ -15,7 +15,7 @@ from app.core.limiter import limiter
 from app.core.uploads import open_upload_response, authorize_stored_upload
 from app.core.security import require_internal_user, get_current_user
 from app.database import connect_to_mongo, close_mongo_connection, get_database
-from app.routers import auth, admin, workspaces, marketing, daily_log, shifts, attendance, leaves, company_calendar, log_exceptions, log_variance, leaderboard, mobile, crm, crm_approvals, crm_public, web_push, content_calendar, website_projects, users, dashboard, access, owner, company, drive, finance, worklane_public, tasks
+from app.routers import auth, admin, workspaces, marketing, daily_log, shifts, attendance, leaves, company_calendar, log_exceptions, log_variance, leaderboard, mobile, crm, crm_approvals, crm_public, web_push, content_calendar, website_projects, users, dashboard, access, owner, company, drive, finance, worklane_public, tasks, evaluations
 
 _SECRET_QUERY_RE = re.compile(
     r'(?i)((?:access_token|client_secret|fb_exchange_token|appsecret_proof|refresh_token|key)=)[^&\s"\']+'
@@ -152,6 +152,7 @@ async def lifespan(app: FastAPI):
     reminder_task = sla_task = lead_queue_task = meta_poll_task = None
     meeting_reminder_task = website_scheduler_task = task_scheduler_task = sync_task = None
     drive_share_task = None
+    evaluation_reminder_task = None
 
     if run_schedulers:
         # Start 6-hour background sync task for performance marketing
@@ -206,6 +207,9 @@ async def lifespan(app: FastAPI):
         from app.services.drive_direct import start_drive_share_sweeper
         drive_share_task = asyncio.create_task(start_drive_share_sweeper())
 
+        from app.services.evaluation_reminders import start_evaluation_reminder_scheduler
+        evaluation_reminder_task = asyncio.create_task(start_evaluation_reminder_scheduler())
+
     yield
 
     cleanup_task.cancel()
@@ -219,6 +223,7 @@ async def lifespan(app: FastAPI):
         task_scheduler_task,
         sync_task,
         drive_share_task,
+        evaluation_reminder_task,
     ):
         if task is not None:
             task.cancel()
@@ -503,6 +508,7 @@ app.include_router(owner.router, prefix=settings.API_V1_STR)
 app.include_router(company.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
 app.include_router(worklane_public.router, prefix=settings.API_V1_STR)
+app.include_router(evaluations.router, prefix=settings.API_V1_STR)
 
 
 

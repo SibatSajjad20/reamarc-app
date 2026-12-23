@@ -41,6 +41,7 @@ import {
   Receipt,
   CheckSquare,
   Trophy,
+  ClipboardCheck,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -68,6 +69,7 @@ interface CommandPaletteProps {
   canSeeWebsitePipeline: boolean;
   canSeeAttendance: boolean;
   canSeeDailyLog: boolean;
+  canSeeEvaluations?: boolean;
   canSeeExceptions: boolean;
   activeSettingsSection?: SettingsSectionSlug;
   onSelectSettingsSection?: (section: SettingsSectionSlug) => void;
@@ -106,6 +108,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   canSeeWebsitePipeline,
   canSeeAttendance,
   canSeeDailyLog,
+  canSeeEvaluations = false,
   canSeeExceptions,
   canSeeAdmin,
   canSeeDashboard = true,
@@ -147,6 +150,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     tasks: { label: 'Tasks', icon: CheckSquare },
     attendance: { label: 'Attendance', icon: Clock },
     'daily-log': { label: 'Daily log', icon: NotebookPen },
+    evaluations: { label: 'Evaluations', icon: ClipboardCheck },
     leaderboard: { label: 'Leaderboard', icon: Trophy },
     exceptions: { label: 'Exceptions', icon: Inbox },
     admin: { label: adminLabel, icon: Shield },
@@ -299,6 +303,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             >
               <NotebookPen size={16} className="text-fg-muted shrink-0" />
               <span>Daily log</span>
+            </CommandItem>
+          )}
+          {canSeeEvaluations && (
+            <CommandItem
+              onSelect={() => handleSelectPage('evaluations')}
+              className="flex items-center gap-2.5 h-9 px-3 text-[13px] rounded-md cursor-pointer"
+            >
+              <ClipboardCheck size={16} className="text-fg-muted shrink-0" />
+              <span>Evaluations</span>
             </CommandItem>
           )}
           {canSeeExceptions && (

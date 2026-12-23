@@ -52,6 +52,7 @@ import { TeamHoursChart } from '../dashboard/TeamHoursChart';
 import { MyHoursChart, type MyHoursDay } from '../dashboard/MyHoursChart';
 import { HrAttendanceTodayCard } from '../dashboard/HrAttendanceTodayCard';
 import { HrApprovalInboxCard } from '../dashboard/HrApprovalInboxCard';
+import { EvaluationDashboardCard } from '../dashboard/EvaluationDashboardCard';
 
 import {
   Clock,
@@ -1398,6 +1399,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateView, on
           </div>
         }
       />
+
+      <EvaluationDashboardCard onNavigateView={onNavigateView} />
 
       {/* =========================================================================
           ROLE: ADMIN

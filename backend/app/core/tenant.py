@@ -203,6 +203,9 @@ TENANT_COLLECTIONS: Set[str] = frozenset({
     "task_settings",
     "task_saved_views",
     "task_reads",
+    "evaluation_submissions",
+    "evaluation_comments",
+    "evaluation_reports",
 })
 
 
