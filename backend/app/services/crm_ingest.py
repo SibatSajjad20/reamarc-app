@@ -41,6 +41,11 @@ _PHONE_KEYS = (
     "mobile_phone",
     "whatsapp",
     "tel",
+    "telephone",
+    "tel_number",
+    "phone_no",
+    "mobile_no",
+    "contact_no",
     "contact_number",
     "your phone",
     "your_phone",
@@ -92,8 +97,13 @@ _NOTE_KEYS = (
     "inquiry",
     "help_with",
     "what_can_we_help_you_with",
+    "what_can_we_help_you_with?",
     "what can we help you with",
     "what can we help you with?",
+    "tell_us_about_your_challenges",
+    "tell_us_about_your_challenges?",
+    "tell us about your challenges",
+    "tell us about your challenges?",
     "description",
     "details",
 )
@@ -172,8 +182,8 @@ def _pick_name(payload: Dict[str, Any]) -> str:
     name = _first_str(payload, _NAME_KEYS)
     if name:
         return name
-    first = _first_str(payload, ("first_name", "firstname", "given_name"))
-    last = _first_str(payload, ("last_name", "lastname", "family_name", "surname"))
+    first = _first_str(payload, ("first_name", "first name", "firstname", "given_name"))
+    last = _first_str(payload, ("last_name", "last name", "lastname", "family_name", "surname"))
     joined = " ".join(p for p in (first, last) if p).strip()
     if joined:
         return joined
@@ -309,8 +319,10 @@ def normalize_ingest_fields(payload: Dict[str, Any]) -> Dict[str, Any]:
         "id",
         "lead_id",
         "first_name",
+        "first name",
         "lastname",
         "last_name",
+        "last name",
         "firstname",
         "given_name",
         "family_name",
