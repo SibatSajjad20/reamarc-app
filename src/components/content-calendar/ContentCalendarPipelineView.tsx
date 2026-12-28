@@ -29,6 +29,7 @@ import { getBackendFileUrl, getThumbUrl, getVideoStillUrl, isRealThumbnailUrl } 
 import { renderPlatformIcon } from './ContentCalendarTableView';
 import { Avatar } from '../ui/Avatar';
 import { ClientAvatar } from '../ui/ClientAvatar';
+import { Checkbox } from '../ui/checkbox';
 import { useResolvedClient } from '../../hooks/useClientLookup';
 import { useMemberAvatars } from '../../hooks/useMemberAvatars';
 function parseDateScore(dateStr?: string | null, missingScore: number = Infinity): number {
@@ -85,6 +86,10 @@ interface Props {
     action: StageAction,
     extra?: { note?: string; assignee_id?: string; assignee_name?: string; target_stage?: string },
   ) => Promise<void>;
+  onSelectionMetaChange?: (meta: { selectedIds: string[]; visibleIds: string[] }) => void;
+  clearSelectionKey?: number;
+  isSelectMode?: boolean;
+  onBulkStageMove?: (targetStage: PipelineStage, ids: string[]) => Promise<void>;
 }
 
 export const ContentCalendarPipelineView: React.FC<Props> = ({
@@ -94,12 +99,66 @@ export const ContentCalendarPipelineView: React.FC<Props> = ({
   isLoading = false,
   onSelectItem,
   onTransition,
+  onSelectionMetaChange,
+  clearSelectionKey = 0,
+  isSelectMode = false,
+  onBulkStageMove,
 }) => {
   const { addToast } = useToast();
   const prompt = usePrompt();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [draggingItem, setDraggingItem] = useState<ContentCalendarItem | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const isViewOnly = actor?.role === 'operations' || Boolean(actor?.permissions?.view_only);
+  const visibleIds = useMemo(() => items.map((item) => item.id), [items]);
+
+  useEffect(() => {
+    const visible = new Set(visibleIds);
+    setSelectedIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (visible.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [visibleIds]);
+
+  useEffect(() => {
+    if (clearSelectionKey > 0) {
+      setSelectedIds(new Set());
+    }
+  }, [clearSelectionKey]);
+
+  useEffect(() => {
+    onSelectionMetaChange?.({
+      selectedIds: Array.from(selectedIds),
+      visibleIds,
+    });
+  }, [selectedIds, visibleIds, onSelectionMetaChange]);
+
+  const toggleCardSelected = useCallback((id: string, on: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const toggleStageSelected = useCallback((stageItems: ContentCalendarItem[], on: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const item of stageItems) {
+        if (on) next.add(item.id);
+        else next.delete(item.id);
+      }
+      return next;
+    });
+  }, []);
 
 
   const byStage = useMemo(() => {
@@ -142,6 +201,11 @@ export const ContentCalendarPipelineView: React.FC<Props> = ({
     setDraggingItem(null);
     setDragOverStage(null);
 
+    if (selectedIds.has(currentItem.id) && selectedIds.size > 1 && onBulkStageMove) {
+      await onBulkStageMove(targetStage, Array.from(selectedIds));
+      return;
+    }
+
     if (currentItem.stage === targetStage) return;
 
     const transition = getDropTransition(currentItem, targetStage, actor);
@@ -172,7 +236,7 @@ export const ContentCalendarPipelineView: React.FC<Props> = ({
       note,
       target_stage: transition.target_stage,
     });
-  }, [draggingItem, actor, runAction, addToast, prompt]);
+  }, [draggingItem, selectedIds, onBulkStageMove, actor, runAction, addToast, prompt]);
 
   return (
     <div className="flex-1 min-h-0 h-full flex flex-col bg-canvas overflow-hidden">
@@ -208,17 +272,33 @@ export const ContentCalendarPipelineView: React.FC<Props> = ({
             }`}
           >
             {/* Column Header */}
-            <div className="p-3 border-b border-border flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full shrink-0 bg-accent" />
-                <h3 className="text-xs font-semibold text-fg truncate" title={stage}>
-                  {stage}
-                </h3>
-              </div>
-              <span className="text-xs font-numeric font-medium px-2 py-0.5 rounded-full bg-subtle text-fg-muted">
-                {stageItems.length}
-              </span>
-            </div>
+            {(() => {
+              const allStageSelected =
+                stageItems.length > 0 && stageItems.every((it) => selectedIds.has(it.id));
+              const someStageSelected =
+                stageItems.length > 0 && stageItems.some((it) => selectedIds.has(it.id));
+              return (
+                <div className="p-3 border-b border-border flex items-center justify-between shrink-0 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {!isViewOnly && (
+                      <Checkbox
+                        checked={allStageSelected ? true : someStageSelected ? 'indeterminate' : false}
+                        disabled={isLoading || stageItems.length === 0}
+                        onCheckedChange={(c) => toggleStageSelected(stageItems, c === true)}
+                        aria-label={`Select all in ${stage}`}
+                      />
+                    )}
+                    <span className="w-2 h-2 rounded-full shrink-0 bg-accent" />
+                    <h3 className="text-xs font-semibold text-fg truncate" title={stage}>
+                      {stage}
+                    </h3>
+                  </div>
+                  <span className="text-xs font-numeric font-medium px-2 py-0.5 rounded-full bg-subtle text-fg-muted shrink-0">
+                    {stageItems.length}
+                  </span>
+                </div>
+              );
+            })()}
 
             {/* Droppable Card List Area */}
             <StageCardList
@@ -229,6 +309,10 @@ export const ContentCalendarPipelineView: React.FC<Props> = ({
               draggingId={draggingItem?.id ?? null}
               isColumnOver={Boolean(isColumnOver)}
               actor={actor}
+              selectedIds={selectedIds}
+              showCheckboxes={!isViewOnly}
+              isSelectMode={isSelectMode && !isViewOnly}
+              onToggleSelect={toggleCardSelected}
               onSelectItem={onSelectItem}
               onAction={(item, action) => void runAction(item, action)}
               onCardDragStart={(item) => setDraggingItem(item)}
@@ -253,6 +337,10 @@ interface StageCardListProps {
   draggingId: string | null;
   isColumnOver: boolean;
   actor?: CalendarActor | null;
+  selectedIds: Set<string>;
+  showCheckboxes: boolean;
+  isSelectMode: boolean;
+  onToggleSelect: (id: string, on: boolean) => void;
   onSelectItem: (item: ContentCalendarItem) => void;
   onAction: (item: ContentCalendarItem, action: StageAction) => void;
   onCardDragStart: (item: ContentCalendarItem) => void;
@@ -270,6 +358,10 @@ function StageCardList({
   draggingId,
   isColumnOver,
   actor,
+  selectedIds,
+  showCheckboxes,
+  isSelectMode,
+  onToggleSelect,
   onSelectItem,
   onAction,
   onCardDragStart,
@@ -348,7 +440,10 @@ function StageCardList({
           const item = items[virtualRow.index];
           if (!item) return null;
           const isBusy = busyId === item.id;
-          const isDragging = draggingId === item.id;
+          const isSelected = selectedIds.has(item.id);
+          const isDragging =
+            draggingId === item.id ||
+            (draggingId !== null && selectedIds.has(draggingId) && isSelected);
           const isClientReviewStage =
             (item.stage === 'Content Client Review' || item.stage === 'Creative Client Review') &&
             actor?.role !== 'client';
@@ -372,14 +467,40 @@ function StageCardList({
                   onCardDragStart(item);
                 }}
                 onDragEnd={() => onCardDragEnd()}
-                onClick={() => onSelectItem(item)}
-                className={`p-3 rounded-lg bg-surface border border-border hover:border-border-strong hover:shadow-xs transition-all cursor-grab active:cursor-grabbing group relative select-none ${
+                onClick={() => {
+                  if (isSelectMode && showCheckboxes) {
+                    onToggleSelect(item.id, !isSelected);
+                    return;
+                  }
+                  onSelectItem(item);
+                }}
+                className={`p-3 rounded-lg border hover:shadow-xs transition-all ${
+                  isSelectMode ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                } group relative select-none ${
+                  isSelected
+                    ? 'bg-accent-soft/20 border-accent ring-1 ring-accent/30'
+                    : 'bg-surface border-border hover:border-border-strong'
+                } ${
                   isBusy ? 'opacity-50 pointer-events-none' : ''
                 } ${isDragging ? 'opacity-30 scale-95 border-accent ring-2 ring-accent/40' : ''}`}
               >
-                {/* Card Header: Platform Icon, Serial & Format */}
+                {/* Card Header: Checkbox, Client Avatar, Platform Icon & Format */}
                 <div className="flex items-center justify-between gap-1.5 mb-2">
                   <div className="flex items-center gap-1.5 truncate min-w-0">
+                    {showCheckboxes && (
+                      <div
+                        className="shrink-0 flex items-center"
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={(c) => onToggleSelect(item.id, c === true)}
+                          aria-label={`Select ${item.serial || item.content_concept}`}
+                        />
+                      </div>
+                    )}
                     {(() => {
                       const client = resolveClient(item);
                       const clientName = client?.name || item.client_name || 'Client';

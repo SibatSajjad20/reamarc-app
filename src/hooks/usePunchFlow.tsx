@@ -16,7 +16,9 @@ import { FormFooter } from '../components/ui/FormFooter';
 import {
   computeCheckoutGateType,
   formatNowHhMm,
+  getServerNow,
   provisionalNetWorkMinutes,
+  syncServerClockFromTimestamp,
 } from '../utils/liveNetWorkHours';
 
 export const OVERTIME_CATEGORY_OPTIONS = [
@@ -323,10 +325,30 @@ export function usePunchFlow(
     }
   };
 
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState(() => getServerNow().getTime());
+
+  useEffect(() => {
+    const ps = todayData?.punch_status;
+    if (!ps?.is_checked_in || !ps.check_in_time || ps.active_duration_seconds == null) return;
+    const recDate = (todayData?.record?.date || '').slice(0, 10);
+    const cinMatch = String(ps.check_in_time).match(/^(\d{1,2}):(\d{2})/);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(recDate) || !cinMatch) return;
+    const hhmm = `${cinMatch[1].padStart(2, '0')}:${cinMatch[2]}`;
+    const inUtcMs = Date.parse(`${recDate}T${hhmm}:00+05:00`);
+    if (Number.isFinite(inUtcMs)) {
+      syncServerClockFromTimestamp(inUtcMs + ps.active_duration_seconds * 1000);
+      setNowTick(getServerNow().getTime());
+    }
+  }, [
+    todayData?.punch_status?.is_checked_in,
+    todayData?.punch_status?.check_in_time,
+    todayData?.punch_status?.active_duration_seconds,
+    todayData?.record?.date,
+  ]);
+
   useEffect(() => {
     if (!isCheckedIn || isCheckedOut) return;
-    const id = window.setInterval(() => setNowTick(Date.now()), 10000);
+    const id = window.setInterval(() => setNowTick(getServerNow().getTime()), 10000);
     return () => window.clearInterval(id);
   }, [isCheckedIn, isCheckedOut]);
 

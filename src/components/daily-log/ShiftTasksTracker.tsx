@@ -4,8 +4,10 @@ import type { DayTarget } from '../../types/dailyLog';
 import type { OffDayInfo } from '../../utils/offDays';
 import { formatShiftDate, toIsoDate } from '../../utils/offDays';
 import { formatHours, remainingLogHours } from '../../utils/logTimeChecks';
+import { getPktNowParts } from '../../constants/attendance';
 import {
   formatNowHhMm,
+  getServerNow,
   LOG_GAP_MATCH_HOURS,
   parseHhMmToMinutes,
   provisionalNetWorkHours,
@@ -41,7 +43,7 @@ const NOON_MINS = 12 * 60;
  */
 export function isDayTargetLive(
   dayTarget: DayTarget | null | undefined,
-  now: Date = new Date()
+  now: Date = getServerNow()
 ): boolean {
   if (!dayTarget?.has_checkin || dayTarget.has_checkout || !dayTarget.check_in) {
     return false;
@@ -49,21 +51,22 @@ export function isDayTargetLive(
   const targetIso = dayTarget.date ? toIsoDate(dayTarget.date) : '';
   if (!targetIso) return false;
 
-  const todayIso = toIsoDate(now);
-  if (targetIso === todayIso) {
+  const pkt = getPktNowParts(now);
+  if (targetIso === pkt.date) {
     return true;
   }
 
   if (dayTarget.is_night_shift) {
-    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    const yesterdayIso = toIsoDate(yesterday);
+    const [y, m, d] = pkt.date.split('-').map(Number);
+    const yesterday = new Date(Date.UTC(y, m - 1, d - 1));
+    const yesterdayIso = yesterday.toISOString().slice(0, 10);
     if (targetIso === yesterdayIso) {
-      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const nowMins = pkt.hour * 60 + pkt.minute;
       const shiftEndMins = parseHhMmToMinutes(dayTarget.shift_end);
       if (shiftEndMins !== null && shiftEndMins < NOON_MINS) {
         return nowMins < Math.min(NOON_MINS, shiftEndMins + NIGHT_SHIFT_CHECKOUT_GRACE_MINS);
       }
-      return now.getHours() < 12;
+      return pkt.hour < 12;
     }
   }
 
@@ -132,15 +135,15 @@ export const ShiftTasksTracker: React.FC<ShiftTasksTrackerProps> = ({
   const isWfh = Boolean(dayTarget?.is_wfh);
   const isFullLeave = Boolean(dayTarget?.is_full_leave);
 
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState(() => getServerNow().getTime());
   const isLive = isDayTargetLive(dayTarget, new Date(nowTick));
   const isPastNoCheckout = stillIn && !isLive;
   const hasPendingCorrection = Boolean(hasPendingCorrectionProp ?? dayTarget?.has_pending_correction);
 
   useEffect(() => {
     if (!isLive) return;
-    setNowTick(Date.now());
-    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    setNowTick(getServerNow().getTime());
+    const id = window.setInterval(() => setNowTick(getServerNow().getTime()), 1000);
     return () => window.clearInterval(id);
   }, [isLive, dayTarget?.date, dayTarget?.check_in]);
 

@@ -1,6 +1,37 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ContentCalendarItem } from '../../../types/contentCalendar';
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+vi.mock('@tanstack/react-virtual', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-virtual')>();
+  return {
+    ...actual,
+    useVirtualizer: ({ count, estimateSize }: { count: number; estimateSize: (i: number) => number }) => ({
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, index) => ({
+          index,
+          key: index,
+          start: index * estimateSize(index),
+          end: (index + 1) * estimateSize(index),
+          size: estimateSize(index),
+          lane: 0,
+        })),
+      getTotalSize: () => count * estimateSize(0),
+      measureElement: () => {},
+      measure: () => {},
+    }),
+  };
+});
 
 const getItems = vi.fn();
 const transition = vi.fn();
@@ -21,6 +52,7 @@ vi.mock('../ContentCalendarPipelineView', () => ({ ContentCalendarPipelineView: 
 vi.mock('../ContentCalendarDrawer', () => ({ ContentCalendarDrawer: () => null }));
 
 import { ContentCalendarClientReviews } from '../ContentCalendarClientReviews';
+import { ContentCalendarTableView } from '../ContentCalendarTableView';
 
 function item(over: Partial<ContentCalendarItem>): ContentCalendarItem {
   return {
@@ -138,5 +170,80 @@ describe('client portal approvals', () => {
     const box = (await screen.findByLabelText(/Revision Feedback/)) as HTMLTextAreaElement;
     expect(box.value).toBe('');
     expect(screen.getByTestId('previous-feedback').textContent).toContain('image 1 and 2 - approved');
+  });
+
+  it('switches to read-only sheet view on the client portal', async () => {
+    getItems.mockResolvedValue({
+      items: [item({ content_concept: 'Portal Sheet Row', offer: 'Free Audit' })],
+      total: 1,
+      stages_count: {},
+    });
+    render(<ContentCalendarClientReviews />);
+    await screen.findByText(/CSB-006/);
+
+    const sheetTab = screen.getByRole('radio', { name: /Sheet/i });
+    fireEvent.click(sheetTab);
+
+    expect(await screen.findByText(/Viewing read-only campaign sheet/i)).toBeTruthy();
+    expect(await screen.findByText('Portal Sheet Row')).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.queryByTitle('Click to edit field')).toBeNull();
+  });
+});
+
+describe('ContentCalendarTableView readOnly dual-condition', () => {
+  const sampleItem = item({
+    offer: 'Spring Promo',
+    primary_text: 'Hello world ad copy',
+  });
+
+  it('disables selection checkboxes, inline editing, and modal save when readOnly=true', () => {
+    const onSelectItem = vi.fn();
+    render(
+      <ContentCalendarTableView
+        items={[sampleItem]}
+        isLoading={false}
+        onSelectItem={onSelectItem}
+        readOnly
+      />,
+    );
+
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.queryByTitle('Click to edit field')).toBeNull();
+
+    // Double-clicking a regular cell inspects the item instead of opening an inline editor
+    const offerCell = screen.getByText('Spring Promo').closest('td')!;
+    fireEvent.doubleClick(offerCell);
+    expect(onSelectItem).toHaveBeenCalledWith(sampleItem);
+    expect(offerCell.querySelector('input')).toBeNull();
+
+    // Opening long-text modal shows read-only textarea with Close button only
+    fireEvent.click(screen.getByText('Hello world ad copy'));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
+  it('preserves selection checkboxes, inline editing, and modal save when readOnly=false', () => {
+    const onSelectItem = vi.fn();
+    render(
+      <ContentCalendarTableView
+        items={[sampleItem]}
+        isLoading={false}
+        onSelectItem={onSelectItem}
+      />,
+    );
+
+    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle('Click to edit field').length).toBeGreaterThan(0);
+
+    // Double-clicking a regular cell opens inline editor instead of inspecting
+    const offerCell = screen.getByText('Spring Promo').closest('td')!;
+    fireEvent.doubleClick(offerCell);
+    expect(onSelectItem).not.toHaveBeenCalled();
+    expect(offerCell.querySelector('input')).not.toBeNull();
+
+    // Opening long-text modal shows Save changes button
+    fireEvent.click(screen.getByText('Hello world ad copy'));
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
   });
 });

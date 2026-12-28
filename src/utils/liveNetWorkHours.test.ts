@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { provisionalNetWorkMinutes } from './liveNetWorkHours';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  formatNowHhMm,
+  getServerNow,
+  provisionalNetWorkMinutes,
+  syncServerClockFromResponse,
+  syncServerClockFromTimestamp,
+} from './liveNetWorkHours';
 
 describe('provisionalNetWorkMinutes', () => {
   it('clips early evening-shift clock-in to 14:00 on a normal day', () => {
@@ -51,4 +57,40 @@ describe('provisionalNetWorkMinutes', () => {
         breakDurationMinutes: 0,
       })
     ).toBe(2 * 60 + 21);
+  });
+
+  describe('server clock & PKT formatting (timezone/skew independence)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      syncServerClockFromTimestamp(Date.now());
+    });
+
+    it('formatNowHhMm formats a UTC instant in Asia/Karachi (PKT)', () => {
+      // 12:24 UTC === 17:24 PKT
+      expect(formatNowHhMm(new Date('2026-12-21T12:24:00Z'))).toBe('17:24');
+    });
+
+    it('uses server clock offset from Date header even when user OS clock is skewed', () => {
+      vi.useFakeTimers();
+      // Skewed local OS clock: 2026-12-21T04:44:00Z (nearly 8 hours behind real UTC)
+      vi.setSystemTime(new Date('2026-12-21T04:44:00Z'));
+
+      // Server Date header says it is 12:24 UTC (17:24 PKT)
+      syncServerClockFromResponse({
+        headers: new Headers({ Date: 'Mon, 21 Dec 2026 12:24:00 GMT' }),
+      });
+
+      const nowHhMm = formatNowHhMm(getServerNow());
+      expect(nowHhMm).toBe('17:24');
+      expect(
+        provisionalNetWorkMinutes({
+          checkIn: '17:17',
+          checkOut: nowHhMm,
+          shiftStart: '17:00',
+          shiftEnd: '02:00',
+          breakDurationMinutes: 60,
+          isNightShift: true,
+        })
+      ).toBe(7);
+    });
   });

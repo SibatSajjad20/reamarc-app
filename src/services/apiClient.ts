@@ -5,6 +5,7 @@
  */
 
 import { isWorklaneHost } from '../utils/worklaneHost';
+import { syncServerClockFromResponse } from '../utils/liveNetWorkHours';
 
 export class ApiError extends Error {
   public status: number;
@@ -331,6 +332,7 @@ class ApiClient {
     try {
       const response = await fetch(`${this.baseUrl}${endpoint}`, config);
       clearTimeout(timeoutId);
+      syncServerClockFromResponse(response);
 
       let data: any = null;
       if (response.status !== 204) {
@@ -413,6 +415,7 @@ class ApiClient {
     try {
       const response = await fetch(`${this.baseUrl}${endpoint}`, config);
       clearTimeout(timeoutId);
+      syncServerClockFromResponse(response);
 
       let data: any = null;
       if (response.status !== 204) {
@@ -651,6 +654,7 @@ class ApiClient {
     try {
       const response = await fetch(`${this.baseUrl}${endpoint}`, config);
       clearTimeout(timeoutId);
+      syncServerClockFromResponse(response);
 
       if (!response.ok) {
         if (response.status === 401 && !_retried) {

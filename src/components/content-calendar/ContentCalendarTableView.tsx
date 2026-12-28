@@ -161,8 +161,9 @@ interface Props {
   isLoading: boolean;
   error?: string | null;
   onSelectItem: (item: ContentCalendarItem) => void;
-  zoomLevel: number;
-  defaultRowHeight: number;
+  readOnly?: boolean;
+  zoomLevel?: number;
+  defaultRowHeight?: number;
   rowHeightsResetKey?: number;
   onZoomChange?: (zoom: number) => void;
   onRowHeightChange?: (height: number) => void;
@@ -180,8 +181,9 @@ export const ContentCalendarTableView: React.FC<Props> = ({
   isLoading,
   error,
   onSelectItem,
-  zoomLevel,
-  defaultRowHeight,
+  readOnly = false,
+  zoomLevel = 100,
+  defaultRowHeight = DEFAULT_ROW_HEIGHT,
   rowHeightsResetKey,
   onZoomChange,
   onRowHeightChange,
@@ -656,13 +658,14 @@ export const ContentCalendarTableView: React.FC<Props> = ({
   }, [rowHeightsResetKey, rowVirtualizer]);
 
   // Compute Total Table Width
+  const gutterCols = readOnly ? 1 : GUTTER_COLS;
   const totalTableWidth = useMemo(() => {
     const colsWidth = DEFAULT_CONTENT_COLUMNS.reduce(
       (sum, col) => sum + (columnWidths[col.key] || col.width),
       0
     );
-    return colsWidth + INDEX_COL_W + CHECK_COL_W;
-  }, [columnWidths]);
+    return colsWidth + INDEX_COL_W + (readOnly ? 0 : CHECK_COL_W);
+  }, [columnWidths, readOnly]);
 
   return (
     <div className="flex-1 min-h-0 relative flex flex-col w-full">
@@ -710,17 +713,19 @@ export const ContentCalendarTableView: React.FC<Props> = ({
           <thead className="sticky top-0 z-30 bg-subtle text-fg-muted font-medium select-none">
             <tr>
               {/* Row Index Header */}
-              <th
-                style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
-                className="h-8 p-1.5 text-center font-medium border-b border-r border-border bg-subtle text-fg-muted z-30"
-              >
-                <Checkbox
-                  checked={allVisibleSelected ? true : someVisibleSelected ? 'indeterminate' : false}
-                  onCheckedChange={(c) => toggleSelectAllVisible(c === true)}
-                  aria-label="Select all visible campaigns"
-                  title="Select all visible campaigns"
-                />
-              </th>
+              {!readOnly && (
+                <th
+                  style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
+                  className="h-8 p-1.5 text-center font-medium border-b border-r border-border bg-subtle text-fg-muted z-30"
+                >
+                  <Checkbox
+                    checked={allVisibleSelected ? true : someVisibleSelected ? 'indeterminate' : false}
+                    onCheckedChange={(c) => toggleSelectAllVisible(c === true)}
+                    aria-label="Select all visible campaigns"
+                    title="Select all visible campaigns"
+                  />
+                </th>
+              )}
               <th
                 style={{ width: `${INDEX_COL_W}px`, minWidth: `${INDEX_COL_W}px`, maxWidth: `${INDEX_COL_W}px` }}
                 className="h-8 p-1.5 text-center font-numeric text-xs font-medium border-b border-r border-border bg-subtle text-fg-muted z-30"
@@ -873,12 +878,14 @@ export const ContentCalendarTableView: React.FC<Props> = ({
               // Skeleton Loader: 20 animated placeholder rows
               Array.from({ length: 20 }).map((_, idx) => (
                 <tr key={`cc-skeleton-${idx}`} className="animate-pulse h-[var(--cc-row-height)]">
-                  <td
-                    style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
-                    className="p-2 text-center border-b border-r border-border bg-subtle"
-                  >
-                    <div className="h-3.5 w-3.5 bg-skel rounded mx-auto" />
-                  </td>
+                  {!readOnly && (
+                    <td
+                      style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
+                      className="p-2 text-center border-b border-r border-border bg-subtle"
+                    >
+                      <div className="h-3.5 w-3.5 bg-skel rounded mx-auto" />
+                    </td>
+                  )}
                   <td
                     style={{ width: `${INDEX_COL_W}px`, minWidth: `${INDEX_COL_W}px`, maxWidth: `${INDEX_COL_W}px` }}
                     className="p-2 text-center border-b border-r border-border bg-subtle"
@@ -901,7 +908,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
               ))
             ) : error ? (
               <tr>
-                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + GUTTER_COLS} className="py-20 text-center">
+                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + gutterCols} className="py-20 text-center">
                   <div className="flex flex-col items-center justify-center p-8 text-center">
                     <div className="w-12 h-12 rounded-xl bg-danger-bg border border-danger-bd flex items-center justify-center text-danger-fg mb-3">
                       <AlertTriangle className="w-6 h-6" />
@@ -915,7 +922,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + GUTTER_COLS} className="py-20 text-center">
+                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + gutterCols} className="py-20 text-center">
                   <div className="flex flex-col items-center justify-center p-8 text-center">
                     <div className="w-12 h-12 rounded-xl bg-subtle border border-border flex items-center justify-center text-fg-muted mb-3">
                       <Calendar className="w-6 h-6" />
@@ -931,7 +938,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
               </tr>
             ) : filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + GUTTER_COLS} className="py-20 text-center">
+                <td colSpan={DEFAULT_CONTENT_COLUMNS.length + gutterCols} className="py-20 text-center">
                   <div className="flex flex-col items-center justify-center p-8 text-center">
                     <div className="w-12 h-12 rounded-xl bg-subtle border border-border flex items-center justify-center text-fg-muted mb-3">
                       <Filter className="w-6 h-6" />
@@ -957,7 +964,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                 {paddingTop > 0 && (
                   <tr style={{ height: `${paddingTop}px` }} aria-hidden="true">
                     <td
-                      colSpan={DEFAULT_CONTENT_COLUMNS.length + GUTTER_COLS}
+                      colSpan={DEFAULT_CONTENT_COLUMNS.length + gutterCols}
                       style={{ height: `${paddingTop}px`, padding: 0, border: 0 }}
                     />
                   </tr>
@@ -978,17 +985,19 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                         selectedIds.has(item.id) ? 'bg-accent-soft/40' : ''
                       }`}
                     >
-                      <td
-                        onClick={(e) => e.stopPropagation()}
-                        style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
-                        className="h-[var(--cc-row-height)] p-1 text-center border-b border-r border-border bg-subtle/30 select-none group-hover:bg-subtle/60 overflow-hidden py-0 align-middle"
-                      >
-                        <Checkbox
-                          checked={selectedIds.has(item.id)}
-                          onCheckedChange={(c) => toggleRowSelected(item.id, c === true)}
-                          aria-label={`Select ${item.serial}`}
-                        />
-                      </td>
+                      {!readOnly && (
+                        <td
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ width: `${CHECK_COL_W}px`, minWidth: `${CHECK_COL_W}px`, maxWidth: `${CHECK_COL_W}px` }}
+                          className="h-[var(--cc-row-height)] p-1 text-center border-b border-r border-border bg-subtle/30 select-none group-hover:bg-subtle/60 overflow-hidden py-0 align-middle"
+                        >
+                          <Checkbox
+                            checked={selectedIds.has(item.id)}
+                            onCheckedChange={(c) => toggleRowSelected(item.id, c === true)}
+                            aria-label={`Select ${item.serial}`}
+                          />
+                        </td>
+                      )}
                       {/* Row Serial Number (Click opens item drawer) */}
                       <td
                         onClick={() => onSelectItem(item)}
@@ -1023,10 +1032,6 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                             onClick={(e) => e.stopPropagation()}
                             onDoubleClick={(e) => {
                               e.stopPropagation();
-                              if (col.key === 'serial' || col.key === 'stage') {
-                                onSelectItem(item);
-                                return;
-                              }
                               if (isLongText) {
                                 setLongTextModal({
                                   rowId: item.id,
@@ -1034,6 +1039,10 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                                   title: `${col.label} — ${item.serial}`,
                                   value: String(rawVal),
                                 });
+                                return;
+                              }
+                              if (readOnly || col.key === 'serial' || col.key === 'stage') {
+                                onSelectItem(item);
                                 return;
                               }
                               setEditingCell({ rowId: item.id, colKey: col.key });
@@ -1295,18 +1304,20 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                                     ) : (
                                       <span className="text-fg-muted">—</span>
                                     )}
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setEditingCell({ rowId: item.id, colKey: col.key });
-                                        setCellEditValue(String((item as any)[col.key] || ''));
-                                      }}
-                                      className="opacity-0 group-hover/cell:opacity-100 p-0.5 rounded text-fg-muted hover:text-fg hover:bg-hover transition"
-                                      title="Edit link URL"
-                                    >
-                                      <Edit3 className="w-3 h-3" />
-                                    </button>
+                                    {!readOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditingCell({ rowId: item.id, colKey: col.key });
+                                          setCellEditValue(String((item as any)[col.key] || ''));
+                                        }}
+                                        className="opacity-0 group-hover/cell:opacity-100 p-0.5 rounded text-fg-muted hover:text-fg hover:bg-hover transition"
+                                        title="Edit link URL"
+                                      >
+                                        <Edit3 className="w-3 h-3" />
+                                      </button>
+                                    )}
                                   </div>
                                 ) : isLongText ? (
                                   <div
@@ -1338,7 +1349,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                                 )}
 
                                 {/* Quick edit hint icon for non-link, non-long-text fields */}
-                                {!['serial', 'stage', 'draft_preview_link', 'final_asset_link', 'primary_text', 'headlines_hooks', 'content_on_creative'].includes(
+                                {!readOnly && !['serial', 'stage', 'draft_preview_link', 'final_asset_link', 'primary_text', 'headlines_hooks', 'content_on_creative'].includes(
                                   col.key as string
                                 ) && (
                                   <button
@@ -1365,7 +1376,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                 {paddingBottom > 0 && (
                   <tr style={{ height: `${paddingBottom}px` }} aria-hidden="true">
                     <td
-                      colSpan={DEFAULT_CONTENT_COLUMNS.length + GUTTER_COLS}
+                      colSpan={DEFAULT_CONTENT_COLUMNS.length + gutterCols}
                       style={{ height: `${paddingBottom}px`, padding: 0, border: 0 }}
                     />
                   </tr>
@@ -1404,23 +1415,25 @@ export const ContentCalendarTableView: React.FC<Props> = ({
             </div>
 
             {/* Status Feedback */}
-            <div className="flex items-center gap-2 text-xs text-fg-muted">
-              {saveStatus === 'saving' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-subtle text-fg-muted border border-border">
-                  <RefreshCw className="w-3 h-3 animate-spin" /> Saving changes...
-                </span>
-              )}
-              {saveStatus === 'saved' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-subtle text-fg border border-border">
-                  <Check className="w-3 h-3 text-success-fg" /> All changes saved
-                </span>
-              )}
-              {saveStatus === 'error' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-bg text-danger-fg border border-danger-bd">
-                  <AlertCircle className="w-3 h-3" /> Save failed (retrying...)
-                </span>
-              )}
-            </div>
+            {!readOnly && (
+              <div className="flex items-center gap-2 text-xs text-fg-muted">
+                {saveStatus === 'saving' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-subtle text-fg-muted border border-border">
+                    <RefreshCw className="w-3 h-3 animate-spin" /> Saving changes...
+                  </span>
+                )}
+                {saveStatus === 'saved' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-subtle text-fg border border-border">
+                    <Check className="w-3 h-3 text-success-fg" /> All changes saved
+                  </span>
+                )}
+                {saveStatus === 'error' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-bg text-danger-fg border border-danger-bd">
+                    <AlertCircle className="w-3 h-3" /> Save failed (retrying...)
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1452,20 +1465,22 @@ export const ContentCalendarTableView: React.FC<Props> = ({
             <div className="p-4 space-y-2">
               <textarea
                 autoFocus
+                readOnly={readOnly}
                 rows={9}
                 value={longTextModal.value}
-                onChange={(e) =>
-                  setLongTextModal((prev) => (prev ? { ...prev, value: e.target.value } : null))
-                }
+                onChange={(e) => {
+                  if (readOnly) return;
+                  setLongTextModal((prev) => (prev ? { ...prev, value: e.target.value } : null));
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  if (!readOnly && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                     commitCellEdit(longTextModal.rowId, longTextModal.colKey, longTextModal.value);
                     setLongTextModal(null);
                   } else if (e.key === 'Escape') {
                     setLongTextModal(null);
                   }
                 }}
-                placeholder="Enter content..."
+                placeholder={readOnly ? '' : 'Enter content...'}
                 className="w-full p-3 rounded-lg bg-subtle border border-border text-xs font-sans text-fg focus:outline-hidden focus:ring-1 focus:ring-accent resize-none leading-relaxed"
               />
               <div className="flex items-center justify-between text-xs text-fg-muted">
@@ -1473,7 +1488,7 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                   {longTextModal.value.length} characters &bull;{' '}
                   {longTextModal.value.split(/\s+/).filter(Boolean).length} words
                 </span>
-                <span>Ctrl+Enter to save, Esc to cancel</span>
+                <span>{readOnly ? 'Esc to close' : 'Ctrl+Enter to save, Esc to cancel'}</span>
               </div>
             </div>
 
@@ -1483,18 +1498,20 @@ export const ContentCalendarTableView: React.FC<Props> = ({
                 size="sm"
                 onClick={() => setLongTextModal(null)}
               >
-                Cancel
+                {readOnly ? 'Close' : 'Cancel'}
               </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  commitCellEdit(longTextModal.rowId, longTextModal.colKey, longTextModal.value);
-                  setLongTextModal(null);
-                }}
-              >
-                Save changes
-              </Button>
+              {!readOnly && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    commitCellEdit(longTextModal.rowId, longTextModal.colKey, longTextModal.value);
+                    setLongTextModal(null);
+                  }}
+                >
+                  Save changes
+                </Button>
+              )}
             </div>
           </div>
         </div>

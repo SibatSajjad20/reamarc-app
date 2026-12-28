@@ -17,6 +17,8 @@ import {
   Settings2,
   PencilLine,
   Undo2,
+  ArrowRightLeft,
+  CheckSquare,
 } from 'lucide-react';
 import type {
   ContentCalendarItem,
@@ -24,6 +26,7 @@ import type {
   ContentCalendarViewMode,
   ContentCalendarFilter,
   ContentCalendarQuickFilter,
+  PipelineStage,
 } from '../../types/contentCalendar';
 import { contentCalendarService } from '../../services/contentCalendarService';
 import { useModuleLoadGate } from '../../context/ModuleLoadGate';
@@ -62,12 +65,13 @@ import {
   DropdownMenuSeparator,
 } from '../ui/dropdown-menu';
 import { useAuth } from '../../context/AuthContext';
-import { useConfirm } from '../ui/ConfirmProvider';
+import { useConfirm, usePrompt } from '../ui/ConfirmProvider';
 import { useCacheInvalidation } from '../../utils/cacheBus';
 import {
   canCreateCampaign,
   visiblePipelineStages,
   getContentCalendarBucket,
+  getDropTransition,
 } from '../../utils/contentCalendarWorkflow';
 import { canBulkUpdateContentCalendar } from '../../utils/contentCalendarAccess';
 import type { StageAction } from '../../utils/contentCalendarWorkflow';
@@ -83,6 +87,7 @@ const DEFAULT_ZOOM = 100;
 export const ContentCalendarView: React.FC = () => {
   const { addToast } = useToast();
   const confirm = useConfirm();
+  const prompt = usePrompt();
   const { user } = useAuth();
   const isSettingsDirtyRef = React.useRef(false);
   const { workspaces } = useWorkspaces();
@@ -335,7 +340,11 @@ export const ContentCalendarView: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [filteredItemsForExport, setFilteredItemsForExport] = useState<ContentCalendarItem[]>([]);
   const [sheetSelectedIds, setSheetSelectedIds] = useState<string[]>([]);
+  const [pipelineSelectedIds, setPipelineSelectedIds] = useState<string[]>([]);
+  const [pipelineClearKey, setPipelineClearKey] = useState(0);
+  const [isPipelineSelectMode, setIsPipelineSelectMode] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isBulkStageMoving, setIsBulkStageMoving] = useState(false);
   const [isBulkUpdateOpen, setIsBulkUpdateOpen] = useState(false);
   const [isBulkReverting, setIsBulkReverting] = useState(false);
   const [lastBulkJobId, setLastBulkJobId] = useState<string | null>(() => readLastBulkJob()?.jobId ?? null);
@@ -472,9 +481,15 @@ export const ContentCalendarView: React.FC = () => {
     setSheetSelectedIds(meta.selectedIds);
   }, []);
 
-  const selectedTableItems = React.useMemo(
-    () => items.filter((it) => sheetSelectedIds.includes(it.id) || sheetSelectedIds.includes(it.serial)),
-    [items, sheetSelectedIds],
+  const handlePipelineSelectionMetaChange = useCallback((meta: { selectedIds: string[] }) => {
+    setPipelineSelectedIds(meta.selectedIds);
+  }, []);
+
+  const activeSelectedIds = viewMode === 'pipeline' ? pipelineSelectedIds : sheetSelectedIds;
+
+  const selectedBulkItems = React.useMemo(
+    () => items.filter((it) => activeSelectedIds.includes(it.id) || activeSelectedIds.includes(it.serial)),
+    [items, activeSelectedIds],
   );
 
   const handleBulkUpdateOpen = () => {
@@ -482,11 +497,140 @@ export const ContentCalendarView: React.FC = () => {
       addToast('Admins only', 'Only an administrator can bulk-update campaigns.', 'info');
       return;
     }
-    if (viewMode !== 'table' || sheetSelectedIds.length === 0) {
-      addToast('Select rows first', 'Tick the campaigns you want to update in the sheet view.', 'info');
+    if ((viewMode !== 'table' && viewMode !== 'pipeline') || activeSelectedIds.length === 0) {
+      addToast('Select items first', 'Tick the campaigns you want to update.', 'info');
       return;
     }
     setIsBulkUpdateOpen(true);
+  };
+
+  const handleBulkStageMove = async (targetStage: PipelineStage, overrideIds?: string[]) => {
+    const targetItems = overrideIds
+      ? items.filter((it) => overrideIds.includes(it.id) || overrideIds.includes(it.serial))
+      : selectedBulkItems;
+
+    if (targetItems.length === 0) {
+      addToast('Select cards first', 'Tick the cards you want to move.', 'info');
+      return;
+    }
+
+    if (allowBulkUpdate) {
+      setIsBulkStageMoving(true);
+      try {
+        const res = await contentCalendarService.bulkUpdate({
+          ids: targetItems.map((it) => it.id),
+          changes: { stage: targetStage },
+          clear_fields: [],
+          merge_policy: 'overwrite',
+          notes_mode: 'replace',
+          channels_mode: 'replace',
+        });
+        if (res.can_revert && res.job_id) {
+          writeLastBulkJob(res.job_id);
+          setLastBulkJobId(res.job_id);
+        }
+        setPipelineClearKey((k) => k + 1);
+        setPipelineSelectedIds([]);
+        setSheetSelectedIds([]);
+        setIsPipelineSelectMode(false);
+        const skipped = res.skipped?.length ?? 0;
+        addToast(
+          skipped ? 'Stage update finished with skips' : 'Stages updated',
+          `Moved ${res.updated_count} to ${targetStage}${skipped ? `, ${skipped} skipped` : ''}.`,
+          skipped ? 'warning' : 'success',
+        );
+        void loadData({ silent: true });
+      } catch (err: any) {
+        addToast('Stage update failed', err?.message || 'Could not update stages', 'error');
+      } finally {
+        setIsBulkStageMoving(false);
+      }
+      return;
+    }
+
+    const allowedMoves: Array<{
+      item: ContentCalendarItem;
+      transition: ReturnType<typeof getDropTransition>;
+    }> = [];
+    let firstReason: string | undefined;
+    let skippedCount = 0;
+
+    for (const item of targetItems) {
+      if (item.stage === targetStage) {
+        skippedCount += 1;
+        continue;
+      }
+      const transition = getDropTransition(item, targetStage, user);
+      if (transition.allowed && transition.action) {
+        allowedMoves.push({ item, transition });
+      } else {
+        skippedCount += 1;
+        if (!firstReason && transition.reason) firstReason = transition.reason;
+      }
+    }
+
+    if (allowedMoves.length === 0) {
+      addToast(
+        'Action not allowed',
+        firstReason || `None of the selected cards can move to ${targetStage}.`,
+        'warning',
+      );
+      return;
+    }
+
+    let note: string | undefined;
+    const needsNoteItems = allowedMoves.filter((m) => m.transition.needsNote);
+    if (needsNoteItems.length > 0) {
+      const input = await prompt({
+        title: 'Revision note required',
+        label: `Enter a revision note for ${needsNoteItems.length} item${needsNoteItems.length === 1 ? '' : 's'} moving to ${targetStage}:`,
+      });
+      if (input === null) return;
+      if (!input.trim()) {
+        addToast('Note required', 'A revision note is required to move these items.', 'warning');
+        return;
+      }
+      note = input.trim();
+    }
+
+    setIsBulkStageMoving(true);
+    try {
+      const results = await Promise.allSettled(
+        allowedMoves.map(({ item, transition }) =>
+          contentCalendarService.transition(item.id, {
+            action: transition.action!,
+            note: transition.needsNote ? note : undefined,
+            target_stage: transition.target_stage,
+          }),
+        ),
+      );
+      const updatedMap = new Map<string, ContentCalendarItem>();
+      let failedCount = 0;
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          updatedMap.set(r.value.id, r.value);
+        } else {
+          failedCount += 1;
+        }
+      }
+      if (updatedMap.size > 0) {
+        setItems((prev) => prev.map((it) => updatedMap.get(it.id) || it));
+      }
+      setPipelineClearKey((k) => k + 1);
+      setPipelineSelectedIds([]);
+      setIsPipelineSelectMode(false);
+      const totalSkipped = skippedCount + failedCount;
+      addToast(
+        totalSkipped ? 'Stage update finished with skips' : 'Stages updated',
+        `Moved ${updatedMap.size} to ${targetStage}${totalSkipped ? `, ${totalSkipped} skipped` : ''}.`,
+        totalSkipped ? 'warning' : 'success',
+      );
+      void loadData({ silent: true });
+    } catch (err: any) {
+      addToast('Stage update failed', err?.message || 'Could not update stages', 'error');
+    } finally {
+      setIsBulkStageMoving(false);
+    }
   };
 
   const handleBulkRevert = async () => {
@@ -525,9 +669,9 @@ export const ContentCalendarView: React.FC = () => {
   };
 
   const handleBulkDelete = async () => {
-    const ids = sheetSelectedIds;
+    const ids = activeSelectedIds;
     if (ids.length === 0) {
-      addToast('Select rows first', 'Tick the campaigns you want to delete in the sheet view.', 'info');
+      addToast('Select items first', 'Tick the campaigns you want to delete.', 'info');
       return;
     }
     const ok = await confirm({
@@ -547,6 +691,8 @@ export const ContentCalendarView: React.FC = () => {
         setIsDrawerOpen(false);
       }
       setSheetSelectedIds([]);
+      setPipelineSelectedIds([]);
+      setPipelineClearKey((k) => k + 1);
       const skipped = res.skipped?.length ?? 0;
       addToast(
         skipped ? 'Delete finished with skips' : 'Deleted',
@@ -835,16 +981,60 @@ export const ContentCalendarView: React.FC = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              {viewMode === 'table' && sheetSelectedIds.length > 0 && (
+              {viewMode === 'pipeline' && user?.role !== 'operations' && !user?.permissions?.view_only && (
+                <Button
+                  type="button"
+                  variant={isPipelineSelectMode ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => setIsPipelineSelectMode((v) => !v)}
+                  title={isPipelineSelectMode ? 'Exit selection mode' : 'Click anywhere on cards to select them'}
+                >
+                  <CheckSquare className="w-3.5 h-3.5 mr-1" />
+                  <span>{isPipelineSelectMode ? 'Done' : 'Select'}</span>
+                </Button>
+              )}
+
+              {viewMode === 'pipeline' && pipelineSelectedIds.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={isBulkStageMoving}
+                      title="Move all selected cards to a pipeline stage"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5 mr-1" />
+                      <span>{isBulkStageMoving ? 'Moving…' : 'Move to stage'}</span>
+                      <ChevronDown className="w-3 h-3 ml-1" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56 max-h-80 overflow-y-auto">
+                    {stageColumns.map((stage) => (
+                      <DropdownMenuItem
+                        key={stage}
+                        disabled={isBulkStageMoving}
+                        onClick={() => void handleBulkStageMove(stage)}
+                        className="flex items-center gap-2 cursor-pointer"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-accent shrink-0" />
+                        <span className="truncate">{stage}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+
+              {(viewMode === 'table' || viewMode === 'pipeline') && activeSelectedIds.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      title="Update or delete the checked rows"
+                      title="Actions for selected campaigns"
                     >
-                      <span>{sheetSelectedIds.length} selected</span>
+                      <span>{activeSelectedIds.length} selected</span>
                       <ChevronDown className="w-3 h-3 ml-1 text-fg-muted" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -856,6 +1046,18 @@ export const ContentCalendarView: React.FC = () => {
                       >
                         <PencilLine className="w-4 h-4" />
                         Update fields
+                      </DropdownMenuItem>
+                    )}
+                    {viewMode === 'pipeline' && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setPipelineClearKey((k) => k + 1);
+                          setPipelineSelectedIds([]);
+                        }}
+                        className="flex items-center gap-2 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                        Clear selection
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
@@ -994,6 +1196,10 @@ export const ContentCalendarView: React.FC = () => {
               setIsDrawerOpen(true);
             }}
             onTransition={handleTransition}
+            onSelectionMetaChange={handlePipelineSelectionMetaChange}
+            clearSelectionKey={pipelineClearKey}
+            isSelectMode={isPipelineSelectMode}
+            onBulkStageMove={handleBulkStageMove}
           />
         )}
 
@@ -1059,9 +1265,13 @@ export const ContentCalendarView: React.FC = () => {
         onClose={() => setIsBulkUpdateOpen(false)}
         onSuccess={() => {
           setLastBulkJobId(readLastBulkJob()?.jobId ?? lastBulkJobId);
+          if (viewMode === 'pipeline') {
+            setPipelineClearKey((k) => k + 1);
+            setPipelineSelectedIds([]);
+          }
           void loadData({ silent: true });
         }}
-        selectedItems={selectedTableItems}
+        selectedItems={selectedBulkItems}
         constants={constants}
         activeClients={activeClients}
       />

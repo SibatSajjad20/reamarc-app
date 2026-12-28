@@ -1,8 +1,34 @@
+import { getPktNowParts } from '../constants/attendance';
+
 /**
  * Live / provisional net work hours — mirrors backend attendance_calculator
  * (early punch clipped to shift start; unpaid break overlap excluded).
  * Punch timestamps stay factual; only the duration is net.
  */
+
+let serverClockOffsetMs = 0;
+
+/** Record `serverNowMs - Date.now()` so live timers are independent of user OS clock skew. */
+export function syncServerClockFromTimestamp(serverNowMs: number): void {
+  if (Number.isFinite(serverNowMs)) {
+    serverClockOffsetMs = serverNowMs - Date.now();
+  }
+}
+
+/** Sync server clock offset from an HTTP Response `Date` header when exposed. */
+export function syncServerClockFromResponse(response: Pick<Response, 'headers'> | null | undefined): void {
+  const dateHeader = response?.headers?.get?.('Date');
+  if (!dateHeader) return;
+  const parsed = Date.parse(dateHeader);
+  if (Number.isFinite(parsed)) {
+    syncServerClockFromTimestamp(parsed);
+  }
+}
+
+/** Current Date adjusted by any known server clock offset. */
+export function getServerNow(): Date {
+  return new Date(Date.now() + serverClockOffsetMs);
+}
 
 export function parseHhMmToMinutes(value?: string | null): number | null {
   if (!value) return null;
@@ -138,11 +164,10 @@ export function provisionalNetWorkHours(input: ProvisionalNetWorkHoursInput): nu
   return Math.round((netMins / 60) * 100) / 100;
 }
 
-/** Format current Date as HH:MM for provisional checkout. */
-export function formatNowHhMm(now: Date = new Date()): string {
-  const h = now.getHours();
-  const m = now.getMinutes();
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+/** Format a Date (defaulting to server-adjusted now) as HH:MM in PKT (Asia/Karachi). */
+export function formatNowHhMm(now: Date = getServerNow()): string {
+  const { hour, minute } = getPktNowParts(now);
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 /** Signed gap: positive = over-logged, negative = under-logged. */

@@ -4,6 +4,7 @@ import {
   RotateCcw,
   LayoutGrid,
   Inbox,
+  Table,
   Search,
   RefreshCw,
   Image as ImageIcon,
@@ -35,11 +36,15 @@ import {
   DialogDescription,
 } from '../ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import { InstagramIcon, FacebookIcon, GoogleIcon, TikTokIcon, LinkedInIcon, MetaIcon } from '../ui/brand-icons';
 // Only needed after a tap (pipeline toggle, detail dialog, specs drawer). Loading them
 // up front put ~250 KB in front of the first thumbnails on a phone.
 const ContentCalendarPipelineView = lazy(() =>
   import('./ContentCalendarPipelineView').then((m) => ({ default: m.ContentCalendarPipelineView })),
+);
+const ContentCalendarTableView = lazy(() =>
+  import('./ContentCalendarTableView').then((m) => ({ default: m.ContentCalendarTableView })),
 );
 const ContentCalendarDrawer = lazy(() =>
   import('./ContentCalendarDrawer').then((m) => ({ default: m.ContentCalendarDrawer })),
@@ -52,7 +57,7 @@ import { cn } from '../../lib/utils';
 import { isConstrainedNetwork } from '../../routes/lazyViews';
 import { GenerateReportButton } from './report/GenerateReportButton';
 
-type ViewMode = 'approvals' | 'pipeline';
+type ViewMode = 'approvals' | 'pipeline' | 'sheet';
 type ReviewFilter = 'pending' | 'approved' | 'revision';
 
 function pickPreviewAsset(attachments?: CreativeAsset[]): CreativeAsset | null {
@@ -379,14 +384,17 @@ export const ContentCalendarClientReviews: React.FC = () => {
           actions={
             <div className="flex items-center gap-2 flex-wrap">
               <GenerateReportButton mode="client" variant="outline" />
-              <Button
-                variant="outline"
+              <SegmentedControl
                 size="sm"
-                onClick={() => setViewMode((prev) => (prev === 'approvals' ? 'pipeline' : 'approvals'))}
-                icon={viewMode === 'approvals' ? LayoutGrid : Inbox}
-              >
-                {viewMode === 'approvals' ? 'View campaign pipeline' : 'View approvals'}
-              </Button>
+                aria-label="Client portal view mode"
+                value={viewMode}
+                onValueChange={(val) => setViewMode(val as ViewMode)}
+                options={[
+                  { value: 'approvals', label: 'Approvals', icon: Inbox },
+                  { value: 'pipeline', label: 'Pipeline', icon: LayoutGrid },
+                  { value: 'sheet', label: 'Sheet', icon: Table },
+                ]}
+              />
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -798,7 +806,7 @@ export const ContentCalendarClientReviews: React.FC = () => {
               </section>
             )}
           </div>
-        ) : (
+        ) : viewMode === 'pipeline' ? (
           /* Full Production Pipeline View */
           <div className="flex-1 min-h-0 h-full flex flex-col min-w-0">
             <div className="px-4 md:px-6 py-2 bg-subtle border-b border-border text-xs text-fg-muted flex items-center justify-between shrink-0">
@@ -821,6 +829,32 @@ export const ContentCalendarClientReviews: React.FC = () => {
                     setIsDrawerOpen(true);
                   }}
                   onTransition={handlePipelineTransition}
+                />
+              </Suspense>
+            </div>
+          </div>
+        ) : (
+          /* Read-Only Sheet View */
+          <div className="flex-1 min-h-0 h-full flex flex-col min-w-0">
+            <div className="px-4 md:px-6 py-2 bg-subtle border-b border-border text-xs text-fg-muted flex items-center justify-between shrink-0">
+              <span>
+                Viewing read-only campaign sheet.{' '}
+                <span className="hidden md:inline">Click</span>
+                <span className="md:hidden">Tap</span> any row serial or asset to inspect specs.
+              </span>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              <Suspense fallback={<div className="flex-1 p-6"><div className="h-40 rounded-xl bg-subtle animate-pulse" /></div>}>
+                <ContentCalendarTableView
+                  items={items}
+                  isLoading={isLoading}
+                  error={error}
+                  readOnly
+                  onSelectItem={(item) => {
+                    setDrawerItem(item);
+                    setIsDrawerOpen(true);
+                  }}
                 />
               </Suspense>
             </div>
