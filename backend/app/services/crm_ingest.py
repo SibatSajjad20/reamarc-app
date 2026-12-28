@@ -91,6 +91,7 @@ _WEBSITE_KEYS = (
 )
 _NOTE_KEYS = (
     "note",
+    "brief",
     "message",
     "comments",
     "enquiry",
@@ -759,6 +760,7 @@ async def ingest_lead(
         "role": normalized.get("role"),
         "start_timeline": normalized.get("start_timeline"),
         "objective": normalized.get("objective"),
+        "brief": normalized.get("note"),
         "source": (source_label or "ingest").strip().lower()[:80],
         "campaign": campaign or normalized.get("campaign"),
         "stage": (initial_stage or "new").strip().lower()[:80],
@@ -820,7 +822,7 @@ async def ingest_lead(
 
     from app.services.crm_assignment import apply_assignment_engine
 
-    assigned = await apply_assignment_engine(doc["id"], actor=SYSTEM_ACTOR)
+    assigned = await apply_assignment_engine(doc["id"], actor=SYSTEM_ACTOR, notify_async=True)
     if ingest_source_id:
         await _touch_source(ingest_source_id)
     return {"lead": assigned, "created": True, "duplicate": False}

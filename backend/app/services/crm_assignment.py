@@ -1,6 +1,7 @@
 """Shift-aware assignment rules, atomic claim, and lead alerts."""
 from __future__ import annotations
 
+import asyncio
 import html as html_module
 import logging
 import uuid
@@ -517,7 +518,26 @@ async def _leave_unassigned_claim(
     return crm.serialize_lead(doc or lead)
 
 
-async def apply_assignment_engine(lead_id: str, actor: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+async def _safe_notify_new_lead_broadcast(lead_id: str) -> None:
+    try:
+        await notify_new_lead_broadcast(lead_id)
+    except Exception as err:
+        logger.warning("Async CRM lead broadcast failed for %s: %s", lead_id, err)
+
+
+async def _dispatch_new_lead_broadcast(lead_id: str, *, notify_async: bool = False) -> None:
+    if notify_async:
+        asyncio.create_task(_safe_notify_new_lead_broadcast(lead_id))
+    else:
+        await notify_new_lead_broadcast(lead_id)
+
+
+async def apply_assignment_engine(
+    lead_id: str,
+    actor: Optional[Dict[str, Any]] = None,
+    *,
+    notify_async: bool = False,
+) -> Dict[str, Any]:
     """First matching enabled rule wins, then alerts only users who can see the lead."""
     from app.services import crm_leads as crm
 
@@ -538,7 +558,7 @@ async def apply_assignment_engine(lead_id: str, actor: Optional[Dict[str, Any]] 
             "Left unassigned for claim (no matching assignment rule).",
             actor,
         )
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         doc = await db.crm_leads.find_one({"id": lead["id"]}, {"_id": 0})
         return crm.serialize_lead(doc or lead)
 
@@ -550,15 +570,15 @@ async def apply_assignment_engine(lead_id: str, actor: Optional[Dict[str, Any]] 
         fallback = matched.get("fallback_user_id") or (pool[0] if pool else None)
         if fallback:
             res = await _set_owner(lead_id, fallback, actor, notify=False)
-            await notify_new_lead_broadcast(lead_id)
+            await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
             return res
         res = await _leave_unassigned_claim(lead, pool, actor, notify=False)
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         return res
 
     if method == "claim":
         res = await _leave_unassigned_claim(lead, pool, actor, notify=False)
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         return res
 
     # round_robin
@@ -566,10 +586,10 @@ async def apply_assignment_engine(lead_id: str, actor: Optional[Dict[str, Any]] 
         fallback = matched.get("fallback_user_id")
         if fallback:
             res = await _set_owner(lead_id, fallback, actor, notify=False)
-            await notify_new_lead_broadcast(lead_id)
+            await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
             return res
         res = await _leave_unassigned_claim(lead, pool, actor, notify=False)
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         return res
 
     users = await _load_users(pool)
@@ -595,16 +615,16 @@ async def apply_assignment_engine(lead_id: str, actor: Optional[Dict[str, Any]] 
 
     if winner:
         res = await _set_owner(lead_id, winner, actor, notify=False)
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         return res
 
     if after_hours == "fallback" and matched.get("fallback_user_id"):
         res = await _set_owner(lead_id, matched["fallback_user_id"], actor, notify=False)
-        await notify_new_lead_broadcast(lead_id)
+        await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
         return res
 
     res = await _leave_unassigned_claim(lead, pool, actor, notify=False)
-    await notify_new_lead_broadcast(lead_id)
+    await _dispatch_new_lead_broadcast(lead_id, notify_async=notify_async)
     return res
 
 
