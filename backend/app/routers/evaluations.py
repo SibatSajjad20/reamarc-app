@@ -11,7 +11,13 @@ import uuid
 from app.core.security import get_current_user
 from app.core.uploads import open_upload_response, save_upload_bytes
 from app.database import get_database
-from app.schemas.evaluation import EvaluationCommentRequest, EvaluationDraftRequest, EvaluationGenerateRequest
+from app.schemas.evaluation import (
+    EvaluationCommentRequest,
+    EvaluationDraftRequest,
+    EvaluationGenerateRequest,
+    EvaluationSettingsUpdateRequest,
+)
+from app.services.access import normalize_role
 from app.services.company_members import company_member_users
 from app.services.company_modules import module_disabled_http_detail, module_enabled, modules_from_user
 from app.services.email_service import EmailService
@@ -27,14 +33,17 @@ from app.services.evaluation_service import (
     can_fill,
     can_review,
     get_cycle,
+    get_evaluation_settings_payload,
     get_or_create_draft,
     get_submission,
     inbox,
+    is_evaluation_team_lead,
     list_available_cycles,
     load_user,
     outstanding_for_user,
     remove_imported_pdf,
     save_draft,
+    save_evaluation_settings,
     submit_form,
     team_members_for_lead,
 )
@@ -56,6 +65,29 @@ def _require_reviewer(current_user: dict = Depends(get_current_user)) -> dict:
     if not can_review(current_user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="HR, admin, or operations privileges required.")
     return current_user
+
+
+def _require_admin(current_user: dict = Depends(get_current_user)) -> dict:
+    if normalize_role(current_user.get("role")) != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Admin privileges required.")
+    return current_user
+
+
+@router.get("/settings")
+async def read_settings(
+    current_user: dict = Depends(_require_admin),
+):
+    _require_module(current_user)
+    return await get_evaluation_settings_payload()
+
+
+@router.put("/settings")
+async def update_settings(
+    body: EvaluationSettingsUpdateRequest,
+    current_user: dict = Depends(_require_admin),
+):
+    _require_module(current_user)
+    return await save_evaluation_settings(current_user, body.team_leads)
 
 
 @router.get("/cycle")
@@ -222,8 +254,7 @@ async def read_prefill_context(
 
     off_index = await load_off_day_index(dtdate(year, month, 1), dtdate(year, month, last_day))
     target_ids = [uid]
-    role = str(current_user.get("role") or "").lower()
-    if role == "team_lead":
+    if await is_evaluation_team_lead(current_user, db=db):
         members = await team_members_for_lead(current_user, db=db)
         for m in members:
             mid = str(m.get("id") or "")

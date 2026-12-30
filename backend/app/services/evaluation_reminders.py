@@ -17,7 +17,11 @@ from app.services.workdays import load_off_day_index
 logger = logging.getLogger("app.evaluation_reminders")
 
 
-async def _has_run_today(today_str: str) -> bool:
+def _reminder_config_key(cid: str, slot: str = "morning") -> str:
+    return f"eval_reminder_{cid}" if slot == "morning" else f"eval_reminder_{cid}_{slot}"
+
+
+async def _has_run_today(today_str: str, slot: str = "morning") -> bool:
     from app.core.tenant import get_tenant_context
 
     ctx = get_tenant_context()
@@ -25,11 +29,11 @@ async def _has_run_today(today_str: str) -> bool:
     db = get_database()
     if db is None:
         return False
-    doc = await db.system_config.find_one({"key": f"eval_reminder_{cid}"})
+    doc = await db.system_config.find_one({"key": _reminder_config_key(cid, slot)})
     return bool(doc and doc.get("last_run_date") == today_str)
 
 
-async def _mark_run_today(today_str: str) -> None:
+async def _mark_run_today(today_str: str, slot: str = "morning") -> None:
     from app.core.tenant import get_tenant_context
 
     ctx = get_tenant_context()
@@ -37,11 +41,12 @@ async def _mark_run_today(today_str: str) -> None:
     db = get_database()
     if db is None:
         return
+    key = _reminder_config_key(cid, slot)
     await db.system_config.update_one(
-        {"key": f"eval_reminder_{cid}"},
+        {"key": key},
         {
             "$set": {
-                "key": f"eval_reminder_{cid}",
+                "key": key,
                 "last_run_date": today_str,
                 "updated_at": datetime.now(PK_TZ).isoformat(),
             }
@@ -68,6 +73,7 @@ async def send_reminder_to_user(
     company: Optional[dict] = None,
     *,
     scheduled_date: Optional[str] = None,
+    slot: str = "morning",
 ) -> bool:
     uid = str(user.get("id") or user.get("_id") or "").strip()
     name = user.get("full_name") or user.get("name") or "there"
@@ -98,7 +104,8 @@ async def send_reminder_to_user(
 
             should_push = True
             if scheduled_date:
-                should_push = await push_service.try_claim_scheduled_push(uid, scheduled_date, "evaluation_reminder")
+                claim_kind = "evaluation_reminder" if slot == "morning" else f"evaluation_reminder:{slot}"
+                should_push = await push_service.try_claim_scheduled_push(uid, scheduled_date, claim_kind)
             if should_push:
                 res = await push_service.dispatch_to_users(
                     [uid],
@@ -120,7 +127,12 @@ async def send_reminder_to_user(
     return email_ok or push_ok
 
 
-async def run_evaluation_reminder_check(company: Optional[dict] = None, now_override: Optional[datetime] = None) -> int:
+async def run_evaluation_reminder_check(
+    company: Optional[dict] = None,
+    now_override: Optional[datetime] = None,
+    *,
+    slot: str = "morning",
+) -> int:
     now = now_override or datetime.now(PK_TZ)
     today = now.date()
     today_str = today.isoformat()
@@ -137,13 +149,33 @@ async def run_evaluation_reminder_check(company: Optional[dict] = None, now_over
         if not missing:
             continue
         try:
-            ok = await send_reminder_to_user(person, missing, window, company=company, scheduled_date=today_str)
+            ok = await send_reminder_to_user(
+                person,
+                missing,
+                window,
+                company=company,
+                scheduled_date=today_str,
+                slot=slot,
+            )
             if ok:
                 count += 1
         except Exception as exc:
             logger.warning("eval reminder failed user=%s err=%s", person.get("id"), exc)
-    logger.info("evaluation reminders sent=%s cycle=%s", count, window["cycle_key"])
+    logger.info("evaluation reminders sent=%s cycle=%s slot=%s", count, window["cycle_key"], slot)
     return count
+
+
+async def _run_slots_for_now(now_dt: datetime, company: Optional[dict] = None) -> None:
+    today_s = now_dt.strftime("%Y-%m-%d")
+    hour = now_dt.hour
+    if 9 <= hour < 14:
+        if not await _has_run_today(today_s, "morning"):
+            await run_evaluation_reminder_check(company=company, now_override=now_dt, slot="morning")
+            await _mark_run_today(today_s, "morning")
+    elif hour >= 14:
+        if not await _has_run_today(today_s, "afternoon"):
+            await run_evaluation_reminder_check(company=company, now_override=now_dt, slot="afternoon")
+            await _mark_run_today(today_s, "afternoon")
 
 
 async def start_evaluation_reminder_scheduler():
@@ -164,22 +196,11 @@ async def start_evaluation_reminder_scheduler():
                                 tz = ZoneInfo(tz_str)
                             except Exception:
                                 tz = PK_TZ
-                            now_c = datetime.now(tz)
-                            today_s = now_c.strftime("%Y-%m-%d")
-                            if now_c.hour < 9:
-                                return
-                            if await _has_run_today(today_s):
-                                return
-                            await _mark_run_today(today_s)
-                            await run_evaluation_reminder_check(company=comp, now_override=now_c)
+                            await _run_slots_for_now(datetime.now(tz), company=comp)
 
                         await for_each_active_company(_one, module="evaluations")
                     else:
-                        now_pk = datetime.now(PK_TZ)
-                        today_s = now_pk.strftime("%Y-%m-%d")
-                        if now_pk.hour >= 9 and not await _has_run_today(today_s):
-                            await _mark_run_today(today_s)
-                            await run_evaluation_reminder_check(now_override=now_pk)
+                        await _run_slots_for_now(datetime.now(PK_TZ))
             await asyncio.sleep(180)
         except asyncio.CancelledError:
             logger.info("Evaluation reminder worker cancelled.")

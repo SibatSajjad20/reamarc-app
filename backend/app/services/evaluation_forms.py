@@ -273,8 +273,6 @@ def validate_team_answers(answers: Dict[str, Any], *, submitting: bool) -> Dict[
     if not isinstance(answers, dict):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Answers must be an object.")
     members = answers.get("members") or []
-    if submitting and not members:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Team form must include team members.")
     for row in members:
         if not isinstance(row, dict):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Each team member row must be an object.")

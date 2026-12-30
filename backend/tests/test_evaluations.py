@@ -453,3 +453,185 @@ async def test_operations_can_view_forms_and_comment_on_hr_form():
         with pytest.raises(HTTPException) as exc_comment:
             await ev_svc.add_comment(member, hr_sub["id"], "Unauthorized", db=db)
         assert exc_comment.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_morning_and_afternoon_evaluation_reminder_slots():
+    from datetime import datetime
+    from app.services import evaluation_reminders as rem
+    from app.services.evaluation_window import PK_TZ
+
+    client = AsyncMongoMockClient()
+    db = client["t"]
+    pending = {"id": "m_slot", "role": "team_member", "full_name": "Sara Slot", "email": "sara@example.com"}
+
+    class _Idx:
+        def is_workday(self, _d):
+            return True
+
+    with patch.object(rem, "get_database", return_value=db), patch.object(
+        ev_svc, "get_database", return_value=db
+    ), patch(
+        "app.services.evaluation_reminders.window_for_today", new=AsyncMock(return_value=_open_window())
+    ), patch(
+        "app.services.evaluation_reminders.load_off_day_index", new=AsyncMock(return_value=_Idx())
+    ), patch(
+        "app.services.evaluation_reminders.expected_fillers", new=AsyncMock(return_value=[pending])
+    ), patch(
+        "app.services.evaluation_reminders.EmailService.send_html_email", new=AsyncMock(return_value=True)
+    ) as mock_email, patch(
+        "app.services.push_service.try_claim_scheduled_push", new=AsyncMock(return_value=True)
+    ) as mock_claim, patch(
+        "app.services.push_service.dispatch_to_users",
+        new=AsyncMock(return_value={"in_app": 1, "sent": 1, "web_sent": 1}),
+    ) as mock_push:
+        # Before 9 AM: nothing runs
+        await rem._run_slots_for_now(datetime(2026, 12, 30, 8, 55, tzinfo=PK_TZ))
+        assert mock_push.await_count == 0
+
+        # 9:05 AM: morning slot runs once
+        await rem._run_slots_for_now(datetime(2026, 12, 30, 9, 5, tzinfo=PK_TZ))
+        await rem._run_slots_for_now(datetime(2026, 12, 30, 10, 5, tzinfo=PK_TZ))
+        assert mock_push.await_count == 1
+        assert mock_claim.await_args.args == ("m_slot", "2026-12-30", "evaluation_reminder")
+
+        # 2:05 PM: afternoon slot runs once with its own push claim
+        await rem._run_slots_for_now(datetime(2026, 12, 30, 14, 5, tzinfo=PK_TZ))
+        await rem._run_slots_for_now(datetime(2026, 12, 30, 14, 25, tzinfo=PK_TZ))
+        assert mock_push.await_count == 2
+        assert mock_email.await_count == 2
+        assert mock_claim.await_args.args == ("m_slot", "2026-12-30", "evaluation_reminder:afternoon")
+
+
+@pytest.mark.anyio
+async def test_admin_evaluation_settings_custom_teams_sync_and_optional_empty_lead():
+    from fastapi import HTTPException
+    from app.routers.evaluations import _require_admin
+
+    client = AsyncMongoMockClient()
+    db = client["t"]
+    admin = {"id": "adm_1", "role": "admin", "full_name": "Admin User"}
+    hr = {"id": "hr_1", "role": "hr", "full_name": "HR User"}
+    lead_custom = {"id": "u_custom_lead", "role": "team_member", "full_name": "Bilal Lead", "department": "engineering"}
+    lead_solo = {"id": "u_solo_lead", "role": "team_lead", "full_name": "Zara Solo", "department": "design"}
+    old_lead = {"id": "u_old_lead", "role": "team_lead", "full_name": "Old Lead", "department": "marketing"}
+    m2 = {"id": "u_m2", "role": "team_member", "full_name": "Hina Dev", "department": "marketing"}
+    m3 = {"id": "u_m3", "role": "team_member", "full_name": "Usman QA", "department": "qa"}
+    roster = [admin, hr, lead_custom, lead_solo, old_lead, m2, m3]
+
+    # Non-admin blocked from admin settings
+    with pytest.raises(HTTPException) as hr_exc:
+        _require_admin(hr)
+    assert hr_exc.value.status_code == 403
+    assert _require_admin(admin)["id"] == "adm_1"
+
+    with patch.object(ev_svc, "get_database", return_value=db), patch(
+        "app.services.evaluation_service.window_for_today", new=AsyncMock(return_value=_open_window())
+    ), patch(
+        "app.services.evaluation_service.company_member_users", new=AsyncMock(return_value=roster)
+    ), patch("app.services.evaluation_service._notify_hr_of_submission", new=AsyncMock()):
+        with pytest.raises(HTTPException) as save_exc:
+            await ev_svc.save_evaluation_settings(hr, [], db=db)
+        assert save_exc.value.status_code == 403
+
+        # Before saving: defaults reflect role == team_lead
+        initial = await ev_svc.get_evaluation_settings_payload(db=db)
+        assert initial["configured"] is False
+        assert {x["lead_user_id"] for x in initial["team_leads"]} == {"u_solo_lead", "u_old_lead"}
+
+        # Admin saves custom mapping: Bilal leads Hina (cross-dept), Zara has 0 members, Old Lead removed
+        saved = await ev_svc.save_evaluation_settings(
+            admin,
+            [
+                {"lead_user_id": "u_custom_lead", "member_ids": ["u_m2"]},
+                {"lead_user_id": "u_solo_lead", "member_ids": []},
+            ],
+            db=db,
+        )
+        assert saved["configured"] is True
+        assert saved["team_leads"] == [
+            {"lead_user_id": "u_custom_lead", "member_ids": ["u_m2"]},
+            {"lead_user_id": "u_solo_lead", "member_ids": []},
+        ]
+
+        # Cycle flags reflect custom settings & optionality
+        custom_cycle = await ev_svc.get_cycle(lead_custom, db=db)
+        assert custom_cycle["is_team_lead"] is True
+        assert custom_cycle["team_member_count"] == 1
+        assert custom_cycle["team_form_optional"] is False
+        assert custom_cycle["outstanding"] == ["self", "team"]
+
+        solo_cycle = await ev_svc.get_cycle(lead_solo, db=db)
+        assert solo_cycle["is_team_lead"] is True
+        assert solo_cycle["team_member_count"] == 0
+        assert solo_cycle["team_form_optional"] is True
+        assert solo_cycle["outstanding"] == ["self"]
+
+        old_cycle = await ev_svc.get_cycle(old_lead, db=db)
+        assert old_cycle["is_team_lead"] is False
+        assert old_cycle["outstanding"] == ["self"]
+        with pytest.raises(HTTPException) as old_draft_exc:
+            await ev_svc.get_or_create_draft(old_lead, "team", db=db)
+        assert old_draft_exc.value.status_code == 403
+
+        # Custom lead draft contains Hina, and updating settings syncs draft while keeping Hina's ratings
+        draft = await ev_svc.get_or_create_draft(lead_custom, "team", db=db)
+        assert [m["user_id"] for m in draft["answers"]["members"]] == ["u_m2"]
+        draft["answers"]["members"][0]["ratings"]["quality_of_work"] = 5
+        await ev_svc.save_draft(lead_custom, "team", draft["answers"], db=db)
+
+        await ev_svc.save_evaluation_settings(
+            admin,
+            [
+                {"lead_user_id": "u_custom_lead", "member_ids": ["u_m2", "u_m3"]},
+                {"lead_user_id": "u_solo_lead", "member_ids": []},
+            ],
+            db=db,
+        )
+        synced = await ev_svc.get_or_create_draft(lead_custom, "team", db=db)
+        assert [m["user_id"] for m in synced["answers"]["members"]] == ["u_m2", "u_m3"]
+        assert synced["answers"]["members"][0]["ratings"]["quality_of_work"] == 5
+
+        # Solo lead with 0 members: completing self-eval completes inbox & outstanding, AND empty team submit is accepted
+        solo_self = empty_self_answers(lead_solo)
+        solo_self["competency_ratings"] = {k: 4 for k in solo_self["competency_ratings"]}
+        solo_self["overall_self_rating"] = 4
+        await ev_svc.submit_form(lead_solo, "self", solo_self, db=db)
+        assert await ev_svc.outstanding_for_user(lead_solo, _open_window()["cycle_key"], db=db) == []
+
+        ib = await ev_svc.inbox(admin, db=db)
+        solo_row = next(r for r in ib["people"] if r["user"]["id"] == "u_solo_lead")
+        assert solo_row["complete"] is True
+        assert solo_row["team_form_optional"] is True
+
+        solo_team_draft = await ev_svc.get_or_create_draft(lead_solo, "team", db=db)
+        assert solo_team_draft["answers"]["members"] == []
+        solo_team_draft["answers"]["supervisor_comments"] = "No direct reports this month."
+        solo_team_sub = await ev_svc.submit_form(lead_solo, "team", solo_team_draft["answers"], db=db)
+        assert solo_team_sub["status"] == "submitted"
+
+        # One team member (u_m2) can be assigned under multiple team leads simultaneously
+        multi = await ev_svc.save_evaluation_settings(
+            admin,
+            [
+                {"lead_user_id": "u_custom_lead", "member_ids": ["u_m2", "u_m3"]},
+                {"lead_user_id": "u_old_lead", "member_ids": ["u_m2"]},
+            ],
+            db=db,
+        )
+        assert multi["team_leads"] == [
+            {"lead_user_id": "u_custom_lead", "member_ids": ["u_m2", "u_m3"]},
+            {"lead_user_id": "u_old_lead", "member_ids": ["u_m2"]},
+        ]
+        lead1_draft = await ev_svc.get_or_create_draft(lead_custom, "team", db=db)
+        lead2_draft = await ev_svc.get_or_create_draft(old_lead, "team", db=db)
+        assert "u_m2" in [m["user_id"] for m in lead1_draft["answers"]["members"]]
+        assert [m["user_id"] for m in lead2_draft["answers"]["members"]] == ["u_m2"]
+        for row in lead1_draft["answers"]["members"]:
+            row["ratings"] = {k: 4 for k in row["ratings"]}
+        for row in lead2_draft["answers"]["members"]:
+            row["ratings"] = {k: 5 for k in row["ratings"]}
+        sub1 = await ev_svc.submit_form(lead_custom, "team", lead1_draft["answers"], db=db)
+        sub2 = await ev_svc.submit_form(old_lead, "team", lead2_draft["answers"], db=db)
+        assert sub1["status"] == "submitted"
+        assert sub2["status"] == "submitted"

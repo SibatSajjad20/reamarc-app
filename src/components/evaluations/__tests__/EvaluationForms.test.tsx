@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TeamEvaluationForm } from '../TeamEvaluationForm';
 import { SelfEvaluationForm } from '../SelfEvaluationForm';
+import { EvaluationSettingsPanel } from '../EvaluationSettingsPanel';
 
 describe('EvaluationForms', () => {
   it('TeamEvaluationForm updates heading, Team Lead labels, read-only fields, and omits HR Review, Signatures, and Attendance Summary', () => {
@@ -79,5 +80,70 @@ describe('EvaluationForms', () => {
     expect(screen.queryByText(/10\. Sign-off/i)).toBeNull();
     expect(screen.queryByText('Sign-off')).toBeNull();
     expect(screen.queryByText(/Signature/i)).toBeNull();
+  });
+
+  it('TeamEvaluationForm explains optionality when no team members are assigned', () => {
+    render(
+      <TeamEvaluationForm
+        locked={false}
+        answers={{
+          supervisor_name: 'Solo Lead',
+          period_from: '2026-12-01',
+          period_to: '2026-12-31',
+          members: [],
+        }}
+        onChange={() => undefined}
+      />
+    );
+
+    expect(screen.getByText('No team members assigned')).toBeTruthy();
+    expect(screen.getByText(/optional when you have no assigned team members/i)).toBeTruthy();
+  });
+
+  it('EvaluationSettingsPanel lets admin add a team lead, assign members, and save an empty-team lead', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <EvaluationSettingsPanel
+        loading={false}
+        saving={false}
+        onSave={onSave}
+        onRefresh={onRefresh}
+        settings={{
+          configured: false,
+          team_leads: [{ lead_user_id: 'u1', member_ids: [] }],
+          people: [
+            { id: 'u1', full_name: 'Ali Lead', role: 'team_lead', department: 'Engineering' },
+            { id: 'u2', full_name: 'Sana Member', role: 'team_member', department: 'Engineering' },
+            { id: 'u3', full_name: 'Zara Solo', role: 'team_member', department: 'Design' },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('0 members · Optional')).toBeTruthy();
+
+    // Assign Sana Member under Ali Lead
+    fireEvent.click(screen.getByRole('button', { name: /Manage members/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sana Member/i }));
+
+    // Add Zara Solo as a second team lead and also assign Sana Member under Zara (multi-lead)
+    const select = screen.getByLabelText('Select employee to add as team lead');
+    fireEvent.change(select, { target: { value: 'u3' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add team lead/i }));
+    const sanaOption = screen.getByRole('button', { name: /Also under: Ali Lead/i });
+    expect(sanaOption).toBeTruthy();
+    fireEvent.click(sanaOption);
+
+    // Save settings
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith([
+        { lead_user_id: 'u1', member_ids: ['u2'] },
+        { lead_user_id: 'u3', member_ids: ['u2'] },
+      ]);
+    });
   });
 });

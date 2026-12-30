@@ -227,7 +227,7 @@ export function TeamEvaluationForm({
             <Users className="h-6 w-6 text-fg-muted mx-auto mb-2" />
             <p className="text-sm font-medium text-fg">No team members assigned</p>
             <p className="text-xs text-fg-muted mt-1">
-              Team members reporting to you will appear here automatically when assigned.
+              This team evaluation form is optional when you have no assigned team members. You can still add general comments and submit if needed.
             </p>
           </div>
         ) : (

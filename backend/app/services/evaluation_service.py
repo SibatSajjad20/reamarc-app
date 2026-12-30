@@ -74,17 +74,53 @@ def _public_user(user: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-async def team_members_for_lead(lead: Dict[str, Any], db=None) -> List[Dict[str, Any]]:
+EVALUATION_TEAM_SETTINGS_KEY = "evaluation_team_settings"
+
+
+def _normalize_team_lead_entries(raw_entries: Any) -> List[Dict[str, Any]]:
+    seen_leads: set = set()
+    cleaned: List[Dict[str, Any]] = []
+    for entry in raw_entries or []:
+        if hasattr(entry, "model_dump"):
+            entry = entry.model_dump()
+        if not isinstance(entry, dict):
+            continue
+        lead_id = str(entry.get("lead_user_id") or "").strip()
+        if not lead_id or lead_id in seen_leads:
+            continue
+        seen_leads.add(lead_id)
+        seen_members: set = set()
+        member_ids: List[str] = []
+        for mid in entry.get("member_ids") or []:
+            ms = str(mid or "").strip()
+            if not ms or ms == lead_id or ms in seen_members:
+                continue
+            seen_members.add(ms)
+            member_ids.append(ms)
+        cleaned.append({"lead_user_id": lead_id, "member_ids": member_ids})
+    return cleaned
+
+
+async def get_team_settings(db=None) -> Dict[str, Any]:
+    db = db if db is not None else get_database()
+    if db is None:
+        return {"configured": False, "team_leads": [], "updated_at": None, "updated_by": None}
+    doc = await db.system_config.find_one({"key": EVALUATION_TEAM_SETTINGS_KEY}, {"_id": 0})
+    if not doc:
+        return {"configured": False, "team_leads": [], "updated_at": None, "updated_by": None}
+    return {
+        "configured": True,
+        "team_leads": _normalize_team_lead_entries(doc.get("team_leads")),
+        "updated_at": doc.get("updated_at"),
+        "updated_by": doc.get("updated_by"),
+    }
+
+
+def _department_members_for_lead(lead: Dict[str, Any], people: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     lead_depts = dept_set(lead)
     lead_id = _uid(lead)
     if not lead_depts:
         return []
-    people = await company_member_users(
-        {"is_active": {"$ne": False}},
-        db=db,
-        projection={"hashed_password": 0},
-        limit=2000,
-    )
     out = []
     for p in people:
         if _uid(p) == lead_id:
@@ -94,6 +130,138 @@ async def team_members_for_lead(lead: Dict[str, Any], db=None) -> List[Dict[str,
         if dept_set(p) & lead_depts:
             out.append(p)
     return out
+
+
+async def is_evaluation_team_lead(
+    user: Dict[str, Any],
+    *,
+    settings: Optional[Dict[str, Any]] = None,
+    db=None,
+) -> bool:
+    if not can_fill(user):
+        return False
+    cfg = settings if settings is not None else await get_team_settings(db=db)
+    if cfg.get("configured"):
+        uid = _uid(user)
+        return any(entry.get("lead_user_id") == uid for entry in (cfg.get("team_leads") or []))
+    return _role(user) == "team_lead"
+
+
+async def team_members_for_lead(
+    lead: Dict[str, Any],
+    db=None,
+    *,
+    settings: Optional[Dict[str, Any]] = None,
+    people: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    cfg = settings if settings is not None else await get_team_settings(db=db)
+    if people is None:
+        people = await company_member_users(
+            {"is_active": {"$ne": False}},
+            db=db,
+            projection={"hashed_password": 0},
+            limit=2000,
+        )
+    if cfg.get("configured"):
+        lead_id = _uid(lead)
+        entry = next((e for e in (cfg.get("team_leads") or []) if e.get("lead_user_id") == lead_id), None)
+        if not entry:
+            return []
+        by_id = {
+            _uid(p): p
+            for p in people
+            if _uid(p) and _uid(p) != lead_id and _role(p) not in ("admin", "client")
+        }
+        return [by_id[mid] for mid in (entry.get("member_ids") or []) if mid in by_id]
+    return _department_members_for_lead(lead, people)
+
+
+async def get_evaluation_settings_payload(db=None) -> Dict[str, Any]:
+    db = db if db is not None else get_database()
+    people = await company_member_users(
+        {"is_active": {"$ne": False}},
+        db=db,
+        projection={"hashed_password": 0},
+        limit=2000,
+    )
+    eligible = [p for p in people if can_fill(p) and _role(p) not in ("admin", "client")]
+    eligible.sort(key=lambda p: (p.get("full_name") or p.get("name") or "").lower())
+    eligible_ids = {_uid(p) for p in eligible}
+
+    cfg = await get_team_settings(db=db)
+    if cfg.get("configured"):
+        team_leads = [
+            {
+                "lead_user_id": e["lead_user_id"],
+                "member_ids": [mid for mid in e.get("member_ids") or [] if mid in eligible_ids and mid != e["lead_user_id"]],
+            }
+            for e in (cfg.get("team_leads") or [])
+            if e.get("lead_user_id") in eligible_ids
+        ]
+    else:
+        team_leads = [
+            {
+                "lead_user_id": _uid(p),
+                "member_ids": [_uid(m) for m in _department_members_for_lead(p, eligible)],
+            }
+            for p in eligible
+            if _role(p) == "team_lead"
+        ]
+
+    return {
+        "configured": bool(cfg.get("configured")),
+        "team_leads": team_leads,
+        "people": [_public_user(p) for p in eligible],
+        "updated_at": cfg.get("updated_at"),
+        "updated_by": cfg.get("updated_by"),
+    }
+
+
+async def save_evaluation_settings(
+    current_user: Dict[str, Any],
+    team_leads: List[Any],
+    db=None,
+) -> Dict[str, Any]:
+    if _role(current_user) != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Admin privileges required.")
+    db = db if db is not None else get_database()
+    if db is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable.")
+
+    people = await company_member_users(
+        {"is_active": {"$ne": False}},
+        db=db,
+        projection={"hashed_password": 0},
+        limit=2000,
+    )
+    eligible_ids = {_uid(p) for p in people if can_fill(p) and _role(p) not in ("admin", "client")}
+
+    normalized = _normalize_team_lead_entries(team_leads)
+    validated: List[Dict[str, Any]] = []
+    for entry in normalized:
+        lid = entry["lead_user_id"]
+        if lid not in eligible_ids:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                detail=f"Selected team lead ({lid}) is not an active eligible employee.",
+            )
+        mids = [mid for mid in entry["member_ids"] if mid in eligible_ids and mid != lid]
+        validated.append({"lead_user_id": lid, "member_ids": mids})
+
+    now = datetime.now(timezone.utc).isoformat()
+    await db.system_config.update_one(
+        {"key": EVALUATION_TEAM_SETTINGS_KEY},
+        {
+            "$set": {
+                "key": EVALUATION_TEAM_SETTINGS_KEY,
+                "team_leads": validated,
+                "updated_at": now,
+                "updated_by": current_user.get("full_name") or current_user.get("name") or _uid(current_user),
+            }
+        },
+        upsert=True,
+    )
+    return await get_evaluation_settings_payload(db=db)
 
 
 def _serialize_submission(doc: Dict[str, Any], *, include_answers: bool = True) -> Dict[str, Any]:
@@ -120,13 +288,17 @@ def _serialize_submission(doc: Dict[str, Any], *, include_answers: bool = True) 
 async def get_cycle(current_user: Dict[str, Any], cycle_key: Optional[str] = None, db=None) -> Dict[str, Any]:
     window = await window_for_today(cycle_key=cycle_key)
     role = _role(current_user)
+    cfg = await get_team_settings(db=db)
+    is_lead = await is_evaluation_team_lead(current_user, settings=cfg, db=db)
+    team_members = await team_members_for_lead(current_user, db=db, settings=cfg) if is_lead else []
+    need_team = is_lead and len(team_members) > 0
     outstanding = []
     if can_fill(current_user):
         mine = await list_user_submissions(_uid(current_user), window["cycle_key"], db=db)
         has_self = any(s.get("form_type") == FORM_SELF and s.get("status") == "submitted" for s in mine)
         if not has_self:
             outstanding.append(FORM_SELF)
-        if role == "team_lead":
+        if need_team:
             has_team = any(s.get("form_type") == FORM_TEAM and s.get("status") == "submitted" for s in mine)
             if not has_team:
                 outstanding.append(FORM_TEAM)
@@ -134,6 +306,9 @@ async def get_cycle(current_user: Dict[str, Any], cycle_key: Optional[str] = Non
         **window,
         "can_fill": can_fill(current_user),
         "can_review": can_review(current_user),
+        "is_team_lead": is_lead,
+        "team_member_count": len(team_members),
+        "team_form_optional": is_lead and len(team_members) == 0,
         "outstanding": outstanding if window["is_open"] else [],
         "role": role,
     }
@@ -190,7 +365,7 @@ async def get_or_create_draft(
     form_type = (form_type or FORM_SELF).strip().lower()
     if form_type not in (FORM_SELF, FORM_TEAM):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Unknown form type.")
-    if form_type == FORM_TEAM and _role(current_user) != "team_lead":
+    if form_type == FORM_TEAM and not await is_evaluation_team_lead(current_user, db=db):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only team leads fill the team evaluation form.")
 
     window = await window_for_today(cycle_key=cycle_key)
@@ -204,6 +379,28 @@ async def get_or_create_draft(
         {"_id": 0},
     )
     if existing:
+        if form_type == FORM_TEAM and existing.get("status") != "submitted":
+            members = await team_members_for_lead(current_user, db=db)
+            fresh_rows = empty_team_answers(current_user, members).get("members") or []
+            existing_answers = dict(existing.get("answers") or {})
+            existing_rows = existing_answers.get("members") or []
+            existing_ids = [str(r.get("user_id") or "") for r in existing_rows if isinstance(r, dict)]
+            expected_ids = [str(r.get("user_id") or "") for r in fresh_rows]
+            if existing_ids != expected_ids:
+                by_uid = {
+                    str(r.get("user_id") or ""): r
+                    for r in existing_rows
+                    if isinstance(r, dict) and r.get("user_id")
+                }
+                synced_rows = [by_uid.get(str(r.get("user_id") or ""), r) for r in fresh_rows]
+                existing_answers["members"] = synced_rows
+                now = datetime.now(timezone.utc).isoformat()
+                await db.evaluation_submissions.update_one(
+                    {"id": existing["id"]},
+                    {"$set": {"answers": existing_answers, "updated_at": now}},
+                )
+                existing["answers"] = existing_answers
+                existing["updated_at"] = now
         comments = []
         if can_review(current_user):
             comments = await list_comments(existing["id"], db=db)
@@ -483,6 +680,7 @@ async def inbox(current_user: Dict[str, Any], cycle_key: Optional[str] = None, d
     for d in submitted_docs:
         by_user.setdefault(d.get("user_id"), []).append(d)
 
+    cfg = await get_team_settings(db=db)
     rows = []
     missing = []
     for p in people:
@@ -495,13 +693,20 @@ async def inbox(current_user: Dict[str, Any], cycle_key: Optional[str] = None, d
         forms = by_user.get(uid) or []
         self_doc = next((f for f in forms if f.get("form_type") == FORM_SELF), None)
         team_doc = next((f for f in forms if f.get("form_type") == FORM_TEAM), None)
-        need_team = role == "team_lead"
+        is_lead = await is_evaluation_team_lead(p, settings=cfg, db=db)
+        assigned_members = (
+            await team_members_for_lead(p, db=db, settings=cfg, people=people) if is_lead else []
+        )
+        need_team = is_lead and len(assigned_members) > 0
         self_ok = bool(self_doc and self_doc.get("status") == "submitted")
         team_ok = (not need_team) or bool(team_doc and team_doc.get("status") == "submitted")
         row = {
             "user": _public_user(p),
             "self": _serialize_submission(self_doc, include_answers=False) if self_doc else None,
             "team": _serialize_submission(team_doc, include_answers=False) if team_doc else None,
+            "is_team_lead": is_lead,
+            "team_member_count": len(assigned_members),
+            "team_form_optional": is_lead and len(assigned_members) == 0,
             "complete": self_ok and team_ok,
         }
         rows.append(row)
@@ -573,13 +778,21 @@ async def expected_fillers(db=None) -> List[Dict[str, Any]]:
     return [p for p in people if can_fill(p) and _role(p) not in ("admin", "client")]
 
 
-async def outstanding_for_user(user: Dict[str, Any], cycle_key: str, db=None) -> List[str]:
+async def outstanding_for_user(
+    user: Dict[str, Any],
+    cycle_key: str,
+    db=None,
+    *,
+    settings: Optional[Dict[str, Any]] = None,
+) -> List[str]:
     forms = await list_user_submissions(_uid(user), cycle_key, db=db)
     missing = []
     if not any(f.get("form_type") == FORM_SELF and f.get("status") == "submitted" for f in forms):
         missing.append(FORM_SELF)
-    if _role(user) == "team_lead":
-        if not any(f.get("form_type") == FORM_TEAM and f.get("status") == "submitted" for f in forms):
+    cfg = settings if settings is not None else await get_team_settings(db=db)
+    if await is_evaluation_team_lead(user, settings=cfg, db=db):
+        assigned_members = await team_members_for_lead(user, db=db, settings=cfg)
+        if assigned_members and not any(f.get("form_type") == FORM_TEAM and f.get("status") == "submitted" for f in forms):
             missing.append(FORM_TEAM)
     return missing
 

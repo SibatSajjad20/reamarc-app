@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { evaluationService } from '@/services/evaluationService';
+import { evaluationService, type EvaluationSettingsPayload, type EvaluationTeamLeadConfig } from '@/services/evaluationService';
 import { ApiError } from '@/services/apiClient';
 import { SelfEvaluationForm } from '@/components/evaluations/SelfEvaluationForm';
 import { TeamEvaluationForm } from '@/components/evaluations/TeamEvaluationForm';
+import { EvaluationSettingsPanel } from '@/components/evaluations/EvaluationSettingsPanel';
 import { SELF_KEYS, TEAM_KEYS } from '@/components/evaluations/constants';
 import { cn } from '@/lib/utils';
 
@@ -46,7 +47,7 @@ function countMissingRatings(formType: 'self' | 'team', answers: Record<string, 
 
   const members: any[] = answers.members || [];
   if (members.length === 0) {
-    return 'Team form must include at least one team member.';
+    return null;
   }
   let missingCount = 0;
   for (const m of members) {
@@ -66,13 +67,16 @@ export function EvaluationsView() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const role = (user?.role || '').toLowerCase();
-  const isAdmin = role === 'admin';
-  const isLead = role === 'team_lead';
+  const isAdmin = role === 'admin' || role === 'super_admin';
   const canReview = isAdmin || role === 'hr' || role === 'operations';
   const canFill = !isAdmin && role !== 'client';
 
   const [cycle, setCycle] = useState<any>(null);
-  const [tab, setTab] = useState<'form' | 'team' | 'inbox' | 'summary'>(isAdmin ? 'inbox' : 'form');
+  const isLead = Boolean(cycle?.is_team_lead ?? role === 'team_lead');
+  const [tab, setTab] = useState<'form' | 'team' | 'inbox' | 'summary' | 'settings'>(isAdmin ? 'inbox' : 'form');
+  const [settingsData, setSettingsData] = useState<EvaluationSettingsPayload | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [answers, setAnswers] = useState<any>({});
   const [status, setStatus] = useState<string>('draft');
   const [dirty, setDirty] = useState(false);
@@ -132,6 +136,34 @@ export function EvaluationsView() {
     setInboxData(data);
     return data;
   }, []);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    try {
+      const data = await evaluationService.getSettings();
+      setSettingsData(data);
+      return data;
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, []);
+
+  const handleSaveSettings = async (teamLeads: EvaluationTeamLeadConfig[]) => {
+    setSettingsSaving(true);
+    try {
+      const updated = await evaluationService.saveSettings(teamLeads);
+      setSettingsData(updated);
+      addToast('Settings saved', 'Team lead and member assignments updated.', 'success');
+      if (canReview) {
+        await loadInbox(cycleKey);
+      }
+    } catch (e) {
+      addToast('Could not save settings', errMsg(e), 'error');
+      throw e;
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
 
   useEffect(() => {
     void (async () => {
@@ -612,6 +644,7 @@ export function EvaluationsView() {
     isLead ? { id: 'team' as const, label: 'Team form' } : null,
     canReview ? { id: 'inbox' as const, label: 'Inbox' } : null,
     canReview ? { id: 'summary' as const, label: 'Summary' } : null,
+    isAdmin ? { id: 'settings' as const, label: 'Settings' } : null,
   ].filter(Boolean) as { id: typeof tab; label: string }[];
 
   return (
@@ -660,6 +693,9 @@ export function EvaluationsView() {
                 } else if (t.id === 'team') {
                   setTab('team');
                   void loadForm('team');
+                } else if (t.id === 'settings') {
+                  setTab('settings');
+                  void loadSettings().catch((e) => addToast('Settings', errMsg(e), 'error'));
                 } else {
                   setTab('summary');
                 }
@@ -946,8 +982,12 @@ export function EvaluationsView() {
                               <StatusPill variant={statusVariant(row.self?.status)} label={row.self?.status || 'missing'} />
                             </td>
                             <td className="px-3 py-3">
-                              {row.user.role === 'team_lead' || row.team?.id ? (
-                                <StatusPill variant={statusVariant(row.team?.status)} label={row.team?.status || 'missing'} />
+                              {row.team?.id ? (
+                                <StatusPill variant={statusVariant(row.team?.status)} label={row.team?.status} />
+                              ) : row.team_form_optional ? (
+                                <StatusPill variant="neutral" label="optional (0 members)" />
+                              ) : (row.is_team_lead ?? row.user.role === 'team_lead') ? (
+                                <StatusPill variant={statusVariant(row.team?.status)} label="missing" />
                               ) : (
                                 <span className="text-fg-muted">—</span>
                               )}
@@ -993,6 +1033,22 @@ export function EvaluationsView() {
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'settings' && isAdmin && (
+            <EvaluationSettingsPanel
+              settings={settingsData}
+              loading={settingsLoading}
+              saving={settingsSaving}
+              onSave={handleSaveSettings}
+              onRefresh={async () => {
+                try {
+                  await loadSettings();
+                } catch (e) {
+                  addToast('Settings', errMsg(e), 'error');
+                }
+              }}
+            />
           )}
 
           {tab === 'summary' && canReview && (

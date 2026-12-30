@@ -16,3 +16,12 @@ class EvaluationCommentRequest(BaseModel):
 
 class EvaluationGenerateRequest(BaseModel):
     cycle_key: Optional[str] = None
+
+
+class EvaluationTeamLeadConfig(BaseModel):
+    lead_user_id: str
+    member_ids: List[str] = Field(default_factory=list)
+
+
+class EvaluationSettingsUpdateRequest(BaseModel):
+    team_leads: List[EvaluationTeamLeadConfig] = Field(default_factory=list)

@@ -1,5 +1,28 @@
 import { apiClient } from './apiClient';
 
+export interface EvaluationSettingsPerson {
+  id: string;
+  full_name: string;
+  email?: string;
+  role?: string;
+  department?: string;
+  designation?: string;
+  employee_id?: string;
+}
+
+export interface EvaluationTeamLeadConfig {
+  lead_user_id: string;
+  member_ids: string[];
+}
+
+export interface EvaluationSettingsPayload {
+  configured: boolean;
+  team_leads: EvaluationTeamLeadConfig[];
+  people: EvaluationSettingsPerson[];
+  updated_at?: string | null;
+  updated_by?: string | null;
+}
+
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -111,5 +134,14 @@ export const evaluationService = {
   async downloadSubmissionUploadedPdf(id: string, filename?: string) {
     const blob = await apiClient.getBlob(`/evaluations/submissions/${encodeURIComponent(id)}/uploaded-pdf?download=true`);
     triggerDownload(blob, filename || `evaluation-${id}-uploaded.pdf`);
+  },
+  getSettings() {
+    return apiClient.get<EvaluationSettingsPayload>('/evaluations/settings');
+  },
+  saveSettings(teamLeads: EvaluationTeamLeadConfig[]) {
+    cycleCache.clear();
+    return apiClient.put<EvaluationSettingsPayload>('/evaluations/settings', {
+      team_leads: teamLeads,
+    });
   },
 };
